@@ -1,0 +1,67 @@
+<section
+  class="estado-card"
+  [class.estado-card--cargando]="variante() === 'cargando'"
+  [class.estado-card--vacio]="variante() === 'vacio'"
+  [class.estado-card--error]="variante() === 'error'"
+  [class.estado-card--no-encontrado]="variante() === 'no-encontrado'"
+  [attr.role]="ariaRole()"
+  [attr.aria-live]="ariaLive()"
+  [attr.aria-busy]="variante() === 'cargando' ? 'true' : null"
+  [attr.data-testid]="testId()"
+>
+  @if (variante() === 'cargando') {
+    <div class="estado-spinner" aria-hidden="true"></div>
+  } @else {
+    <div class="estado-marca" aria-hidden="true">
+      @if (variante() === 'vacio') {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+      } @else {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      }
+    </div>
+  }
+
+  @switch (nivelEncabezado()) {
+    @case ('h1') {
+      <h1 class="estado-titulo">{{ titulo() }}</h1>
+    }
+    @case ('h2') {
+      <h2 class="estado-titulo">{{ titulo() }}</h2>
+    }
+    @default {
+      <p class="estado-titulo">{{ titulo() }}</p>
+    }
+  }
+
+  @if (mensaje(); as texto) {
+    <p class="estado-mensaje">{{ texto }}</p>
+  }
+
+  @if (textoAccion(); as etiqueta) {
+    @if (enlaceAccion(); as destino) {
+      <a
+        class="estado-accion"
+        [routerLink]="destino"
+        [attr.data-testid]="accionTestId()"
+      >
+        {{ etiqueta }}
+      </a>
+    } @else {
+      <button
+        type="button"
+        class="estado-accion"
+        [attr.data-testid]="accionTestId()"
+        (click)="onAccionClick()"
+      >
+        {{ etiqueta }}
+      </button>
+    }
+  }
+</section>

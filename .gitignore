@@ -41,12 +41,17 @@ __screenshots__/
 testem.log
 *.lcov
 
-# Local design prototypes & scratch files
+# Local design prototypes, agent guides, review captures & scratch files
 Magnalia___Prototipo_Completo_PWA_Docente__UCB_Cochabamba_.html
+/.agents/
+/docs/capturas/
 scratch/
 *.tmp
 *.bak
 *.orig
+
+docs/capturas
+.agents/skills
 
 # IDEs and editors
 .idea/

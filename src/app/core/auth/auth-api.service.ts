@@ -1,0 +1,23 @@
+import { HttpClient, type HttpResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import type { Observable } from 'rxjs';
+import { BROWSER_NAVIGATION } from './browser-navigation.token';
+
+@Injectable({
+  providedIn: 'root',
+})
+export class AuthApiService {
+  private readonly http = inject(HttpClient);
+  private readonly browserNavigation = inject(BROWSER_NAVIGATION);
+
+  iniciarIngresoGoogle(): void {
+    this.browserNavigation.navigateTo('/api/auth/google');
+  }
+
+  cerrarSesion(): Observable<HttpResponse<void>> {
+    return this.http.post<void>('/api/auth/logout', null, {
+      withCredentials: true,
+      observe: 'response',
+    });
+  }
+}

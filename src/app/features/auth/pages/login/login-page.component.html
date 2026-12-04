@@ -1,0 +1,110 @@
+<main class="login-shell">
+  <section class="login-card" aria-labelledby="titulo-acceso">
+    <div class="login-media">
+      <img
+        src="images/magnalia-login-cuadernillo.jpg"
+        alt="Cuadernillo ministro de matemáticas junto a un teléfono borgoña"
+        class="login-image"
+        width="640"
+        height="480"
+        decoding="async"
+      />
+    </div>
+
+    <div class="login-body">
+      <div class="brand-lockup">
+        <span class="brand-badge" aria-hidden="true">M</span>
+        <div class="brand-copy">
+          <span class="brand-title">Magnalia</span>
+          <span class="brand-org">UCB · Ciencias Exactas</span>
+        </div>
+      </div>
+
+      <div class="heading-block">
+        <h1 id="titulo-acceso" class="login-title">
+          Plataforma de calificación docente
+        </h1>
+        <p class="login-subtitle">Usa tu cuenta universitaria.</p>
+      </div>
+
+      @if (authStore.ocultarContenidoAcademico()) {
+        <div
+          class="login-pending-logout"
+          role="alert"
+          aria-live="assertive"
+          data-testid="estado-error-cierre-login"
+        >
+          <p class="pending-title">
+            {{
+              authStore.cerrandoSesion()
+                ? 'Cerrando sesión…'
+                : 'No se pudo confirmar el cierre de sesión'
+            }}
+          </p>
+          <p class="pending-text">
+            Confirma el cierre de tu sesión anterior antes de volver a ingresar.
+          </p>
+          <button
+            type="button"
+            class="btn-google"
+            data-testid="btn-reintentar-cierre"
+            [disabled]="authStore.cerrandoSesion()"
+            (click)="reintentarCierre()"
+          >
+            {{
+              authStore.cerrandoSesion()
+                ? 'Confirmando cierre…'
+                : 'Reintentar cierre'
+            }}
+          </button>
+        </div>
+      } @else {
+        @if (aviso(); as textoAviso) {
+          <div
+            class="login-notice"
+            role="status"
+            aria-live="polite"
+            data-testid="aviso-login"
+          >
+            {{ textoAviso }}
+          </div>
+        }
+
+        <div class="action-block">
+          <button
+            type="button"
+            class="btn-google"
+            data-testid="btn-ingresar-google"
+            (click)="ingresar()"
+          >
+            <span class="google-icon-wrap" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="google-icon">
+                <path
+                  fill="#5C1628"
+                  d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.97 3v2.48h3.18c1.86-1.71 2.93-4.24 2.93-7.24 0-.42-.04-.82-.23-1.22z"
+                />
+                <path
+                  fill="#5C1628"
+                  d="M12.17 22c2.65 0 4.88-.88 6.5-2.38l-3.18-2.48c-.88.59-2 .94-3.32.94-2.55 0-4.71-1.72-5.48-4.04H3.4v2.56C5.02 19.81 8.33 22 12.17 22z"
+                />
+                <path
+                  fill="#5C1628"
+                  d="M6.69 14.04a5.88 5.88 0 0 1 0-3.78V7.7H3.4a9.83 9.83 0 0 0 0 8.9l3.29-2.56z"
+                />
+                <path
+                  fill="#5C1628"
+                  d="M12.17 6.22c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 3.27 14.82 2.3 12.17 2.3 8.33 2.3 5.02 4.49 3.4 7.7l3.29 2.56c.77-2.32 2.93-4.04 5.48-4.04z"
+                />
+              </svg>
+            </span>
+            <span>Ingresar con Google</span>
+          </button>
+
+          <p class="login-footnote">
+            Exclusivo para docentes autorizados del dominio institucional.
+          </p>
+        </div>
+      }
+    </div>
+  </section>
+</main>
