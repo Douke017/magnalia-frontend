@@ -1,6 +1,6 @@
 import openapiContract from '../../../../../backend/contracts/openapi.json';
-// @ts-expect-error Modulo ESM compartido con el script CLI de verificacion
-import { validarContratoOpenApi } from '../../../../scripts/openapi-contract-rules.mjs';
+// @ts-expect-error Modulo ES compartido con el script CLI de verificacion
+import { validarContratoOpenApi } from '../../../../scripts/openapi-contract-rules.js';
 
 describe('Verificador estricto del contrato OpenAPI', () => {
   it('aprueba el contrato publicado en backend/contracts/openapi.json', () => {

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createClient } from '@hey-api/openapi-ts';
-import { validarContratoOpenApi } from './openapi-contract-rules.mjs';
+import { validarContratoOpenApi } from './openapi-contract-rules.js';
 
 export async function renderOpenApiTypes(doc) {
   validarContratoOpenApi(doc);

@@ -7,11 +7,12 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "contract:generate": "node scripts/generate-openapi-types.mjs",
-    "contract:check": "node scripts/verify-openapi-contract.mjs",
-    "contract:test": "node --test scripts/contract-tooling.test.mjs"
+    "contract:generate": "node scripts/generate-openapi-types.js",
+    "contract:check": "node scripts/verify-openapi-contract.js",
+    "contract:test": "node --test scripts/contract-tooling.test.js"
   },
   "private": true,
+  "type": "module",
   "engines": {
     "node": ">=22.22.3 <23.0.0",
     "npm": ">=10.0.0"
