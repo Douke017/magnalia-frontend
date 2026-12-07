@@ -184,3 +184,35 @@ test('P2-3: contract:check pasa desde una carpeta llamada "Proyecto de Grado" y 
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('P2-4: renombrar el campo multipart de archivo a documento en OpenAPI hace fallar contract:check', () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'magnalia-p2-multipart-'));
+  const workDir = join(tempRoot, 'frontend');
+  try {
+    copyFrontendWorkspace(workDir);
+
+    const doc = loadRealContract();
+    const schema = doc.components.schemas.ImportacionNomina;
+    schema.properties = { documento: schema.properties.archivo };
+    schema.required = ['documento'];
+    const mutatedOpenApiPath = join(tempRoot, 'openapi-documento.json');
+    writeFileSync(mutatedOpenApiPath, JSON.stringify(doc, null, 2), 'utf8');
+
+    execFileSync(
+      process.execPath,
+      [join(workDir, 'scripts/generate-openapi-types.js'), mutatedOpenApiPath],
+      { cwd: workDir, encoding: 'utf8', shell: false },
+    );
+
+    const failRes = spawnSync(
+      process.execPath,
+      [join(workDir, 'scripts/verify-openapi-contract.js'), mutatedOpenApiPath],
+      { cwd: workDir, encoding: 'utf8', shell: false },
+    );
+    assert.equal(failRes.status, 1);
+    assert.match(`${failRes.stdout}\n${failRes.stderr}`, /TS2322/);
+    assert.match(`${failRes.stdout}\n${failRes.stderr}`, /archivo|documento/);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});

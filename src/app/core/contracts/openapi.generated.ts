@@ -52,6 +52,64 @@ export type ParaleloResumenDto = {
     semestre: SemestreResumenDto;
 };
 
+export type SemestreFase1 = {
+    id: string;
+    periodo: string;
+};
+
+export type ErrorFilaNomina = {
+    /**
+     * Numero de fila fisica base 1 del archivo. Usa fila 1 para CABECERA_INVALIDA y NOMINA_VACIA.
+     */
+    fila: number;
+    /**
+     * Codigo estable del motivo de rechazo en esa fila.
+     */
+    codigo: 'CABECERA_INVALIDA' | 'NOMINA_VACIA' | 'NOMBRE_REQUERIDO' | 'CORREO_INVALIDO' | 'IDENTIDAD_EN_CONFLICTO';
+};
+
+export type ErrorFase1 = {
+    statusCode: number;
+    message: string;
+    codigo: 'SESION_REQUERIDA' | 'SOLICITUD_INVALIDA' | 'RECURSO_NO_ENCONTRADO' | 'CONFLICTO_ACADEMICO' | 'CLAVE_REUTILIZADA' | 'ARCHIVO_GRANDE' | 'TIPO_ARCHIVO_INVALIDO' | 'NOMINA_INVALIDA' | 'INFORME_PENDIENTE' | 'REINTENTO_NO_DISPONIBLE' | 'DEPENDENCIA_NO_DISPONIBLE';
+    filas?: Array<ErrorFilaNomina>;
+};
+
+export type AltaMateriaParaleloDto = {
+    codigo: string;
+    nombre: string;
+};
+
+export type AltaParalelo = {
+    materia: AltaMateriaParaleloDto;
+    semestreId: string;
+    designacion: string;
+};
+
+export type ElementoFase1 = {
+    id: string;
+    nombre: string;
+};
+
+export type AltaElemento = {
+    nombre: string;
+};
+
+export type InscripcionFase1 = {
+    id: string;
+    nombre: string;
+    correo: string;
+};
+
+export type ImportacionNomina = {
+    archivo: Blob | File;
+};
+
+export type ResultadoImportacion = {
+    creadas: number;
+    existentes: number;
+};
+
 export type AuthControllerIniciarGoogleData = {
     body?: never;
     path?: never;
@@ -142,6 +200,43 @@ export type ParalelosControllerListarMisParalelosResponses = {
 
 export type ParalelosControllerListarMisParalelosResponse = ParalelosControllerListarMisParalelosResponses[keyof ParalelosControllerListarMisParalelosResponses];
 
+export type CrearParaleloFase1Data = {
+    body: AltaParalelo;
+    path?: never;
+    query?: never;
+    url: '/api/paralelos';
+};
+
+export type CrearParaleloFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+};
+
+export type CrearParaleloFase1Error = CrearParaleloFase1Errors[keyof CrearParaleloFase1Errors];
+
+export type CrearParaleloFase1Responses = {
+    /**
+     * Paralelo creado o replay de un alta propia idéntica.
+     */
+    201: ParaleloResumenDto;
+};
+
+export type CrearParaleloFase1Response = CrearParaleloFase1Responses[keyof CrearParaleloFase1Responses];
+
 export type ParalelosControllerObtenerDetalleParaleloData = {
     body?: never;
     path: {
@@ -179,3 +274,180 @@ export type ParalelosControllerObtenerDetalleParaleloResponses = {
 };
 
 export type ParalelosControllerObtenerDetalleParaleloResponse = ParalelosControllerObtenerDetalleParaleloResponses[keyof ParalelosControllerObtenerDetalleParaleloResponses];
+
+export type ListarSemestresFase1Data = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/semestres';
+};
+
+export type ListarSemestresFase1Errors = {
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+};
+
+export type ListarSemestresFase1Error = ListarSemestresFase1Errors[keyof ListarSemestresFase1Errors];
+
+export type ListarSemestresFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Array<SemestreFase1>;
+};
+
+export type ListarSemestresFase1Response = ListarSemestresFase1Responses[keyof ListarSemestresFase1Responses];
+
+export type ListarElementosFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/elementos';
+};
+
+export type ListarElementosFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type ListarElementosFase1Error = ListarElementosFase1Errors[keyof ListarElementosFase1Errors];
+
+export type ListarElementosFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Array<ElementoFase1>;
+};
+
+export type ListarElementosFase1Response = ListarElementosFase1Responses[keyof ListarElementosFase1Responses];
+
+export type CrearElementoFase1Data = {
+    body: AltaElemento;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/elementos';
+};
+
+export type CrearElementoFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type CrearElementoFase1Error = CrearElementoFase1Errors[keyof CrearElementoFase1Errors];
+
+export type CrearElementoFase1Responses = {
+    /**
+     * Elemento creado o replay de nombre idéntico normalizado.
+     */
+    201: ElementoFase1;
+};
+
+export type CrearElementoFase1Response = CrearElementoFase1Responses[keyof CrearElementoFase1Responses];
+
+export type ListarNominaFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/nomina';
+};
+
+export type ListarNominaFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type ListarNominaFase1Error = ListarNominaFase1Errors[keyof ListarNominaFase1Errors];
+
+export type ListarNominaFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Array<InscripcionFase1>;
+};
+
+export type ListarNominaFase1Response = ListarNominaFase1Responses[keyof ListarNominaFase1Responses];
+
+export type ImportarNominaFase1Data = {
+    body: ImportacionNomina;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/nomina/importaciones';
+};
+
+export type ImportarNominaFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Archivo o lote supera el límite.
+     */
+    413: ErrorFase1;
+    /**
+     * Tipo de contenido incompatible.
+     */
+    415: ErrorFase1;
+    /**
+     * Archivo de nómina válido como formato, con filas o cabecera incompatibles.
+     */
+    422: ErrorFase1;
+};
+
+export type ImportarNominaFase1Error = ImportarNominaFase1Errors[keyof ImportarNominaFase1Errors];
+
+export type ImportarNominaFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: ResultadoImportacion;
+};
+
+export type ImportarNominaFase1Response = ImportarNominaFase1Responses[keyof ImportarNominaFase1Responses];

@@ -1,0 +1,212 @@
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 18px;
+  background: var(--surface);
+  border: 1.5px solid var(--rule-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.panel-eyebrow {
+  margin: 0 0 2px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--burgundy-pro);
+}
+
+.panel-titulo {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.panel-contador {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--burgundy-tint);
+  border: 1px solid var(--burgundy-border);
+  color: var(--burgundy-pro);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.alta-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alta-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alta-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.alta-fila {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.alta-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--rule-strong);
+  background: var(--surface-elevated);
+  color: var(--ink);
+}
+
+.alta-input:focus {
+  border-color: var(--burgundy-pro);
+}
+
+.alta-input[aria-invalid='true'] {
+  border-color: var(--status-error-ink);
+  background: var(--status-error-bg);
+}
+
+.btn-agregar {
+  min-height: var(--touch-min);
+  padding: 10px 18px;
+  border: 1.5px solid var(--burgundy-pro);
+  border-radius: var(--radius-sm);
+  background: var(--burgundy-pro);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.btn-agregar:hover:not(:disabled) {
+  background: var(--burgundy-hover);
+}
+
+.btn-agregar:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.campo-error {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--status-error-ink);
+}
+
+.aviso-exito {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--status-info-bg);
+  border: 1px solid var(--status-info-border);
+  color: var(--status-info-ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.aviso-error {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--status-error-bg);
+  border: 1px solid var(--status-error-border);
+  color: var(--status-error-ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.aviso-actualizacion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aviso-texto {
+  margin: 0;
+}
+
+.btn-reintentar-lista {
+  align-self: flex-start;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--status-error-ink);
+  background: var(--surface);
+  color: var(--status-error-ink);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.btn-reintentar-lista:hover {
+  background: var(--burgundy-tint);
+}
+
+.elementos-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.elemento-item {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.elemento-nombre {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 520px) {
+  .alta-fila {
+    flex-direction: row;
+    align-items: stretch;
+  }
+}
+
+@media (min-width: 640px) {
+  .panel-card {
+    padding: 24px 22px;
+  }
+}

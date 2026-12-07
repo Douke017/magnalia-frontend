@@ -10,12 +10,23 @@
       </p>
     </div>
 
-    @if (estado.tipo === 'cargado') {
-      <div class="lista-summary" data-testid="contador-paralelos">
-        <span class="summary-dot" aria-hidden="true"></span>
-        <span>{{ store.totalParalelos() | conteoAsignaciones }}</span>
-      </div>
-    }
+    <div class="lista-actions">
+      @if (estado.tipo === 'cargado') {
+        <div class="lista-summary" data-testid="contador-paralelos">
+          <span class="summary-dot" aria-hidden="true"></span>
+          <span>{{ store.totalParalelos() | conteoAsignaciones }}</span>
+        </div>
+      }
+
+      <a
+        class="btn-nuevo-paralelo"
+        routerLink="/paralelos/nuevo"
+        data-testid="btn-nuevo-paralelo"
+      >
+        <span aria-hidden="true">+</span>
+        <span>Nuevo paralelo</span>
+      </a>
+    </div>
   </header>
 
   @if (estado.tipo === 'cargando') {
@@ -33,7 +44,7 @@
       <app-estado-consulta
         variante="vacio"
         titulo="Aún no tienes paralelos asignados"
-        mensaje="Tu cuenta docente está activa, pero no registra asignaciones vigentes."
+        mensaje="Tu cuenta docente está activa, pero no registra asignaciones vigentes. Usa «Nuevo paralelo» para crear el primero."
         nivelEncabezado="h2"
         testId="estado-vacio"
       />

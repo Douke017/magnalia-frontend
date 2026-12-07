@@ -10,6 +10,14 @@ export const PARALELOS_ROUTES: Routes = [
     data: { mostrarVolverLista: false },
   },
   {
+    path: 'nuevo',
+    loadComponent: () =>
+      import('./pages/nuevo-paralelo/nuevo-paralelo-page.component').then(
+        (m) => m.NuevoParaleloPageComponent,
+      ),
+    data: { mostrarVolverLista: true },
+  },
+  {
     path: ':id',
     loadComponent: () =>
       import('./pages/paralelo-detalle/paralelo-detalle-page.component').then(

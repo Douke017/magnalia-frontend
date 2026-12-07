@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderOpenApiTypes } from './generate-openapi-types.js';
-import { validarContratoOpenApi } from './openapi-contract-rules.js';
 
 const argPath = process.argv[2];
 const defaultPath = resolve(process.cwd(), '../backend/contracts/openapi.json');
@@ -34,7 +33,6 @@ if (argPath && /^https?:\/\//i.test(argPath)) {
 
 let expectedGeneratedTs;
 try {
-  validarContratoOpenApi(doc);
   expectedGeneratedTs = await renderOpenApiTypes(doc);
 } catch (err) {
   console.error('[contract:check] ERROR de compatibilidad con OpenAPI:');

@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AuthApiService } from './auth-api.service';
 import { LOGOUT_PENDING_STORAGE } from './logout-pending-storage.token';
@@ -13,6 +14,7 @@ export class AuthSessionStore {
   private readonly authApi = inject(AuthApiService);
   private readonly router = inject(Router);
   private readonly pendingStorage = inject(LOGOUT_PENDING_STORAGE);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly _estadoSalida = signal<EstadoSalidaSesion>(
     this.pendingStorage.hasPendingLogout() ? 'error' : 'inactiva',
@@ -45,7 +47,10 @@ export class AuthSessionStore {
     this.pendingStorage.markPendingLogout();
     this._estadoSalida.set('cerrando');
 
-    this.authApi.cerrarSesion().subscribe({
+    this.authApi
+      .cerrarSesion()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (response) => {
         if (response.status === 204) {
           this.pendingStorage.clearPendingLogout();

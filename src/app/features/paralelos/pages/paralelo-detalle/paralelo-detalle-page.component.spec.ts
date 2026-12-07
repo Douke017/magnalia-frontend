@@ -66,6 +66,25 @@ describe('ParaleloDetallePageComponent', () => {
       });
     fixture.detectChanges();
 
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/elementos')
+      .flush([
+        {
+          id: 'e1111111-1111-4111-8111-111111111111',
+          nombre: 'Derivadas parciales',
+        },
+      ]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina')
+      .flush([
+        {
+          id: '10000000-0000-4000-8000-000000000001',
+          nombre: 'Ana Pérez',
+          correo: 'ana.perez@ucb.edu.bo',
+        },
+      ]);
+    fixture.detectChanges();
+
     expect(
       fixture.nativeElement.querySelector('[data-testid="detalle-codigo"]')
         ?.textContent,
@@ -82,6 +101,24 @@ describe('ParaleloDetallePageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="detalle-semestre"]')
         ?.textContent,
     ).toContain('Semestre 1-2026');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="panel-elementos"]')
+        ?.textContent,
+    ).toContain('Derivadas parciales');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="panel-nomina"]')
+        ?.textContent,
+    ).toContain('Ana Pérez');
+
+    const atajoNomina = fixture.nativeElement.querySelector(
+      '[data-testid="atajo-nomina"]',
+    ) as HTMLAnchorElement;
+    const seccionNomina = fixture.nativeElement.querySelector(
+      '#seccion-nomina',
+    ) as HTMLElement;
+    const focusSpy = vi.spyOn(seccionNomina, 'focus');
+    atajoNomina.click();
+    expect(focusSpy).toHaveBeenCalled();
   });
 
   it('muestra Enlace de paralelo invalido ante 400 y ofrece volver a la lista', () => {
@@ -154,6 +191,14 @@ describe('ParaleloDetallePageComponent', () => {
         materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
         semestre: { periodo: '1-2026' },
       });
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/elementos')
+      .flush([]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina')
+      .flush([]);
     fixture.detectChanges();
 
     expect(

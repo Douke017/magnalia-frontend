@@ -1,0 +1,157 @@
+<section
+  id="seccion-elementos"
+  class="panel-card"
+  tabindex="-1"
+  aria-labelledby="titulo-elementos-paralelo"
+  data-testid="panel-elementos"
+>
+  @let estado = store.estado();
+  @let estadoAlta = store.alta();
+
+  <header class="panel-header">
+    <div>
+      <p class="panel-eyebrow">Estructura de evaluación</p>
+      <h2 id="titulo-elementos-paralelo" class="panel-titulo">
+        Elementos de competencia
+      </h2>
+    </div>
+    @if (estado.tipo === 'cargado') {
+      <span class="panel-contador" data-testid="contador-elementos">
+        {{ store.totalElementos() }}
+        {{ store.totalElementos() === 1 ? 'elemento' : 'elementos' }}
+      </span>
+    }
+  </header>
+
+  <form
+    class="alta-form"
+    (submit)="agregar($event)"
+    novalidate
+    data-testid="form-alta-elemento"
+  >
+    <div class="alta-campo">
+      <label for="elemento-nombre" class="alta-label">
+        Nuevo elemento de competencia
+      </label>
+      <div class="alta-fila">
+        <input
+          id="elemento-nombre"
+          type="text"
+          class="alta-input"
+          [formControl]="nombreControl"
+          maxlength="160"
+          autocomplete="off"
+          placeholder="Ej. Límites y continuidad"
+          [attr.aria-invalid]="mostrarErrorNombre()"
+          [attr.aria-describedby]="
+            mostrarErrorNombre() ? 'error-elemento-nombre' : null
+          "
+          (input)="alEscribir()"
+          data-testid="input-elemento-nombre"
+        />
+        <button
+          type="submit"
+          class="btn-agregar"
+          [disabled]="estadoAlta.tipo === 'guardando'"
+          data-testid="btn-agregar-elemento"
+        >
+          @if (estadoAlta.tipo === 'guardando') {
+            Guardando…
+          } @else {
+            Agregar
+          }
+        </button>
+      </div>
+      @if (mostrarErrorNombre()) {
+        <p
+          id="error-elemento-nombre"
+          class="campo-error"
+          role="alert"
+          data-testid="error-elemento-nombre"
+        >
+          Ingresa el nombre del elemento (hasta 160 caracteres).
+        </p>
+      }
+    </div>
+  </form>
+
+  @if (estadoAlta.tipo === 'guardado') {
+    <div
+      class="aviso-exito"
+      role="status"
+      aria-live="polite"
+      data-testid="elemento-guardado"
+    >
+      {{ estadoAlta.mensaje }}
+    </div>
+  } @else if (estadoAlta.tipo === 'error') {
+    <div
+      class="aviso-error"
+      role="alert"
+      aria-live="assertive"
+      data-testid="error-alta-elemento"
+    >
+      {{ estadoAlta.mensaje }}
+    </div>
+  }
+
+  @if (store.errorActualizacion(); as mensajeRefresco) {
+    <div
+      class="aviso-error aviso-actualizacion"
+      role="alert"
+      aria-live="assertive"
+      data-testid="error-actualizacion-elementos"
+    >
+      <p class="aviso-texto">{{ mensajeRefresco }}</p>
+      <button
+        type="button"
+        class="btn-reintentar-lista"
+        (click)="reintentar()"
+        data-testid="btn-actualizar-lista-elementos"
+      >
+        Actualizar lista
+      </button>
+    </div>
+  }
+
+  @if (estado.tipo === 'cargando') {
+    <app-estado-consulta
+      variante="cargando"
+      titulo="Cargando elementos…"
+      mensaje="Consultando los elementos registrados para este paralelo."
+      nivelEncabezado="p"
+      testId="elementos-cargando"
+    />
+  } @else if (estado.tipo === 'vacio') {
+    <app-estado-consulta
+      variante="vacio"
+      titulo="Sin elementos registrados"
+      mensaje="Agrega al menos un elemento de competencia para organizar los exámenes de este paralelo."
+      nivelEncabezado="p"
+      testId="elementos-vacio"
+    />
+  } @else if (estado.tipo === 'error') {
+    <app-estado-consulta
+      variante="error"
+      titulo="No se pudieron cargar los elementos"
+      [mensaje]="estado.mensaje"
+      textoAccion="Reintentar"
+      nivelEncabezado="p"
+      testId="elementos-error"
+      accionTestId="btn-reintentar-elementos"
+      (accion)="reintentar()"
+    />
+  } @else {
+    <ul
+      class="elementos-lista"
+      aria-label="Elementos de competencia del paralelo"
+      data-testid="lista-elementos"
+    >
+      @for (elemento of estado.elementos; track elemento.id) {
+        <li class="elemento-item" [attr.data-testid]="'elemento-' + elemento.id">
+          <span class="elemento-nombre">{{ elemento.nombre }}</span>
+        </li>
+      }
+    </ul>
+  }
+</section>

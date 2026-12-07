@@ -1,0 +1,252 @@
+<section class="nuevo-section" aria-labelledby="titulo-nuevo-paralelo">
+  <header class="nuevo-header">
+    <p class="nuevo-eyebrow">Preparación académica</p>
+    <h1 id="titulo-nuevo-paralelo" class="nuevo-title">Registrar paralelo</h1>
+    <p class="nuevo-lead">
+      Crea un paralelo propio en un semestre habilitado. Si el código de materia
+      aún no existe, se registrará junto con tu paralelo.
+    </p>
+  </header>
+
+  @let estadoSemestres = store.semestres();
+  @let estadoEnvio = store.envio();
+
+  @if (estadoSemestres.tipo === 'cargando') {
+    <div class="nuevo-state">
+      <app-estado-consulta
+        variante="cargando"
+        titulo="Cargando semestres…"
+        mensaje="Consultando los periodos académicos disponibles en el servidor."
+        nivelEncabezado="h2"
+        testId="semestres-cargando"
+      />
+    </div>
+  } @else if (estadoSemestres.tipo === 'vacio') {
+    <div class="nuevo-state">
+      <app-estado-consulta
+        variante="vacio"
+        titulo="No hay semestres habilitados"
+        mensaje="Todavía no existen periodos académicos registrados para crear un paralelo. Vuelve a intentar más tarde o regresa a tu lista."
+        textoAccion="Volver a Mis paralelos"
+        enlaceAccion="/paralelos"
+        nivelEncabezado="h2"
+        testId="semestres-vacio"
+        accionTestId="btn-volver-sin-semestres"
+      />
+    </div>
+  } @else if (estadoSemestres.tipo === 'error') {
+    <div class="nuevo-state">
+      <app-estado-consulta
+        variante="error"
+        titulo="No se pudieron cargar los semestres"
+        [mensaje]="estadoSemestres.mensaje"
+        textoAccion="Reintentar"
+        nivelEncabezado="h2"
+        testId="semestres-error"
+        accionTestId="btn-reintentar-semestres"
+        (accion)="reintentarSemestres()"
+      />
+    </div>
+  } @else {
+    <form
+      class="nuevo-card"
+      [formGroup]="formulario"
+      (ngSubmit)="enviar()"
+      novalidate
+      data-testid="form-nuevo-paralelo"
+    >
+      @if (estadoEnvio.tipo === 'error') {
+        <div
+          class="envio-alerta"
+          role="alert"
+          aria-live="assertive"
+          data-testid="error-alta-paralelo"
+        >
+          <p class="envio-alerta-titulo">No se pudo registrar el paralelo</p>
+          <p class="envio-alerta-texto">{{ estadoEnvio.mensaje }}</p>
+          @if (estadoEnvio.permiteRecargarSemestres) {
+            <button
+              type="button"
+              class="btn-secundario"
+              (click)="reintentarSemestres()"
+              data-testid="btn-actualizar-semestres"
+            >
+              Actualizar semestres
+            </button>
+          }
+        </div>
+      }
+
+      <fieldset class="campo-grupo">
+        <legend class="grupo-legend">Datos de la materia</legend>
+
+        <div class="campos-grid">
+          <div class="campo">
+            <label for="materia-codigo" class="campo-label">
+              Código de materia
+            </label>
+            <input
+              id="materia-codigo"
+              type="text"
+              class="campo-input campo-mono"
+              formControlName="materiaCodigo"
+              maxlength="32"
+              autocomplete="off"
+              placeholder="Ej. MAT-101"
+              [attr.aria-invalid]="mostrarErrorCampo('materiaCodigo')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('materiaCodigo')
+                  ? 'ayuda-materia-codigo error-materia-codigo'
+                  : 'ayuda-materia-codigo'
+              "
+              (input)="alModificarCampo()"
+              data-testid="input-materia-codigo"
+            />
+            <p id="ayuda-materia-codigo" class="campo-ayuda">
+              Se normaliza en mayúsculas para identificar la materia.
+            </p>
+            @if (mostrarErrorCampo('materiaCodigo')) {
+              <p
+                id="error-materia-codigo"
+                class="campo-error"
+                role="alert"
+                data-testid="error-materia-codigo"
+              >
+                Ingresa el código de la materia (hasta 32 caracteres).
+              </p>
+            }
+          </div>
+
+          <div class="campo">
+            <label for="materia-nombre" class="campo-label">
+              Nombre oficial de la materia
+            </label>
+            <input
+              id="materia-nombre"
+              type="text"
+              class="campo-input"
+              formControlName="materiaNombre"
+              maxlength="200"
+              autocomplete="off"
+              placeholder="Ej. Cálculo I"
+              [attr.aria-invalid]="mostrarErrorCampo('materiaNombre')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('materiaNombre')
+                  ? 'ayuda-materia-nombre error-materia-nombre'
+                  : 'ayuda-materia-nombre'
+              "
+              (input)="alModificarCampo()"
+              data-testid="input-materia-nombre"
+            />
+            <p id="ayuda-materia-nombre" class="campo-ayuda">
+              Si el código ya existe, debe coincidir con su nombre oficial.
+            </p>
+            @if (mostrarErrorCampo('materiaNombre')) {
+              <p
+                id="error-materia-nombre"
+                class="campo-error"
+                role="alert"
+                data-testid="error-materia-nombre"
+              >
+                Ingresa el nombre de la materia (hasta 200 caracteres).
+              </p>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset class="campo-grupo">
+        <legend class="grupo-legend">Contexto del paralelo</legend>
+
+        <div class="campos-grid">
+          <div class="campo">
+            <label for="semestre-id" class="campo-label">Semestre</label>
+            <select
+              id="semestre-id"
+              class="campo-input campo-select"
+              formControlName="semestreId"
+              [attr.aria-invalid]="mostrarErrorCampo('semestreId')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('semestreId') ? 'error-semestre-id' : null
+              "
+              (change)="alModificarCampo()"
+              data-testid="select-semestre"
+            >
+              <option value="" disabled>Selecciona un semestre</option>
+              @for (semestre of estadoSemestres.semestres; track semestre.id) {
+                <option [value]="semestre.id">
+                  {{ semestre.periodo | etiquetaSemestre }}
+                </option>
+              }
+            </select>
+            @if (mostrarErrorCampo('semestreId')) {
+              <p
+                id="error-semestre-id"
+                class="campo-error"
+                role="alert"
+                data-testid="error-semestre-id"
+              >
+                Elige uno de los semestres disponibles.
+              </p>
+            }
+          </div>
+
+          <div class="campo">
+            <label for="paralelo-designacion" class="campo-label">
+              Designación del paralelo
+            </label>
+            <input
+              id="paralelo-designacion"
+              type="text"
+              class="campo-input"
+              formControlName="designacion"
+              maxlength="60"
+              autocomplete="off"
+              placeholder="Ej. Paralelo A"
+              [attr.aria-invalid]="mostrarErrorCampo('designacion')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('designacion')
+                  ? 'error-paralelo-designacion'
+                  : null
+              "
+              (input)="alModificarCampo()"
+              data-testid="input-designacion"
+            />
+            @if (mostrarErrorCampo('designacion')) {
+              <p
+                id="error-paralelo-designacion"
+                class="campo-error"
+                role="alert"
+                data-testid="error-designacion"
+              >
+                Ingresa la designación del paralelo (hasta 60 caracteres).
+              </p>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="form-acciones">
+        <a
+          class="btn-secundario"
+          routerLink="/paralelos"
+          data-testid="btn-cancelar-paralelo"
+        >
+          Cancelar
+        </a>
+        <button
+          type="submit"
+          class="btn-primario"
+          [disabled]="estadoEnvio.tipo === 'enviando'"
+          data-testid="btn-guardar-paralelo"
+        >
+          @if (estadoEnvio.tipo === 'enviando') {
+            Guardando paralelo…
+          } @else {
+            Registrar paralelo
+          }
+        </button>
+      </div>
+    </form>
+  }
+</section>

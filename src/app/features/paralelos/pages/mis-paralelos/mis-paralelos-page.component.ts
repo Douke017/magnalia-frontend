@@ -4,6 +4,7 @@ import {
   OnInit,
   inject,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ConteoAsignacionesPipe } from '../../../../shared/pipes/conteo-asignaciones.pipe';
 import { EstadoConsultaComponent } from '../../../../shared/ui/estado-consulta/estado-consulta.component';
 import { MisParalelosStore } from '../../data-access/mis-paralelos.store';
@@ -12,6 +13,7 @@ import { ParaleloCardComponent } from '../../ui/paralelo-card/paralelo-card.comp
 @Component({
   selector: 'app-mis-paralelos-page',
   imports: [
+    RouterLink,
     EstadoConsultaComponent,
     ParaleloCardComponent,
     ConteoAsignacionesPipe,

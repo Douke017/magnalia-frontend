@@ -1,7 +1,9 @@
 import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { type Observable, timeout } from 'rxjs';
 import { BROWSER_NAVIGATION } from './browser-navigation.token';
+
+export const LOGOUT_TIMEOUT_MS = 10_000;
 
 @Injectable({
   providedIn: 'root',
@@ -15,9 +17,11 @@ export class AuthApiService {
   }
 
   cerrarSesion(): Observable<HttpResponse<void>> {
-    return this.http.post<void>('/api/auth/logout', null, {
-      withCredentials: true,
-      observe: 'response',
-    });
+    return this.http
+      .post<void>('/api/auth/logout', null, {
+        withCredentials: true,
+        observe: 'response',
+      })
+      .pipe(timeout(LOGOUT_TIMEOUT_MS));
   }
 }

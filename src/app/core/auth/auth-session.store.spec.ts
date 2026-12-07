@@ -6,6 +6,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
+import { LOGOUT_TIMEOUT_MS } from './auth-api.service';
 import { AuthSessionStore } from './auth-session.store';
 import { BROWSER_NAVIGATION } from './browser-navigation.token';
 import { LOGOUT_PENDING_STORAGE_KEY } from './logout-pending-storage.token';
@@ -152,5 +153,25 @@ describe('AuthSessionStore', () => {
 
     // Re-vincular httpTesting al modulo actual para afterEach
     httpTesting = reloadedHttp;
+  });
+
+  it('pasa a estado de error con reintento si la peticion de cierre excede el limite de espera', () => {
+    vi.useFakeTimers();
+    try {
+      store.cerrarSesion();
+      const req = httpTesting.expectOne('/api/auth/logout');
+      expect(store.cerrandoSesion()).toBe(true);
+
+      vi.advanceTimersByTime(LOGOUT_TIMEOUT_MS + 1);
+
+      expect(req.cancelled).toBe(true);
+      expect(store.errorCierre()).toBe(true);
+      expect(store.ocultarContenidoAcademico()).toBe(true);
+      expect(window.sessionStorage.getItem(LOGOUT_PENDING_STORAGE_KEY)).toBe(
+        '1',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

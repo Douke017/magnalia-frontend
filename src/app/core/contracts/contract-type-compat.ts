@@ -22,19 +22,14 @@ type ExpectExact<A, B> =
 
 type ObservablePayload<T> = T extends Observable<infer U> ? U : never;
 
-type ListaConsumidaPorCliente = ObservablePayload<
-  ReturnType<ParalelosApiService['listarParalelos']>
->;
-type DetalleConsumidoPorCliente = ObservablePayload<
-  ReturnType<ParalelosApiService['obtenerParalelo']>
->;
-
+// Las 6 operaciones nuevas de ParalelosApiService usan directamente los tipos de operación
+// generados en openapi.generated.ts; estas aserciones cubren los alias de Fase 0.
 type AssertClientListMatchesContract = ExpectExact<
-  ListaConsumidaPorCliente,
+  ObservablePayload<ReturnType<ParalelosApiService['listarParalelos']>>,
   ParalelosControllerListarMisParalelosResponses[200]
 >;
 type AssertClientDetailMatchesContract = ExpectExact<
-  DetalleConsumidoPorCliente,
+  ObservablePayload<ReturnType<ParalelosApiService['obtenerParalelo']>>,
   ParalelosControllerObtenerDetalleParaleloResponses[200]
 >;
 type AssertParaleloResumenMatchesContract = ExpectExact<

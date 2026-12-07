@@ -99,6 +99,11 @@ describe('MisParalelosPageComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="estado-error"]'),
     ).toBeNull();
+
+    const nuevoLink = fixture.nativeElement.querySelector(
+      'a[data-testid="btn-nuevo-paralelo"]',
+    ) as HTMLAnchorElement | null;
+    expect(nuevoLink?.getAttribute('href')).toBe('/paralelos/nuevo');
   });
 
   it('ante fallo de carga muestra error con Reintentar y vuelve a consultar', () => {

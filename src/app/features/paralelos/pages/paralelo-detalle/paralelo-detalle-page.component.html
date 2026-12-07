@@ -43,5 +43,29 @@
     />
   } @else {
     <app-paralelo-detalle-card [paralelo]="estado.paralelo" />
+
+    <nav class="detalle-atajos" aria-label="Secciones del paralelo">
+      <a
+        class="atajo-link"
+        href="#seccion-elementos"
+        (click)="irASeccion($event, 'seccion-elementos')"
+        data-testid="atajo-elementos"
+      >
+        Elementos de competencia
+      </a>
+      <a
+        class="atajo-link"
+        href="#seccion-nomina"
+        (click)="irASeccion($event, 'seccion-nomina')"
+        data-testid="atajo-nomina"
+      >
+        Nómina de estudiantes
+      </a>
+    </nav>
+
+    <div class="detalle-paneles">
+      <app-elementos-panel [paraleloId]="estado.paralelo.id" />
+      <app-nomina-panel [paraleloId]="estado.paralelo.id" />
+    </div>
   }
 </section>

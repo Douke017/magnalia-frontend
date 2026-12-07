@@ -98,4 +98,19 @@ describe('Verificador estricto del contrato OpenAPI', () => {
       /nombre.*null/i,
     );
   });
+
+  it('rechaza seguridad opcional ({}) en una operacion protegida', () => {
+    const doc = structuredClone(openapiContract) as {
+      paths: {
+        '/api/paralelos': {
+          post: { security: Array<Record<string, unknown>> };
+        };
+      };
+    };
+    doc.paths['/api/paralelos'].post.security.push({});
+
+    expect(() => validarContratoOpenApi(doc)).toThrow(
+      /POST \/api\/paralelos.*sesion_docente/i,
+    );
+  });
 });

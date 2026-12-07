@@ -111,6 +111,14 @@ describe('DocenteLayoutComponent', () => {
       .flush(PARALELOS_MUESTRA[1]);
     fixture.detectChanges();
 
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/elementos')
+      .flush([]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina')
+      .flush([]);
+    fixture.detectChanges();
+
     const backLink = fixture.nativeElement.querySelector(
       '[data-testid="btn-volver"]',
     ) as HTMLAnchorElement | null;
@@ -132,6 +140,14 @@ describe('DocenteLayoutComponent', () => {
     httpTesting
       .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222')
       .flush(PARALELOS_MUESTRA[1]);
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/elementos')
+      .flush([]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina')
+      .flush([]);
     fixture.detectChanges();
 
     const logoutBtn = fixture.nativeElement.querySelector(
@@ -202,6 +218,12 @@ describe('DocenteLayoutComponent', () => {
     httpTesting.expectNone('/api/paralelos');
     httpTesting.expectNone(
       '/api/paralelos/aaaa2222-2222-4222-8222-222222222222',
+    );
+    httpTesting.expectNone(
+      '/api/paralelos/aaaa2222-2222-4222-8222-222222222222/elementos',
+    );
+    httpTesting.expectNone(
+      '/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina',
     );
     expect(
       fixture.nativeElement.querySelector('[data-testid="detalle-paralelo"]'),
@@ -305,6 +327,14 @@ describe('DocenteLayoutComponent', () => {
     httpTesting
       .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222')
       .flush(PARALELOS_MUESTRA[1]);
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/elementos')
+      .flush([]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina')
+      .flush([]);
     fixture.detectChanges();
 
     const skipLink = fixture.nativeElement.querySelector(

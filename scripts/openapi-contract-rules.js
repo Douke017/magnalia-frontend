@@ -160,8 +160,12 @@ function assertApiErrorSchema(doc, rawSchema, contexto, errors) {
 function hasCookieSecurity(operation) {
   return (
     Array.isArray(operation?.security) &&
-    operation.security.some(
-      (entry) => entry && Object.prototype.hasOwnProperty.call(entry, 'sesion_docente'),
+    operation.security.length > 0 &&
+    operation.security.every(
+      (entry) =>
+        entry &&
+        typeof entry === 'object' &&
+        Object.prototype.hasOwnProperty.call(entry, 'sesion_docente'),
     )
   );
 }
@@ -303,6 +307,64 @@ export function validarContratoOpenApi(doc) {
     'components.schemas.ApiErrorDto',
     errors,
   );
+
+  // Operaciones de Fase 1 · Base académica y nómina (tarea 2.2):
+  // Los esquemas de cuerpo/respuesta se validan vía openapi.generated.ts + tsc;
+  // aquí se comprueba lo que TypeScript no demuestra: presencia, cookie y códigos HTTP.
+  const fase1Operations = [
+    {
+      method: 'get',
+      route: '/api/semestres',
+      statuses: ['200', '401'],
+    },
+    {
+      method: 'post',
+      route: '/api/paralelos',
+      statuses: ['201', '400', '401', '404', '409'],
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/elementos',
+      statuses: ['200', '400', '401', '404'],
+    },
+    {
+      method: 'post',
+      route: '/api/paralelos/{id}/elementos',
+      statuses: ['201', '400', '401', '404'],
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/nomina',
+      statuses: ['200', '400', '401', '404'],
+    },
+    {
+      method: 'post',
+      route: '/api/paralelos/{id}/nomina/importaciones',
+      statuses: ['200', '400', '401', '404', '413', '415', '422'],
+    },
+  ];
+
+  for (const spec of fase1Operations) {
+    const op = paths[spec.route]?.[spec.method];
+    const label = `${spec.method.toUpperCase()} ${spec.route}`;
+    if (!op) {
+      errors.push(`Falta la operación ${label} en OpenAPI`);
+      continue;
+    }
+
+    if (!hasCookieSecurity(op)) {
+      errors.push(`${label}: debe declarar seguridad por cookie 'sesion_docente'`);
+    }
+
+    const responses = op.responses ?? {};
+    for (const status of spec.statuses) {
+      if (!responses[status]) {
+        errors.push(`${label}: falta la respuesta HTTP ${status}`);
+      } else if (!responses[status]?.content?.['application/json']?.schema) {
+        errors.push(`${label} [${status}]: falta el cuerpo JSON de la respuesta`);
+      }
+    }
+  }
 
   const uniqueErrors = Array.from(new Set(errors));
   if (uniqueErrors.length > 0) {
