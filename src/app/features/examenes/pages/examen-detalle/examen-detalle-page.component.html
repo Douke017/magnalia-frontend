@@ -1,0 +1,382 @@
+<section
+  class="examen-detalle"
+  aria-label="Detalle del examen"
+  data-testid="pagina-examen-detalle"
+>
+  @let estado = store.examen();
+  @let enunciado = store.enunciado();
+  @let reintentoRef = store.reintentoReferencia();
+  @let estadoCuadernillos = store.cuadernillos();
+
+  <nav class="examen-detalle__miga" aria-label="Navegación de nivel">
+    <a
+      class="examen-detalle__volver"
+      [routerLink]="enlaceExamenes()"
+      [queryParams]="consultaExamenes()"
+      data-testid="btn-volver-examenes"
+    >
+      ← Volver a exámenes
+    </a>
+  </nav>
+
+  @if (estado.tipo === 'cargando') {
+    <app-estado-consulta
+      variante="cargando"
+      titulo="Cargando examen…"
+      mensaje="Consultando el estado de la solución de referencia en el servidor."
+      nivelEncabezado="h1"
+      testId="examen-detalle-cargando"
+    />
+  } @else if (estado.tipo === 'invalido') {
+    <app-estado-consulta
+      variante="no-encontrado"
+      titulo="Enlace de examen inválido"
+      mensaje="El identificador recibido en la dirección no tiene un formato válido."
+      textoAccion="Volver a exámenes"
+      nivelEncabezado="h1"
+      testId="examen-detalle-invalido"
+      accionTestId="btn-volver-examenes-invalido"
+      [enlaceAccion]="enlaceExamenes()"
+    />
+  } @else if (estado.tipo === 'no-encontrado') {
+    <app-estado-consulta
+      variante="no-encontrado"
+      titulo="Examen no encontrado"
+      mensaje="El examen solicitado no existe o no pertenece a tus paralelos asignados."
+      textoAccion="Volver a exámenes"
+      nivelEncabezado="h1"
+      testId="examen-detalle-no-encontrado"
+      accionTestId="btn-volver-examenes-no-encontrado"
+      [enlaceAccion]="enlaceExamenes()"
+    />
+  } @else if (estado.tipo === 'error') {
+    <app-estado-consulta
+      variante="error"
+      titulo="No se pudo cargar el examen"
+      textoAccion="Reintentar"
+      nivelEncabezado="h1"
+      testId="examen-detalle-error"
+      accionTestId="btn-reintentar-examen-detalle"
+      [mensaje]="estado.mensaje"
+      (accion)="store.reintentarExamen()"
+    />
+  } @else {
+    @let examen = estado.examen;
+    @let meta = metaReferencia();
+
+    <article class="examen-resumen" data-testid="ficha-examen">
+      <header class="examen-resumen__header">
+        <div class="examen-resumen__chips">
+          @if (store.nombreElemento(); as elemento) {
+            <span class="examen-resumen__elemento" data-testid="examen-elemento">
+              {{ elemento }}
+            </span>
+          }
+          @if (meta) {
+            <span
+              class="estado-badge"
+              [class.estado-badge--progreso]="meta.tono === 'progreso'"
+              [class.estado-badge--ok]="meta.tono === 'ok'"
+              [class.estado-badge--aviso]="meta.tono === 'aviso'"
+              [class.estado-badge--error]="meta.tono === 'error'"
+              data-testid="estado-referencia-badge"
+            >
+              {{ meta.etiqueta }}
+            </span>
+          }
+        </div>
+
+        <h1 class="examen-resumen__titulo" data-testid="examen-titulo">
+          {{ examen.titulo }}
+        </h1>
+
+        <p class="examen-resumen__escala" data-testid="examen-escala">
+          @if (examen.puntajeMaximo !== null) {
+            Escala orientativa: {{ examen.puntajeMaximo }} pts
+          } @else {
+            Sin escala de puntaje configurada
+          }
+        </p>
+
+        @if (meta) {
+          <p class="examen-resumen__estado-desc">{{ meta.descripcion }}</p>
+        }
+      </header>
+
+      <div class="examen-resumen__acciones">
+        <button
+          type="button"
+          class="btn-secundario"
+          [disabled]="enunciado.tipo === 'cargando'"
+          data-testid="btn-ver-enunciado"
+          (click)="store.abrirEnunciado()"
+        >
+          @if (enunciado.tipo === 'cargando') {
+            Abriendo enunciado…
+          } @else {
+            Ver enunciado original
+          }
+        </button>
+
+        <button
+          type="button"
+          class="btn-secundario"
+          [disabled]="store.actualizandoExamen()"
+          data-testid="btn-actualizar-examen"
+          (click)="store.reintentarExamen()"
+        >
+          @if (store.actualizandoExamen()) {
+            Actualizando…
+          } @else {
+            Actualizar estado
+          }
+        </button>
+
+        @if (store.puedeReintentarReferencia()) {
+          <button
+            type="button"
+            class="btn-primario"
+            [disabled]="reintentoRef.tipo === 'enviando'"
+            data-testid="btn-reintentar-referencia"
+            (click)="store.solicitarReintentoReferencia()"
+          >
+            @if (reintentoRef.tipo === 'enviando') {
+              Solicitando reintento…
+            } @else {
+              Reintentar referencia
+            }
+          </button>
+        }
+      </div>
+
+      @if (examen.incidencia[0]; as incidencia) {
+        <div
+          role="alert"
+          class="aviso-incidencia"
+          data-testid="incidencia-referencia"
+        >
+          <p class="aviso-incidencia__titulo">
+            Incidencia en referencia ({{ incidencia.codigo }})
+          </p>
+          <p class="aviso-incidencia__texto">{{ incidencia.mensaje }}</p>
+        </div>
+      }
+
+      @if (store.errorActualizacionExamen(); as errRefresco) {
+        <div
+          role="alert"
+          class="aviso-incidencia"
+          data-testid="error-actualizacion-examen"
+        >
+          {{ errRefresco }}
+        </div>
+      }
+
+      @if (reintentoRef.tipo === 'error') {
+        <div
+          role="alert"
+          class="aviso-incidencia"
+          data-testid="error-reintento-referencia"
+        >
+          {{ reintentoRef.mensaje }}
+        </div>
+      }
+
+      @if (enunciado.tipo === 'error') {
+        <div
+          role="alert"
+          class="aviso-incidencia"
+          data-testid="error-enunciado"
+        >
+          {{ enunciado.mensaje }}
+        </div>
+      } @else if (enunciado.tipo === 'listo') {
+        <div class="enunciado-visor" data-testid="visor-enunciado">
+          <div class="enunciado-visor__barra">
+            <span class="enunciado-visor__titulo">Enunciado original</span>
+            <div class="enunciado-visor__controles">
+              <a
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-mini"
+                [href]="enunciado.url"
+                data-testid="enlace-enunciado-nueva-pestana"
+              >
+                Abrir en pestaña
+              </a>
+              <button
+                type="button"
+                class="btn-mini"
+                data-testid="btn-cerrar-enunciado"
+                (click)="store.cerrarEnunciado()"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+          @if (enunciado.esPdf) {
+            <p class="enunciado-visor__pdf-nota">
+              Documento PDF cargado de forma privada. Usa «Abrir en pestaña» para
+              revisarlo a pantalla completa.
+            </p>
+          } @else {
+            <img
+              alt="Enunciado original del examen"
+              class="enunciado-visor__imagen"
+              [src]="enunciado.url"
+              data-testid="imagen-enunciado"
+            />
+          }
+        </div>
+      }
+
+      @if (examen.referencia.length > 0) {
+        <section
+          class="referencia-bloque"
+          aria-labelledby="titulo-referencia-ejercicios"
+          data-testid="bloque-referencia"
+        >
+          <h2 id="titulo-referencia-ejercicios" class="referencia-bloque__titulo">
+            Solución de referencia ({{ examen.referencia.length }}
+            {{ examen.referencia.length === 1 ? 'ejercicio' : 'ejercicios' }})
+          </h2>
+          <ol class="referencia-lista">
+            @for (ej of examen.referencia; track ej.ejercicio) {
+              <li class="referencia-lista__item">
+                <p class="referencia-lista__ejercicio">{{ ej.ejercicio }}</p>
+                <ol class="referencia-pasos">
+                  @for (paso of ej.pasos; track paso.numero) {
+                    <li class="referencia-pasos__item">
+                      <span class="referencia-pasos__num">Paso {{ paso.numero }}:</span>
+                      <code class="referencia-pasos__latex">{{ paso.latex }}</code>
+                    </li>
+                  }
+                </ol>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    </article>
+
+    <div class="examen-detalle__grid">
+      <app-captura-cuadernillo-panel
+        [paraleloId]="paraleloId()"
+        [nomina]="store.nomina()"
+        [estadoEnvio]="store.envioCuadernillo()"
+        [inscripcionPreseleccionada]="inscripcionId()"
+        (enviar)="alEnviarCuadernillo($event)"
+        (reintentarNomina)="store.reintentarNomina()"
+        (consultarCuadernillos)="store.reintentarCuadernillos()"
+        (cambioBorrador)="store.invalidarIntentoCuadernillo()"
+      />
+
+      <section
+        class="cuadernillos-panel"
+        aria-labelledby="titulo-cuadernillos-recibidos"
+        data-testid="panel-cuadernillos-recibidos"
+      >
+        <header class="cuadernillos-panel__header">
+          <div>
+            <p class="cuadernillos-panel__eyebrow">Seguimiento</p>
+            <h2
+              id="titulo-cuadernillos-recibidos"
+              class="cuadernillos-panel__titulo"
+            >
+              Cuadernillos recibidos
+            </h2>
+          </div>
+          <button
+            type="button"
+            class="btn-mini"
+            [disabled]="store.actualizandoCuadernillos()"
+            data-testid="btn-actualizar-cuadernillos"
+            (click)="store.reintentarCuadernillos()"
+          >
+            @if (store.actualizandoCuadernillos()) {
+              Actualizando…
+            } @else {
+              Actualizar
+            }
+          </button>
+        </header>
+
+        @if (store.errorActualizacionCuadernillos(); as errLista) {
+          <div
+            role="alert"
+            class="aviso-incidencia"
+            data-testid="error-actualizacion-cuadernillos"
+          >
+            {{ errLista }}
+          </div>
+        }
+
+        @if (estadoCuadernillos.tipo === 'cargando') {
+          <app-estado-consulta
+            variante="cargando"
+            titulo="Cargando cuadernillos…"
+            mensaje="Consultando las recepciones registradas para este examen."
+            nivelEncabezado="p"
+            testId="cuadernillos-cargando"
+          />
+        } @else if (estadoCuadernillos.tipo === 'vacio') {
+          <app-estado-consulta
+            variante="vacio"
+            titulo="Sin cuadernillos recibidos"
+            mensaje="Selecciona un estudiante y envía las fotos de su examen; puedes capturar incluso mientras se prepara la referencia."
+            nivelEncabezado="p"
+            testId="cuadernillos-vacio"
+          />
+        } @else if (estadoCuadernillos.tipo === 'error') {
+          <app-estado-consulta
+            variante="error"
+            titulo="No se pudieron cargar los cuadernillos"
+            textoAccion="Reintentar"
+            nivelEncabezado="p"
+            testId="cuadernillos-error"
+            accionTestId="btn-reintentar-cuadernillos"
+            [mensaje]="estadoCuadernillos.mensaje"
+            (accion)="store.reintentarCuadernillos()"
+          />
+        } @else {
+          <ul
+            class="cuadernillos-lista"
+            aria-label="Cuadernillos recibidos en este examen"
+            data-testid="lista-cuadernillos"
+          >
+            @for (item of cuadernillosVista(); track item.id) {
+              <li>
+                <a
+                  class="cuadernillos-lista__enlace"
+                  [routerLink]="item.enlace"
+                  [attr.data-testid]="'cuadernillo-' + item.id"
+                >
+                  <div class="cuadernillos-lista__cabecera">
+                    <span class="cuadernillos-lista__nombre">
+                      {{ item.estudianteNombre }}
+                    </span>
+                    <span
+                      class="estado-badge"
+                      [class.estado-badge--progreso]="item.estadoTono === 'progreso'"
+                      [class.estado-badge--ok]="item.estadoTono === 'ok'"
+                      [class.estado-badge--aviso]="item.estadoTono === 'aviso'"
+                      [class.estado-badge--error]="item.estadoTono === 'error'"
+                    >
+                      {{ item.estadoEtiqueta }}
+                    </span>
+                  </div>
+                  <span class="cuadernillos-lista__meta">
+                    {{ item.versionTexto }}
+                    @if (item.estudianteCorreo) {
+                      · {{ item.estudianteCorreo }}
+                    }
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  }
+</section>

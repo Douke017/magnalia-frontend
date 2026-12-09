@@ -6,7 +6,7 @@ import type {
   InscripcionFase1,
   ResultadoImportacion,
 } from '../../../core/contracts/openapi.generated';
-import { leerErrorHttp } from './http-error.util';
+import { leerErrorHttp } from '../../../core/http/http-error.util';
 import { ParalelosApiService } from './paralelos-api.service';
 
 /** Límite binario de archivo acordado en el contrato 0.2.0 (2 MiB). */

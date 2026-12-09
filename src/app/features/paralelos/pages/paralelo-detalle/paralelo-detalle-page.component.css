@@ -1,7 +1,7 @@
 .detalle-section {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
 }
 
 .detalle-atajos {
@@ -32,16 +32,19 @@
   border-color: var(--burgundy-border);
 }
 
-.detalle-paneles {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 20px;
-  align-items: start;
+.atajo-link--primario {
+  background: var(--burgundy-pro);
+  border-color: var(--burgundy-pro);
+  color: #ffffff;
 }
 
-@media (min-width: 1024px) {
-  .detalle-paneles {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
-    gap: 24px;
-  }
+.atajo-link--primario:hover {
+  background: var(--burgundy-hover);
+  border-color: var(--burgundy-hover);
+}
+
+.detalle-paneles {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }

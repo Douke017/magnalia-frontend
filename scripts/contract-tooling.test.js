@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { renderOpenApiTypes } from './generate-openapi-types.js';
+import { validarContratoOpenApi } from './openapi-contract-rules.js';
 
 const FRONTEND_ROOT = process.cwd();
 const OPENAPI_PATH = resolve(FRONTEND_ROOT, '../backend/contracts/openapi.json');
@@ -212,6 +213,91 @@ test('P2-4: renombrar el campo multipart de archivo a documento en OpenAPI hace 
     assert.equal(failRes.status, 1);
     assert.match(`${failRes.stdout}\n${failRes.stderr}`, /TS2322/);
     assert.match(`${failRes.stdout}\n${failRes.stderr}`, /archivo|documento/);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('P2-5: quitar cabecera Location del 202 de alta de examen hace fallar la validacion estructural', () => {
+  const doc = loadRealContract();
+  delete doc.paths['/api/paralelos/{id}/examenes'].post.responses['202'].headers
+    .Location;
+
+  assert.throws(
+    () => validarContratoOpenApi(doc),
+    /POST \/api\/paralelos\/\{id\}\/examenes \[202\]: falta la cabecera de respuesta 'Location'/,
+  );
+});
+
+test('P2-6: alterar patrones cerrados de codigo/designacion o quitar DELETE de elemento hace fallar la validacion estructural', () => {
+  const docPatrones = loadRealContract();
+  docPatrones.components.schemas.AltaMateriaParaleloDto.properties.codigo.pattern =
+    '^[A-Z]+$';
+  docPatrones.components.schemas.AltaParalelo.properties.designacion.pattern =
+    '^Paralelo [A-Z]$';
+
+  assert.throws(() => validarContratoOpenApi(docPatrones), (err) => {
+    assert.match(err.message, /AltaMateriaParaleloDto\.codigo/);
+    assert.match(err.message, /AltaParalelo\.designacion/);
+    return true;
+  });
+
+  const docSinDelete = loadRealContract();
+  delete docSinDelete.paths['/api/paralelos/{id}/elementos/{elementoId}'];
+  assert.throws(
+    () => validarContratoOpenApi(docSinDelete),
+    /Falta la operación DELETE \/api\/paralelos\/\{id\}\/elementos\/\{elementoId\}/,
+  );
+});
+
+test('P2-7: romper el contrato 3.2 de cuadernillos (Location, maxItems o campo de CuadernilloFase1) hace fallar la verificacion', () => {
+  const docSinLocation = loadRealContract();
+  delete docSinLocation.paths[
+    '/api/paralelos/{id}/examenes/{examenId}/cuadernillos'
+  ].post.responses['202'].headers.Location;
+  docSinLocation.components.schemas.CargaCuadernillo.properties.paginas.maxItems = 5;
+
+  assert.throws(() => validarContratoOpenApi(docSinLocation), (err) => {
+    assert.match(
+      err.message,
+      /POST \/api\/paralelos\/\{id\}\/examenes\/\{examenId\}\/cuadernillos \[202\]: falta la cabecera de respuesta 'Location'/,
+    );
+    assert.match(
+      err.message,
+      /CargaCuadernillo\.paginas: debe exigir minItems 1 y maxItems 10/,
+    );
+    return true;
+  });
+
+  const tempRoot = mkdtempSync(join(tmpdir(), 'magnalia-p2-cuadernillo-'));
+  const workDir = join(tempRoot, 'frontend');
+  try {
+    copyFrontendWorkspace(workDir);
+
+    const doc = loadRealContract();
+    const schema = doc.components.schemas.CuadernilloFase1;
+    schema.properties.revision = schema.properties.version;
+    delete schema.properties.version;
+    schema.required = schema.required.map((field) =>
+      field === 'version' ? 'revision' : field,
+    );
+    const mutatedOpenApiPath = join(tempRoot, 'openapi-cuadernillo.json');
+    writeFileSync(mutatedOpenApiPath, JSON.stringify(doc, null, 2), 'utf8');
+
+    execFileSync(
+      process.execPath,
+      [join(workDir, 'scripts/generate-openapi-types.js'), mutatedOpenApiPath],
+      { cwd: workDir, encoding: 'utf8', shell: false },
+    );
+
+    const failRes = spawnSync(
+      process.execPath,
+      [join(workDir, 'scripts/verify-openapi-contract.js'), mutatedOpenApiPath],
+      { cwd: workDir, encoding: 'utf8', shell: false },
+    );
+    assert.equal(failRes.status, 1);
+    assert.match(`${failRes.stdout}\n${failRes.stderr}`, /TS2339|TS2322/);
+    assert.match(`${failRes.stdout}\n${failRes.stderr}`, /version/);
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }

@@ -308,9 +308,10 @@ export function validarContratoOpenApi(doc) {
     errors,
   );
 
-  // Operaciones de Fase 1 · Base académica y nómina (tarea 2.2):
-  // Los esquemas de cuerpo/respuesta se validan vía openapi.generated.ts + tsc;
-  // aquí se comprueba lo que TypeScript no demuestra: presencia, cookie y códigos HTTP.
+  // Operaciones de Fase 1 · Base académica, nómina, exámenes 3.1 y cuadernillos 3.2:
+  // Los tipos de cuerpo/respuesta se validan vía openapi.generated.ts + tsc;
+  // aquí se comprueba lo que TypeScript pierde: presencia, cookie, códigos HTTP,
+  // cabeceras de respuesta/petición y restricciones cerradas de validación.
   const fase1Operations = [
     {
       method: 'get',
@@ -330,7 +331,13 @@ export function validarContratoOpenApi(doc) {
     {
       method: 'post',
       route: '/api/paralelos/{id}/elementos',
-      statuses: ['201', '400', '401', '404'],
+      statuses: ['201', '400', '401', '404', '409'],
+    },
+    {
+      method: 'delete',
+      route: '/api/paralelos/{id}/elementos/{elementoId}',
+      statuses: ['204', '400', '401', '404', '409'],
+      noBodyStatuses: ['204'],
     },
     {
       method: 'get',
@@ -341,6 +348,76 @@ export function validarContratoOpenApi(doc) {
       method: 'post',
       route: '/api/paralelos/{id}/nomina/importaciones',
       statuses: ['200', '400', '401', '404', '413', '415', '422'],
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes',
+      statuses: ['200', '400', '401', '404'],
+    },
+    {
+      method: 'post',
+      route: '/api/paralelos/{id}/examenes',
+      statuses: ['202', '400', '401', '404', '409', '413', '415', '503'],
+      requiredHeaderParams: [{ name: 'Idempotency-Key', format: 'uuid' }],
+      requiredResponseHeaders: { 202: ['Location'] },
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes/{examenId}',
+      statuses: ['200', '400', '401', '404'],
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes/{examenId}/enunciado',
+      statuses: ['200', '400', '401', '404', '503'],
+      binaryStatuses: {
+        200: ['application/pdf', 'image/jpeg', 'image/png'],
+      },
+      requiredResponseHeaders: {
+        200: ['Content-Disposition', 'Cache-Control', 'X-Content-Type-Options'],
+      },
+    },
+    {
+      method: 'post',
+      route: '/api/paralelos/{id}/examenes/{examenId}/reintentos',
+      statuses: ['202', '400', '401', '404', '409', '503'],
+      requiredResponseHeaders: { 202: ['Location'] },
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos',
+      statuses: ['200', '400', '401', '404'],
+    },
+    {
+      method: 'post',
+      route: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos',
+      statuses: ['202', '400', '401', '404', '409', '413', '415', '503'],
+      requiredHeaderParams: [{ name: 'Idempotency-Key', format: 'uuid' }],
+      requiredResponseHeaders: { 202: ['Location'] },
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}',
+      statuses: ['200', '400', '401', '404'],
+    },
+    {
+      method: 'get',
+      route:
+        '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/paginas/{numero}',
+      statuses: ['200', '400', '401', '404', '503'],
+      binaryStatuses: {
+        200: ['image/jpeg', 'image/png'],
+      },
+      requiredResponseHeaders: {
+        200: ['Cache-Control', 'X-Content-Type-Options'],
+      },
+    },
+    {
+      method: 'post',
+      route:
+        '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/reintentos',
+      statuses: ['202', '400', '401', '404', '409', '503'],
+      requiredResponseHeaders: { 202: ['Location'] },
     },
   ];
 
@@ -356,14 +433,144 @@ export function validarContratoOpenApi(doc) {
       errors.push(`${label}: debe declarar seguridad por cookie 'sesion_docente'`);
     }
 
+    for (const headerSpec of spec.requiredHeaderParams ?? []) {
+      const headerParam = (op.parameters ?? []).find(
+        (param) =>
+          param?.in === 'header' &&
+          typeof param?.name === 'string' &&
+          param.name.toLowerCase() === headerSpec.name.toLowerCase(),
+      );
+      if (!headerParam || headerParam.required !== true) {
+        errors.push(
+          `${label}: falta la cabecera obligatoria '${headerSpec.name}'`,
+        );
+      } else if (
+        headerSpec.format &&
+        resolveSchema(doc, headerParam.schema)?.format !== headerSpec.format
+      ) {
+        errors.push(
+          `${label}: la cabecera '${headerSpec.name}' debe tener formato '${headerSpec.format}'`,
+        );
+      }
+    }
+
+    const noBody = new Set(spec.noBodyStatuses ?? []);
     const responses = op.responses ?? {};
     for (const status of spec.statuses) {
-      if (!responses[status]) {
+      const response = responses[status];
+      if (!response) {
         errors.push(`${label}: falta la respuesta HTTP ${status}`);
-      } else if (!responses[status]?.content?.['application/json']?.schema) {
+        continue;
+      }
+
+      const requiredHeaders = spec.requiredResponseHeaders?.[status] ?? [];
+      const responseHeaders = response.headers ?? {};
+      const headerKeysLower = new Set(
+        Object.keys(responseHeaders).map((k) => k.toLowerCase()),
+      );
+      for (const reqHeader of requiredHeaders) {
+        if (!headerKeysLower.has(reqHeader.toLowerCase())) {
+          errors.push(
+            `${label} [${status}]: falta la cabecera de respuesta '${reqHeader}'`,
+          );
+        }
+      }
+
+      if (noBody.has(status)) {
+        continue;
+      }
+
+      const binaryMimes = spec.binaryStatuses?.[status];
+      if (binaryMimes) {
+        const content = response.content ?? {};
+        for (const mime of binaryMimes) {
+          if (!content[mime]?.schema) {
+            errors.push(
+              `${label} [${status}]: falta el esquema binario para '${mime}'`,
+            );
+          }
+        }
+        continue;
+      }
+
+      if (!response.content?.['application/json']?.schema) {
         errors.push(`${label} [${status}]: falta el cuerpo JSON de la respuesta`);
       }
     }
+  }
+
+  const altaMateriaSchema = resolveSchema(
+    doc,
+    doc?.components?.schemas?.AltaMateriaParaleloDto,
+  );
+  const codigoProp = resolveSchema(doc, altaMateriaSchema?.properties?.codigo);
+  if (
+    codigoProp?.pattern !== '^[A-Z]{3}-\\d{3}$' ||
+    codigoProp?.minLength !== 7 ||
+    codigoProp?.maxLength !== 7
+  ) {
+    errors.push(
+      "components.schemas.AltaMateriaParaleloDto.codigo: debe exigir pattern '^[A-Z]{3}-\\\\d{3}$' con longitud exacta 7",
+    );
+  }
+  const nombreMateriaProp = resolveSchema(
+    doc,
+    altaMateriaSchema?.properties?.nombre,
+  );
+  if (nombreMateriaProp?.maxLength !== 200) {
+    errors.push(
+      'components.schemas.AltaMateriaParaleloDto.nombre: debe exigir maxLength 200',
+    );
+  }
+
+  const altaParaleloSchema = resolveSchema(
+    doc,
+    doc?.components?.schemas?.AltaParalelo,
+  );
+  const designacionProp = resolveSchema(
+    doc,
+    altaParaleloSchema?.properties?.designacion,
+  );
+  if (
+    designacionProp?.pattern !== '^Paralelo [1-7]$' ||
+    designacionProp?.minLength !== 10 ||
+    designacionProp?.maxLength !== 10
+  ) {
+    errors.push(
+      "components.schemas.AltaParalelo.designacion: debe exigir pattern '^Paralelo [1-7]$' con longitud exacta 10",
+    );
+  }
+
+  assertObjectWithFields(
+    doc,
+    doc?.components?.schemas?.SemestreFase1,
+    'components.schemas.SemestreFase1',
+    {
+      id: { type: 'string', format: 'uuid' },
+      periodo: { type: 'string' },
+      vigente: { type: 'boolean' },
+    },
+    errors,
+  );
+
+  const cargaCuadernilloSchema = assertObjectWithFields(
+    doc,
+    doc?.components?.schemas?.CargaCuadernillo,
+    'components.schemas.CargaCuadernillo',
+    {
+      inscripcionId: { type: 'string', format: 'uuid' },
+      paginas: { type: 'array' },
+    },
+    errors,
+  );
+  const paginasProp = resolveSchema(
+    doc,
+    cargaCuadernilloSchema?.properties?.paginas,
+  );
+  if (paginasProp?.minItems !== 1 || paginasProp?.maxItems !== 10) {
+    errors.push(
+      'components.schemas.CargaCuadernillo.paginas: debe exigir minItems 1 y maxItems 10',
+    );
   }
 
   const uniqueErrors = Array.from(new Set(errors));

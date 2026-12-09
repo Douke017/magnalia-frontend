@@ -6,6 +6,8 @@ import type {
   CrearElementoFase1Responses,
   CrearParaleloFase1Data,
   CrearParaleloFase1Responses,
+  EliminarElementoFase1Data,
+  EliminarElementoFase1Responses,
   ImportarNominaFase1Data,
   ImportarNominaFase1Responses,
   ListarElementosFase1Responses,
@@ -67,6 +69,16 @@ export class ParalelosApiService {
     return this.http.post<CrearElementoFase1Responses[201]>(
       `/api/paralelos/${encodeURIComponent(paraleloId)}/elementos`,
       payload,
+      { withCredentials: true },
+    );
+  }
+
+  eliminarElemento(
+    paraleloId: EliminarElementoFase1Data['path']['id'],
+    elementoId: EliminarElementoFase1Data['path']['elementoId'],
+  ): Observable<EliminarElementoFase1Responses[204]> {
+    return this.http.delete<EliminarElementoFase1Responses[204]>(
+      `/api/paralelos/${encodeURIComponent(paraleloId)}/elementos/${encodeURIComponent(elementoId)}`,
       { withCredentials: true },
     );
   }

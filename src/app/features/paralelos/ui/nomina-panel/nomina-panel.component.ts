@@ -10,6 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { EstadoConsultaComponent } from '../../../../shared/ui/estado-consulta/estado-consulta.component';
 import { NominaParaleloStore } from '../../data-access/nomina-paralelo.store';
 
@@ -17,6 +18,15 @@ interface FilaRechazadaVista {
   readonly clave: string;
   readonly etiqueta: string;
   readonly descripcion: string;
+}
+
+interface FilaEstudianteVista {
+  readonly id: string;
+  readonly numero: number;
+  readonly nombre: string;
+  readonly correo: string;
+  readonly enlaceRevisar: readonly string[];
+  readonly consultaRevisar: Readonly<{ inscripcionId: string }>;
 }
 
 const TEXTOS_FILA_NOMINA: Readonly<Record<string, string>> = {
@@ -42,7 +52,7 @@ function formatearTamanoArchivo(bytes: number): string {
 
 @Component({
   selector: 'app-nomina-panel',
-  imports: [EstadoConsultaComponent],
+  imports: [EstadoConsultaComponent, RouterLink],
   providers: [NominaParaleloStore],
   templateUrl: './nomina-panel.component.html',
   styleUrl: './nomina-panel.component.css',
@@ -61,6 +71,24 @@ export class NominaPanelComponent {
     const archivo = this.archivoSeleccionado();
     return archivo ? formatearTamanoArchivo(archivo.size) : '';
   });
+
+  protected readonly estudiantesVista = computed<readonly FilaEstudianteVista[]>(
+    () => {
+      const estado = this.store.lista();
+      if (estado.tipo !== 'cargado') {
+        return [];
+      }
+      const enlaceBase = ['/paralelos', this.paraleloId(), 'examenes'] as const;
+      return estado.inscripciones.map((estudiante, idx) => ({
+        id: estudiante.id,
+        numero: idx + 1,
+        nombre: estudiante.nombre,
+        correo: estudiante.correo,
+        enlaceRevisar: enlaceBase,
+        consultaRevisar: { inscripcionId: estudiante.id },
+      }));
+    },
+  );
 
   protected readonly filasRechazadas = computed<readonly FilaRechazadaVista[]>(
     () => {

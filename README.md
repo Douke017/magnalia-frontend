@@ -1,6 +1,6 @@
 # Magnalia · Frontend PWA Docente (UCB Cochabamba)
 
-Aplicación web progresiva (PWA) en Angular 22 y TypeScript orientada a dispositivos móviles para el ingreso docente institucional, la consulta de **«Mis paralelos»**, el detalle de cada asignación y el cierre de sesión seguro.
+Aplicación web progresiva (PWA) en Angular 22 y TypeScript para el ingreso docente, la consulta y alta de paralelos, el registro de elementos de competencia y la importación de nómina CSV/XLSX.
 
 ## Requisitos de entorno
 
@@ -34,15 +34,18 @@ src/app/
 │   │   ├── auth.routes.ts                     # Ruta lazy /login
 │   │   └── pages/login/                       # Pantalla editorial de acceso docente con Google y reintento de cierre
 │   └── paralelos/
-│       ├── paralelos.routes.ts                # Rutas lazy /paralelos y /paralelos/:id
-│       ├── data-access/                       # Tipos derivados de OpenAPI, cliente HTTP y stores acotados por página (MisParalelosStore, ParaleloDetalleStore)
+│       ├── paralelos.routes.ts                # Rutas lazy de lista, alta y detalle
+│       ├── data-access/                       # Tipos generados, cliente HTTP y stores por página o panel
 │       ├── ui/
 │       │   ├── paralelo-card/                 # Tarjeta presentacional (enlace completo accesible)
-│       │   └── paralelo-detalle-card/         # Ficha presentacional del detalle
+│       │   ├── paralelo-detalle-card/         # Ficha presentacional del detalle
+│       │   ├── elementos-panel/               # Lista y alta de elementos
+│       │   └── nomina-panel/                  # Lista e importación de nómina
 │       └── pages/
 │           ├── mis-paralelos/                 # Contenedor Smart con MisParalelosStore acotado a la página
-│           └── paralelo-detalle/              # Contenedor Smart con ParaleloDetalleStore acotado al ciclo de vida de la página
-├── app.routes.ts                          # Rutas públicas: /login, /paralelos, /paralelos/:id
+│           ├── nuevo-paralelo/                # Alta con selección de semestre
+│           └── paralelo-detalle/              # Detalle y acceso a elementos y nómina
+├── app.routes.ts                          # Rutas raíz de ingreso y paralelos
 └── app.config.ts                          # HttpClient, Router y Service Worker PWA
 ```
 
@@ -75,9 +78,9 @@ npm start
 
 ## Comunicación mismo origen, contrato HTTP y privacidad del caché PWA
 
-- **Proxy de desarrollo (`proxy.conf.json`):** reenvía `/api` y `/mock-idp` a `http://localhost:3000` conservando mismo origen (`changeOrigin: false`) para que la cookie `HttpOnly` `sesion_docente` funcione en navegador local.
+- **Proxy de desarrollo (`proxy.conf.json`):** reenvía `/api` a `http://localhost:3000` conservando mismo origen (`changeOrigin: false`) para que la cookie `HttpOnly` `sesion_docente` funcione en navegador local.
 - **Modo compilado:** el backend NestJS sirve `dist/frontend/browser` en el mismo origen configurando `FRONTEND_DIST_PATH=../frontend/dist/frontend/browser`.
-- **Contrato verificado y generación de tipos:** `scripts/generate-openapi-types.js` usa `@hey-api/openapi-ts` (`devDependency` con soporte nativo para `typescript@6.0.3`, cero impacto en el bundle) para generar `src/app/core/contracts/openapi.generated.ts` (tipos de DTO y respuestas, incluyendo `nullable` y `enum`). `scripts/verify-openapi-contract.js` y `scripts/openapi-contract-rules.js` validan las 5 operaciones, estados HTTP, seguridad por cookie `sesion_docente`, cuerpos obligatorios y no nulabilidad de campos requeridos, comprueban sincronización contra `openapi.generated.ts` e invocan `node_modules/typescript/bin/tsc` mediante `process.execPath` con `shell: false` (seguro ante rutas con espacios en Windows). Las pruebas `openapi-contract.spec.ts` y `scripts/contract-tooling.test.js` cubren mutaciones del contrato, campos `nullable`, nuevos `enum` y campos ausentes exigidos por el cliente.
+- **Contrato verificado y generación de tipos.** `npm run contract:generate` genera `src/app/core/contracts/openapi.generated.ts` desde el contrato de Nest. `npm run contract:check` verifica la sincronización de tipos, las operaciones de ingreso y consulta originales, y las seis operaciones de alta, semestres, elementos y nómina de 2.2. Las pruebas de tooling cubren cambios de campos, `nullable`, `enum`, multipart y rutas de trabajo con espacios.
 - **Privacidad del Service Worker (`ngsw-config.json`):** únicamente precarga recursos estáticos públicos del shell y activos de `public/` (incluida `public/images/magnalia-login-cuadernillo.jpg`). Excluye explícitamente `!/api`, `!/api/**`, `!/mock-idp` y `!/mock-idp/**` de `navigationUrls` y mantiene `dataGroups: []`, verificado por `pwa-cache.spec.ts` y en `Cache Storage` de Chrome (`0` entradas `/api`).
 
 ## Resultados de verificación móvil e integración (NestJS + SQLite)
@@ -97,10 +100,3 @@ npm start
 | Navegación por teclado (`Tab` + `Enter` en «Saltar al contenido principal» desde detalle) | Montaje de prueba (Nest + SQLite) | Conserva la URL con el UUID del paralelo y mueve el foco a `<main id="contenido-principal">` |
 | Docente sin asignaciones (`200 []`) | Montaje de prueba (Nest + SQLite) | Muestra «Aún no tienes paralelos asignados» diferenciado de error |
 | Privacidad de Service Worker (`Cache Storage`) | Navegador móvil + PWA compilada | Recursos estáticos públicos en caché, `0` respuestas `/api` |
-
-### Capturas móviles anonimizadas (`390×844`)
-
-- [01-login-390.png](docs/capturas/01-login-390.png) — Pantalla de ingreso Magnalia
-- [02-mis-paralelos-390.png](docs/capturas/02-mis-paralelos-390.png) — Lista «Mis paralelos» con dos paralelos de `MAT-101`
-- [03-paralelo-detalle-390.png](docs/capturas/03-paralelo-detalle-390.png) — Detalle de `MAT-101 · Paralelo B` tras recarga por URL
-- [04-lista-vacia-390.png](docs/capturas/04-lista-vacia-390.png) — Estado vacío (`200 []`) sin asignaciones

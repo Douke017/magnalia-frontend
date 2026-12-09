@@ -7,7 +7,7 @@ import type {
   AltaParalelo,
   SemestreFase1,
 } from '../../../core/contracts/openapi.generated';
-import { leerErrorHttp } from './http-error.util';
+import { leerErrorHttp } from '../../../core/http/http-error.util';
 import { ParalelosApiService } from './paralelos-api.service';
 
 export type SemestresEstado =

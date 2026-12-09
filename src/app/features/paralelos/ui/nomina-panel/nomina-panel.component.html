@@ -1,6 +1,6 @@
 <section
   id="seccion-nomina"
-  class="panel-card"
+  class="panel-card nomina-card"
   tabindex="-1"
   aria-labelledby="titulo-nomina-paralelo"
   data-testid="panel-nomina"
@@ -11,10 +11,14 @@
 
   <header class="panel-header">
     <div>
-      <p class="panel-eyebrow">Estudiantes inscritos</p>
-      <h2 id="titulo-nomina-paralelo" class="panel-titulo">
-        Nómina del paralelo
+      <p class="panel-eyebrow">Registro estudiantil oficial</p>
+      <h2 id="titulo-nomina-paralelo" class="panel-titulo nomina-titulo">
+        Nómina de estudiantes
       </h2>
+      <p class="panel-subtitulo">
+        Lista oficial de inscritos para vincular exámenes y reportes en este
+        paralelo.
+      </p>
     </div>
     @if (estadoLista.tipo === 'cargado') {
       <span class="panel-contador" data-testid="contador-nomina">
@@ -24,57 +28,58 @@
     }
   </header>
 
-  <div class="plantilla-guia" data-testid="instrucciones-plantilla">
-    <p class="plantilla-titulo">Formato admitido para importación</p>
-    <p class="plantilla-texto">
-      Sube un archivo <strong>CSV (UTF-8, separado por coma)</strong> o
-      <strong>XLSX de una hoja</strong> con cabecera exacta
-      <code>nombre,correo</code> en la fila 1. Límites:
-      <strong>2 MiB</strong> y <strong>1.000 filas útiles</strong>.
-    </p>
-  </div>
-
-  <div class="importador-bloque">
-    <label for="archivo-nomina" class="importador-label">
-      Archivo de nómina (CSV o XLSX)
-    </label>
-    <div class="importador-controles">
-      <input
-        #archivoInput
-        id="archivo-nomina"
-        type="file"
-        class="importador-input"
-        accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        [disabled]="estadoImportacion.tipo === 'subiendo'"
-        (change)="alSeleccionarArchivo($event)"
-        data-testid="input-archivo-nomina"
-      />
-      <button
-        type="button"
-        class="btn-importar"
-        [disabled]="!archivoActual || estadoImportacion.tipo === 'subiendo'"
-        (click)="importar()"
-        data-testid="btn-importar-nomina"
-      >
-        @if (estadoImportacion.tipo === 'subiendo') {
-          Importando…
-        } @else {
-          Importar nómina
-        }
-      </button>
+  <div class="importador-panel">
+    <div class="plantilla-guia" data-testid="instrucciones-plantilla">
+      <p class="plantilla-titulo">Importar o actualizar nómina</p>
+      <p class="plantilla-texto">
+        Archivo <strong>CSV (UTF-8, separado por coma)</strong> o
+        <strong>XLSX de una hoja</strong> con cabecera exacta
+        <code>nombre,correo</code> en la fila 1.
+      </p>
     </div>
 
-    @if (archivoActual) {
-      <p class="archivo-resumen" data-testid="archivo-seleccionado-resumen">
-        Seleccionado: <strong>{{ archivoActual.name }}</strong>
-        ({{ tamanoArchivoSeleccionado() }})
-      </p>
-    }
+    <div class="importador-bloque">
+      <label for="archivo-nomina" class="importador-label">
+        Archivo de nómina (CSV o XLSX)
+      </label>
+      <div class="importador-controles">
+        <input
+          #archivoInput
+          id="archivo-nomina"
+          type="file"
+          class="importador-input"
+          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          data-testid="input-archivo-nomina"
+          [disabled]="estadoImportacion.tipo === 'subiendo'"
+          (change)="alSeleccionarArchivo($event)"
+        />
+        <button
+          type="button"
+          class="btn-importar"
+          data-testid="btn-importar-nomina"
+          [disabled]="!archivoActual || estadoImportacion.tipo === 'subiendo'"
+          (click)="importar()"
+        >
+          @if (estadoImportacion.tipo === 'subiendo') {
+            Importando…
+          } @else {
+            Importar nómina
+          }
+        </button>
+      </div>
+
+      @if (archivoActual) {
+        <p class="archivo-resumen" data-testid="archivo-seleccionado-resumen">
+          Seleccionado: <strong>{{ archivoActual.name }}</strong>
+          ({{ tamanoArchivoSeleccionado() }})
+        </p>
+      }
+    </div>
   </div>
 
   @if (estadoImportacion.tipo === 'exito') {
     <div
-      class="resultado-exito"
+      class="aviso-exito"
       role="status"
       aria-live="polite"
       data-testid="resultado-importacion"
@@ -100,7 +105,7 @@
     </div>
   } @else if (estadoImportacion.tipo === 'error-rechazado') {
     <div
-      class="resultado-error"
+      class="aviso-error resultado-error"
       role="alert"
       aria-live="assertive"
       data-testid="error-importacion-nomina"
@@ -125,15 +130,15 @@
       <button
         type="button"
         class="btn-reseleccionar"
-        (click)="elegirOtroArchivo()"
         data-testid="btn-reseleccionar-nomina"
+        (click)="elegirOtroArchivo()"
       >
         {{ estadoImportacion.accionArchivo }}
       </button>
     </div>
   } @else if (estadoImportacion.tipo === 'resultado-sin-confirmar') {
     <div
-      class="resultado-error"
+      class="aviso-error resultado-error"
       role="alert"
       aria-live="assertive"
       data-testid="importacion-sin-confirmar"
@@ -146,16 +151,16 @@
         <button
           type="button"
           class="btn-reseleccionar"
-          (click)="reintentarCarga()"
           data-testid="btn-actualizar-nomina-sin-confirmar"
+          (click)="reintentarCarga()"
         >
           Actualizar nómina
         </button>
         <button
           type="button"
           class="btn-reseleccionar"
-          (click)="elegirOtroArchivo()"
           data-testid="btn-reseleccionar-nomina"
+          (click)="elegirOtroArchivo()"
         >
           Seleccionar otro archivo
         </button>
@@ -183,28 +188,52 @@
     <app-estado-consulta
       variante="error"
       titulo="No se pudo cargar la nómina"
-      [mensaje]="estadoLista.mensaje"
       textoAccion="Reintentar"
       nivelEncabezado="p"
       testId="nomina-error"
       accionTestId="btn-reintentar-nomina"
+      [mensaje]="estadoLista.mensaje"
       (accion)="reintentarCarga()"
     />
   } @else {
-    <ul
-      class="nomina-lista"
-      aria-label="Estudiantes inscritos en el paralelo"
-      data-testid="lista-nomina"
-    >
-      @for (estudiante of estadoLista.inscripciones; track estudiante.id) {
-        <li
-          class="nomina-item"
-          [attr.data-testid]="'inscripcion-' + estudiante.id"
-        >
-          <span class="estudiante-nombre">{{ estudiante.nombre }}</span>
-          <span class="estudiante-correo">{{ estudiante.correo }}</span>
-        </li>
-      }
-    </ul>
+    <div class="tabla-contenedor">
+      <table
+        class="nomina-tabla"
+        aria-label="Estudiantes inscritos en el paralelo"
+        data-testid="lista-nomina"
+      >
+        <thead class="sr-only nomina-thead">
+          <tr class="tabla-cabecera">
+            <th scope="col" class="tabla-th tabla-th--num">#</th>
+            <th scope="col" class="tabla-th">Estudiante</th>
+            <th scope="col" class="tabla-th">Correo institucional</th>
+            <th scope="col" class="tabla-th tabla-th--nota">Nota</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (fila of estudiantesVista(); track fila.id) {
+            <tr
+              class="tabla-fila"
+              [attr.data-testid]="'inscripcion-' + fila.id"
+            >
+              <td class="tabla-td tabla-td--num">{{ fila.numero }}</td>
+              <td class="tabla-td tabla-td--nombre">{{ fila.nombre }}</td>
+              <td class="tabla-td tabla-td--correo">{{ fila.correo }}</td>
+              <td class="tabla-td tabla-td--nota">
+                <a
+                  class="btn-revisar"
+                  [routerLink]="fila.enlaceRevisar"
+                  [queryParams]="fila.consultaRevisar"
+                  [attr.aria-label]="'Revisar examen de ' + fila.nombre"
+                  [attr.data-testid]="'btn-revisar-' + fila.id"
+                >
+                  Revisar examen
+                </a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
   }
 </section>

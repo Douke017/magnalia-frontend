@@ -7,7 +7,7 @@ import {
   inject,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
 import { EstadoConsultaComponent } from '../../../../shared/ui/estado-consulta/estado-consulta.component';
 import { ParaleloDetalleStore } from '../../data-access/paralelo-detalle.store';
@@ -18,6 +18,7 @@ import { ParaleloDetalleCardComponent } from '../../ui/paralelo-detalle-card/par
 @Component({
   selector: 'app-paralelo-detalle-page',
   imports: [
+    RouterLink,
     EstadoConsultaComponent,
     ParaleloDetalleCardComponent,
     ElementosPanelComponent,

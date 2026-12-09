@@ -1,0 +1,270 @@
+<section
+  id="seccion-captura"
+  class="captura-panel"
+  aria-labelledby="titulo-captura-cuadernillo"
+  data-testid="panel-captura-cuadernillo"
+>
+  @let estadoNomina = nomina();
+  @let envio = estadoEnvio();
+  @let listaPaginas = paginas();
+
+  <header class="captura-panel__header">
+    <div>
+      <p class="captura-panel__eyebrow">Recepción móvil</p>
+      <h2 id="titulo-captura-cuadernillo" class="captura-panel__titulo">
+        Capturar cuadernillo
+      </h2>
+    </div>
+    <span class="captura-panel__contador" data-testid="resumen-lote-cuadernillo">
+      {{ resumenLote() }}
+    </span>
+  </header>
+
+  @if (estadoNomina.tipo === 'cargando') {
+    <app-estado-consulta
+      variante="cargando"
+      titulo="Cargando nómina…"
+      mensaje="Consultando los estudiantes inscritos en este paralelo."
+      nivelEncabezado="p"
+      testId="captura-nomina-cargando"
+    />
+  } @else if (estadoNomina.tipo === 'vacio') {
+    <app-estado-consulta
+      variante="vacio"
+      titulo="No hay estudiantes inscritos"
+      mensaje="Importa primero la nómina del paralelo para poder asociar un cuadernillo a cada estudiante."
+      textoAccion="Ir a la nómina del paralelo"
+      nivelEncabezado="p"
+      testId="captura-nomina-vacia"
+      accionTestId="btn-ir-nomina-desde-captura"
+      [enlaceAccion]="enlaceNomina()"
+    />
+  } @else if (estadoNomina.tipo === 'error') {
+    <app-estado-consulta
+      variante="error"
+      titulo="No se pudo cargar la nómina"
+      textoAccion="Reintentar"
+      nivelEncabezado="p"
+      testId="captura-nomina-error"
+      accionTestId="btn-reintentar-nomina-captura"
+      [mensaje]="estadoNomina.mensaje"
+      (accion)="reintentarNomina.emit()"
+    />
+  } @else {
+    <form
+      class="captura-panel__form"
+      novalidate
+      data-testid="form-captura-cuadernillo"
+      (submit)="enviarCuadernillo($event)"
+    >
+      <div class="captura-panel__campo">
+        <label for="captura-estudiante" class="captura-panel__label">
+          Estudiante inscrito
+        </label>
+        <select
+          id="captura-estudiante"
+          class="captura-panel__select"
+          [formControl]="inscripcionControl"
+          [attr.aria-invalid]="mostrarErrorEstudiante()"
+          [attr.aria-describedby]="
+            mostrarErrorEstudiante() ? 'error-captura-estudiante' : null
+          "
+          data-testid="select-estudiante-cuadernillo"
+          (change)="alCambiarEstudiante()"
+        >
+          <option value="" disabled>Selecciona un estudiante</option>
+          @for (est of estadoNomina.inscripciones; track est.id) {
+            <option [value]="est.id">{{ est.nombre }} ({{ est.correo }})</option>
+          }
+        </select>
+        @if (mostrarErrorEstudiante()) {
+          <p
+            id="error-captura-estudiante"
+            role="alert"
+            class="captura-panel__error-campo"
+            data-testid="error-estudiante-cuadernillo"
+          >
+            Elige un estudiante de la nómina del paralelo.
+          </p>
+        }
+      </div>
+
+      <div class="captura-panel__selector">
+        <p class="captura-panel__guia">
+          Adjunta de 1 a 10 páginas en <strong>JPG o PNG</strong> (máx. 8 MiB por
+          foto, 48 MiB total). El orden mostrado se conserva al subir.
+        </p>
+
+        <input
+          #camaraInput
+          id="input-camara-paginas"
+          type="file"
+          accept="image/jpeg,image/png"
+          capture="environment"
+          class="sr-only"
+          data-testid="input-camara-cuadernillo"
+          (change)="alSeleccionarFotos($event)"
+        />
+        <input
+          #galeriaInput
+          id="input-galeria-paginas"
+          type="file"
+          accept="image/jpeg,image/png"
+          multiple
+          class="sr-only"
+          data-testid="input-galeria-cuadernillo"
+          (change)="alSeleccionarFotos($event)"
+        />
+
+        <div class="captura-panel__botones-foto">
+          <button
+            type="button"
+            class="captura-panel__btn-secundario"
+            [disabled]="enviando() || limitePaginasAlcanzado()"
+            data-testid="btn-tomar-foto"
+            (click)="abrirCamara()"
+          >
+            Tomar foto
+          </button>
+          <button
+            type="button"
+            class="captura-panel__btn-secundario"
+            [disabled]="enviando() || limitePaginasAlcanzado()"
+            data-testid="btn-adjuntar-fotos"
+            (click)="abrirGaleria()"
+          >
+            Adjuntar fotos
+          </button>
+        </div>
+      </div>
+
+      @if (avisoSeleccion(); as aviso) {
+        <div
+          role="alert"
+          class="captura-panel__alerta"
+          data-testid="aviso-seleccion-cuadernillo"
+        >
+          {{ aviso }}
+        </div>
+      }
+
+      @if (listaPaginas.length > 0) {
+        <ol
+          class="captura-panel__lista"
+          aria-label="Páginas seleccionadas en orden de envío"
+          data-testid="lista-paginas-borrador"
+        >
+          @for (
+            pagina of listaPaginas;
+            track pagina.clave;
+            let idx = $index;
+            let primero = $first;
+            let ultimo = $last
+          ) {
+            <li class="captura-panel__item" [attr.data-testid]="'borrador-pagina-' + (idx + 1)">
+              <span class="captura-panel__orden">{{ idx + 1 }}</span>
+              <div class="captura-panel__info">
+                <span class="captura-panel__nombre">{{ pagina.archivo.name }}</span>
+                <span class="captura-panel__tamano">{{ pagina.tamanoTexto }}</span>
+              </div>
+              <div class="captura-panel__controles-orden">
+                <button
+                  type="button"
+                  class="captura-panel__btn-mini"
+                  [disabled]="enviando() || primero"
+                  [attr.aria-label]="'Subir página ' + (idx + 1)"
+                  [attr.data-testid]="'btn-subir-pagina-' + (idx + 1)"
+                  (click)="moverPagina(idx, -1)"
+                >
+                  Subir
+                </button>
+                <button
+                  type="button"
+                  class="captura-panel__btn-mini"
+                  [disabled]="enviando() || ultimo"
+                  [attr.aria-label]="'Bajar página ' + (idx + 1)"
+                  [attr.data-testid]="'btn-bajar-pagina-' + (idx + 1)"
+                  (click)="moverPagina(idx, 1)"
+                >
+                  Bajar
+                </button>
+                <button
+                  type="button"
+                  class="captura-panel__btn-mini captura-panel__btn-mini--peligro"
+                  [disabled]="enviando()"
+                  [attr.aria-label]="'Quitar página ' + (idx + 1)"
+                  [attr.data-testid]="'btn-quitar-pagina-' + (idx + 1)"
+                  (click)="quitarPagina(idx)"
+                >
+                  Quitar
+                </button>
+              </div>
+            </li>
+          }
+        </ol>
+      }
+
+      @if (envio.tipo === 'recibido') {
+        <div
+          role="status"
+          aria-live="polite"
+          class="aviso-exito"
+          data-testid="cuadernillo-recibido"
+        >
+          Recibido (v{{ envio.version }}). Abriendo el seguimiento del
+          cuadernillo…
+        </div>
+      } @else if (envio.tipo === 'error') {
+        <div
+          role="alert"
+          class="captura-panel__alerta"
+          data-testid="error-envio-cuadernillo"
+        >
+          {{ envio.mensaje }}
+        </div>
+      } @else if (envio.tipo === 'sin-confirmar') {
+        <div
+          role="alert"
+          class="captura-panel__alerta captura-panel__alerta--recuperable"
+          data-testid="cuadernillo-sin-confirmar"
+        >
+          <p class="captura-panel__alerta-titulo">Envío sin confirmar</p>
+          <p class="captura-panel__alerta-texto">{{ envio.mensaje }}</p>
+          <div class="captura-panel__acciones-recuperar">
+            <button
+              type="button"
+              class="captura-panel__btn-recuperar"
+              data-testid="btn-reintentar-envio-cuadernillo"
+              (click)="enviarCuadernillo()"
+            >
+              Reintentar envío
+            </button>
+            <button
+              type="button"
+              class="captura-panel__btn-recuperar"
+              data-testid="btn-consultar-lista-cuadernillos"
+              (click)="consultarCuadernillos.emit()"
+            >
+              Consultar lista
+            </button>
+          </div>
+        </div>
+      }
+
+      <div class="captura-panel__pie">
+        <button
+          type="submit"
+          class="captura-panel__btn-primario"
+          [disabled]="enviando()"
+          data-testid="btn-enviar-cuadernillo"
+        >
+          @if (enviando()) {
+            Enviando…
+          } @else {
+            Enviar cuadernillo
+          }
+        </button>
+      </div>
+    </form>
+  }
+</section>

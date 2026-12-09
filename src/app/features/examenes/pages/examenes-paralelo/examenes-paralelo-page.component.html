@@ -1,0 +1,353 @@
+<section
+  class="examenes-page"
+  aria-labelledby="titulo-examenes-paralelo"
+  data-testid="pagina-examenes-paralelo"
+>
+  @let estadoElementos = store.elementos();
+  @let estadoExamenes = store.examenes();
+  @let estadoEnvio = store.envio();
+  @let archivo = archivoSeleccionado();
+
+  <nav class="examenes-page__miga" aria-label="Navegación de nivel">
+    <a
+      class="examenes-page__volver"
+      [routerLink]="enlaceParalelo()"
+      data-testid="btn-volver-paralelo"
+    >
+      ← Volver al paralelo
+    </a>
+  </nav>
+
+  <header class="examenes-page__header">
+    <p class="examenes-page__eyebrow">Evaluación manuscrita</p>
+    <h1 id="titulo-examenes-paralelo" class="examenes-page__titulo">
+      Exámenes del paralelo
+    </h1>
+    <p class="examenes-page__lead">
+      Registra un examen adjuntando su enunciado para preparar la solución de
+      referencia, o abre un examen existente para capturar cuadernillos.
+    </p>
+    @if (inscripcionId()) {
+      <p
+        class="aviso-exito"
+        role="status"
+        data-testid="aviso-estudiante-preseleccionado"
+      >
+        El estudiante elegido en la nómina quedará preseleccionado al abrir o
+        registrar un examen.
+      </p>
+    }
+  </header>
+
+  <div class="examenes-page__grid">
+    <section
+      class="examenes-card"
+      aria-labelledby="titulo-nuevo-examen"
+      data-testid="panel-registrar-examen"
+    >
+      <header class="examenes-card__header">
+        <p class="examenes-card__eyebrow">Enunciado y referencia</p>
+        <h2 id="titulo-nuevo-examen" class="examenes-card__titulo">
+          Registrar examen
+        </h2>
+      </header>
+
+      @if (estadoElementos.tipo === 'cargando') {
+        <app-estado-consulta
+          variante="cargando"
+          titulo="Cargando elementos…"
+          mensaje="Consultando los elementos de competencia del paralelo."
+          nivelEncabezado="p"
+          testId="examenes-elementos-cargando"
+        />
+      } @else if (estadoElementos.tipo === 'vacio') {
+        <app-estado-consulta
+          variante="vacio"
+          titulo="Faltan elementos de competencia"
+          mensaje="Registra al menos un elemento en el detalle del paralelo antes de cargar un enunciado."
+          textoAccion="Administrar elementos del paralelo"
+          nivelEncabezado="p"
+          testId="examenes-elementos-vacio"
+          accionTestId="btn-ir-elementos-paralelo"
+          [enlaceAccion]="enlaceParalelo()"
+        />
+      } @else if (estadoElementos.tipo === 'error') {
+        <app-estado-consulta
+          variante="error"
+          titulo="No se pudieron cargar los elementos"
+          textoAccion="Reintentar"
+          nivelEncabezado="p"
+          testId="examenes-elementos-error"
+          accionTestId="btn-reintentar-elementos-examen"
+          [mensaje]="estadoElementos.mensaje"
+          (accion)="store.reintentarElementos()"
+        />
+      } @else {
+        <form
+          class="examenes-form"
+          novalidate
+          [formGroup]="formulario"
+          data-testid="form-registrar-examen"
+          (ngSubmit)="enviar($event)"
+        >
+          @if (estadoEnvio.tipo === 'error') {
+            <div
+              role="alert"
+              class="examenes-alerta"
+              data-testid="error-registro-examen"
+            >
+              {{ estadoEnvio.mensaje }}
+            </div>
+          } @else if (estadoEnvio.tipo === 'sin-confirmar') {
+            <div
+              role="alert"
+              class="examenes-alerta examenes-alerta--recuperable"
+              data-testid="examen-sin-confirmar"
+            >
+              <p class="examenes-alerta__titulo">Envío sin confirmar</p>
+              <p class="examenes-alerta__texto">{{ estadoEnvio.mensaje }}</p>
+              <div class="examenes-alerta__acciones">
+                <button
+                  type="button"
+                  class="examenes-btn-recuperar"
+                  data-testid="btn-reintentar-envio-examen"
+                  (click)="enviar()"
+                >
+                  Reintentar envío
+                </button>
+                <button
+                  type="button"
+                  class="examenes-btn-recuperar"
+                  data-testid="btn-consultar-examenes-sin-confirmar"
+                  (click)="store.reintentarExamenes()"
+                >
+                  Consultar exámenes
+                </button>
+              </div>
+            </div>
+          }
+
+          <div class="examenes-form__campo">
+            <label for="examen-elemento" class="examenes-form__label">
+              Elemento de competencia
+            </label>
+            <select
+              id="examen-elemento"
+              formControlName="elementoId"
+              class="examenes-form__input"
+              [attr.aria-invalid]="mostrarErrorCampo('elementoId')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('elementoId') ? 'error-examen-elemento' : null
+              "
+              data-testid="select-elemento-examen"
+              (change)="alModificarCampo()"
+            >
+              <option value="" disabled>Selecciona un elemento</option>
+              @for (el of estadoElementos.elementos; track el.id) {
+                <option [value]="el.id">{{ el.nombre }}</option>
+              }
+            </select>
+            @if (mostrarErrorCampo('elementoId')) {
+              <p
+                id="error-examen-elemento"
+                role="alert"
+                class="examenes-form__error"
+                data-testid="error-examen-elemento"
+              >
+                Elige el elemento de competencia del examen.
+              </p>
+            }
+          </div>
+
+          <div class="examenes-form__campo">
+            <label for="examen-titulo" class="examenes-form__label">
+              Título del examen
+            </label>
+            <input
+              id="examen-titulo"
+              type="text"
+              formControlName="titulo"
+              maxlength="180"
+              autocomplete="off"
+              placeholder="Ej. Primer Parcial"
+              class="examenes-form__input"
+              [attr.aria-invalid]="mostrarErrorCampo('titulo')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('titulo') ? 'error-examen-titulo' : null
+              "
+              data-testid="input-titulo-examen"
+              (input)="alModificarCampo()"
+            />
+            @if (mostrarErrorCampo('titulo')) {
+              <p
+                id="error-examen-titulo"
+                role="alert"
+                class="examenes-form__error"
+                data-testid="error-examen-titulo"
+              >
+                Ingresa el título del examen (hasta 180 caracteres).
+              </p>
+            }
+          </div>
+
+          <div class="examenes-form__campo">
+            <label for="examen-puntaje" class="examenes-form__label">
+              Puntaje máximo orientativo (opcional)
+            </label>
+            <input
+              id="examen-puntaje"
+              type="number"
+              formControlName="puntajeMaximo"
+              min="0"
+              max="1000"
+              step="any"
+              placeholder="Ej. 100"
+              class="examenes-form__input examenes-form__input--mono"
+              [attr.aria-invalid]="mostrarErrorCampo('puntajeMaximo')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('puntajeMaximo')
+                  ? 'ayuda-examen-puntaje error-examen-puntaje'
+                  : 'ayuda-examen-puntaje'
+              "
+              data-testid="input-puntaje-examen"
+              (input)="alModificarCampo()"
+            />
+            <p id="ayuda-examen-puntaje" class="examenes-form__ayuda">
+              Déjalo vacío si no deseas estimación numérica; si lo indicas, debe
+              estar entre 0 y 1000.
+            </p>
+            @if (mostrarErrorCampo('puntajeMaximo')) {
+              <p
+                id="error-examen-puntaje"
+                role="alert"
+                class="examenes-form__error"
+                data-testid="error-examen-puntaje"
+              >
+                Ingresa un número mayor a 0 y hasta 1000.
+              </p>
+            }
+          </div>
+
+          <div class="examenes-form__campo">
+            <label for="examen-archivo" class="examenes-form__label">
+              Archivo del enunciado (PDF, JPG o PNG · máx. 16 MiB)
+            </label>
+            <input
+              #archivoInput
+              id="examen-archivo"
+              type="file"
+              accept=".pdf,application/pdf,image/jpeg,image/png"
+              class="examenes-form__archivo"
+              [disabled]="enviando()"
+              data-testid="input-archivo-enunciado"
+              (change)="alSeleccionarArchivo($event)"
+            />
+            @if (archivo) {
+              <p class="examenes-form__ayuda" data-testid="resumen-archivo-enunciado">
+                Seleccionado: <strong>{{ archivo.name }}</strong>
+                ({{ tamanoArchivo() }})
+              </p>
+            }
+            @if (errorArchivo(); as errArchivo) {
+              <p
+                role="alert"
+                class="examenes-form__error"
+                data-testid="error-archivo-enunciado"
+              >
+                {{ errArchivo }}
+              </p>
+            }
+          </div>
+
+          <button
+            type="submit"
+            class="examenes-btn-primario"
+            [disabled]="enviando()"
+            data-testid="btn-registrar-examen"
+          >
+            @if (enviando()) {
+              Enviando…
+            } @else {
+              Guardar enunciado y preparar referencia
+            }
+          </button>
+        </form>
+      }
+    </section>
+
+    <section
+      class="examenes-card"
+      aria-labelledby="titulo-lista-examenes"
+      data-testid="panel-lista-examenes"
+    >
+      <header class="examenes-card__header">
+        <p class="examenes-card__eyebrow">Seguimiento</p>
+        <h2 id="titulo-lista-examenes" class="examenes-card__titulo">
+          Exámenes registrados
+        </h2>
+      </header>
+
+      @if (estadoExamenes.tipo === 'cargando') {
+        <app-estado-consulta
+          variante="cargando"
+          titulo="Cargando exámenes…"
+          mensaje="Consultando los exámenes del paralelo en el servidor."
+          nivelEncabezado="p"
+          testId="examenes-cargando"
+        />
+      } @else if (estadoExamenes.tipo === 'vacio') {
+        <app-estado-consulta
+          variante="vacio"
+          titulo="Sin exámenes registrados"
+          mensaje="Sube el enunciado del primer examen para iniciar la solución de referencia y recibir cuadernillos."
+          nivelEncabezado="p"
+          testId="examenes-vacio"
+        />
+      } @else if (estadoExamenes.tipo === 'error') {
+        <app-estado-consulta
+          variante="error"
+          titulo="No se pudieron cargar los exámenes"
+          textoAccion="Reintentar"
+          nivelEncabezado="p"
+          testId="examenes-error"
+          accionTestId="btn-reintentar-examenes"
+          [mensaje]="estadoExamenes.mensaje"
+          (accion)="store.reintentarExamenes()"
+        />
+      } @else {
+        <ul
+          class="examenes-lista"
+          aria-label="Lista de exámenes del paralelo"
+          data-testid="lista-examenes"
+        >
+          @for (item of examenesVista(); track item.id) {
+            <li class="examenes-lista__item">
+              <a
+                class="examenes-lista__enlace"
+                [routerLink]="item.enlace"
+                [queryParams]="item.queryParams"
+                [attr.data-testid]="'examen-' + item.id"
+              >
+                <div class="examenes-lista__cabecera">
+                  <span class="examenes-lista__titulo">{{ item.titulo }}</span>
+                  <span
+                    class="estado-badge"
+                    [class.estado-badge--progreso]="item.estadoTono === 'progreso'"
+                    [class.estado-badge--ok]="item.estadoTono === 'ok'"
+                    [class.estado-badge--aviso]="item.estadoTono === 'aviso'"
+                    [class.estado-badge--error]="item.estadoTono === 'error'"
+                  >
+                    {{ item.estadoEtiqueta }}
+                  </span>
+                </div>
+                <span class="examenes-lista__meta">
+                  {{ item.elementoNombre }} · {{ item.puntajeTexto }}
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+</section>

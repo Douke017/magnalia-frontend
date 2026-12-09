@@ -18,6 +18,30 @@ export const PARALELOS_ROUTES: Routes = [
     data: { mostrarVolverLista: true },
   },
   {
+    path: ':id/examenes/:examenId/cuadernillos/:cuadernilloId',
+    loadComponent: () =>
+      import(
+        '../examenes/pages/cuadernillo-seguimiento/cuadernillo-seguimiento-page.component'
+      ).then((m) => m.CuadernilloSeguimientoPageComponent),
+    data: { mostrarVolverLista: true },
+  },
+  {
+    path: ':id/examenes/:examenId',
+    loadComponent: () =>
+      import(
+        '../examenes/pages/examen-detalle/examen-detalle-page.component'
+      ).then((m) => m.ExamenDetallePageComponent),
+    data: { mostrarVolverLista: true },
+  },
+  {
+    path: ':id/examenes',
+    loadComponent: () =>
+      import(
+        '../examenes/pages/examenes-paralelo/examenes-paralelo-page.component'
+      ).then((m) => m.ExamenesParaleloPageComponent),
+    data: { mostrarVolverLista: true },
+  },
+  {
     path: ':id',
     loadComponent: () =>
       import('./pages/paralelo-detalle/paralelo-detalle-page.component').then(

@@ -55,6 +55,10 @@ export type ParaleloResumenDto = {
 export type SemestreFase1 = {
     id: string;
     periodo: string;
+    /**
+     * Indica si el semestre corresponde al periodo academico vigente.
+     */
+    vigente: boolean;
 };
 
 export type ErrorFilaNomina = {
@@ -76,13 +80,22 @@ export type ErrorFase1 = {
 };
 
 export type AltaMateriaParaleloDto = {
+    /**
+     * Codigo institucional SIGLA-NNN (ej. MAT-101, FIS-202).
+     */
     codigo: string;
+    /**
+     * Nombre oficial solo con letras y espacios, opcionalmente seguido de nivel romano I-V.
+     */
     nombre: string;
 };
 
 export type AltaParalelo = {
     materia: AltaMateriaParaleloDto;
     semestreId: string;
+    /**
+     * Designacion numerica cerrada entre Paralelo 1 y Paralelo 7.
+     */
     designacion: string;
 };
 
@@ -108,6 +121,103 @@ export type ImportacionNomina = {
 export type ResultadoImportacion = {
     creadas: number;
     existentes: number;
+};
+
+export type EstadoReferencia = 'EN_COLA' | 'PROCESANDO' | 'LISTA' | 'REQUIERE_REVISION' | 'FALLIDA';
+
+export type ExamenFase1 = {
+    id: string;
+    elementoId: string;
+    titulo: string;
+    puntajeMaximo: number | null;
+    estadoReferencia: EstadoReferencia;
+    actualizadoEn: string;
+};
+
+export type CargaEnunciado = {
+    elementoId: string;
+    titulo: string;
+    archivo: Blob | File;
+    puntajeMaximo?: number;
+};
+
+export type PasoReferencia = {
+    numero: number;
+    latex: string;
+};
+
+export type EjercicioReferencia = {
+    ejercicio: string;
+    pasos: Array<PasoReferencia>;
+};
+
+export type IncidenciaProceso = {
+    codigo: 'DEPENDENCIA_TEMPORAL' | 'LECTURA_DUDOSA' | 'REFERENCIA_INCOMPLETA' | 'RESULTADO_INVALIDO' | 'COMPILACION_FALLIDA';
+    mensaje: string;
+    reintentable: boolean;
+};
+
+export type DetalleExamenFase1 = {
+    id: string;
+    elementoId: string;
+    titulo: string;
+    puntajeMaximo: number | null;
+    estadoReferencia: EstadoReferencia;
+    actualizadoEn: string;
+    referenciaVersion: string | null;
+    referencia: Array<EjercicioReferencia>;
+    incidencia: Array<IncidenciaProceso>;
+};
+
+export type EstadoCuadernillo = 'EN_COLA' | 'TRANSCRIBIENDO' | 'ESPERA_REFERENCIA' | 'REQUIERE_REVISION' | 'COMPARANDO' | 'GENERANDO_PDF' | 'LISTO' | 'FALLIDO';
+
+export type CuadernilloFase1 = {
+    id: string;
+    inscripcionId: string;
+    version: number;
+    estado: EstadoCuadernillo;
+    actualizadoEn: string;
+};
+
+export type CargaCuadernillo = {
+    inscripcionId: string;
+    paginas: Array<Blob | File>;
+};
+
+export type PaginaRecibida = {
+    numero: number;
+    tipo: 'image/jpeg' | 'image/png';
+};
+
+export type PasoTranscrito = {
+    ejercicio: string;
+    pagina: number;
+    paso: number;
+    latex: string | null;
+    lectura: 'LEGIBLE' | 'DUDOSA';
+};
+
+export type ObservacionFase1 = {
+    ejercicio: string;
+    pagina: number;
+    paso: number;
+    categoria: 'ERROR_SUSTENTADO' | 'DUDA_DE_LECTURA' | 'PROCEDIMIENTO_POR_REVISAR';
+    detalle: string;
+};
+
+export type DetalleCuadernilloFase1 = {
+    id: string;
+    inscripcionId: string;
+    version: number;
+    estado: EstadoCuadernillo;
+    actualizadoEn: string;
+    paginas: Array<PaginaRecibida>;
+    transcripcion: Array<PasoTranscrito>;
+    observaciones: Array<ObservacionFase1>;
+    puntajeEstimado: number | null;
+    puntajeMaximo: number | null;
+    incidencia: Array<IncidenciaProceso>;
+    informeDisponible: boolean;
 };
 
 export type AuthControllerIniciarGoogleData = {
@@ -357,6 +467,10 @@ export type CrearElementoFase1Errors = {
      * Recurso inexistente o ajeno, con la misma respuesta.
      */
     404: ErrorFase1;
+    /**
+     * El paralelo ya alcanzo el maximo de 4 elementos de competencia.
+     */
+    409: ErrorFase1;
 };
 
 export type CrearElementoFase1Error = CrearElementoFase1Errors[keyof CrearElementoFase1Errors];
@@ -369,6 +483,46 @@ export type CrearElementoFase1Responses = {
 };
 
 export type CrearElementoFase1Response = CrearElementoFase1Responses[keyof CrearElementoFase1Responses];
+
+export type EliminarElementoFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        elementoId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/elementos/{elementoId}';
+};
+
+export type EliminarElementoFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * El elemento tiene exámenes registrados y no puede eliminarse.
+     */
+    409: ErrorFase1;
+};
+
+export type EliminarElementoFase1Error = EliminarElementoFase1Errors[keyof EliminarElementoFase1Errors];
+
+export type EliminarElementoFase1Responses = {
+    /**
+     * Elemento eliminado correctamente.
+     */
+    204: void;
+};
+
+export type EliminarElementoFase1Response = EliminarElementoFase1Responses[keyof EliminarElementoFase1Responses];
 
 export type ListarNominaFase1Data = {
     body?: never;
@@ -451,3 +605,433 @@ export type ImportarNominaFase1Responses = {
 };
 
 export type ImportarNominaFase1Response = ImportarNominaFase1Responses[keyof ImportarNominaFase1Responses];
+
+export type ListarExamenesFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes';
+};
+
+export type ListarExamenesFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type ListarExamenesFase1Error = ListarExamenesFase1Errors[keyof ListarExamenesFase1Errors];
+
+export type ListarExamenesFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Array<ExamenFase1>;
+};
+
+export type ListarExamenesFase1Response = ListarExamenesFase1Responses[keyof ListarExamenesFase1Responses];
+
+export type RegistrarExamenFase1Data = {
+    body: CargaEnunciado;
+    headers: {
+        /**
+         * UUID generado por el cliente y reutilizado para el mismo intento.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes';
+};
+
+export type RegistrarExamenFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+    /**
+     * Archivo o lote supera el límite.
+     */
+    413: ErrorFase1;
+    /**
+     * Tipo de contenido incompatible.
+     */
+    415: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type RegistrarExamenFase1Error = RegistrarExamenFase1Errors[keyof RegistrarExamenFase1Errors];
+
+export type RegistrarExamenFase1Responses = {
+    /**
+     * Archivo y trabajo confirmados, o estado del examen ya aceptado.
+     */
+    202: ExamenFase1;
+};
+
+export type RegistrarExamenFase1Response = RegistrarExamenFase1Responses[keyof RegistrarExamenFase1Responses];
+
+export type ObtenerExamenFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}';
+};
+
+export type ObtenerExamenFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type ObtenerExamenFase1Error = ObtenerExamenFase1Errors[keyof ObtenerExamenFase1Errors];
+
+export type ObtenerExamenFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: DetalleExamenFase1;
+};
+
+export type ObtenerExamenFase1Response = ObtenerExamenFase1Responses[keyof ObtenerExamenFase1Responses];
+
+export type DescargarEnunciadoFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/enunciado';
+};
+
+export type DescargarEnunciadoFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type DescargarEnunciadoFase1Error = DescargarEnunciadoFase1Errors[keyof DescargarEnunciadoFase1Errors];
+
+export type DescargarEnunciadoFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Blob | File;
+};
+
+export type DescargarEnunciadoFase1Response = DescargarEnunciadoFase1Responses[keyof DescargarEnunciadoFase1Responses];
+
+export type ReintentarReferenciaFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/reintentos';
+};
+
+export type ReintentarReferenciaFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type ReintentarReferenciaFase1Error = ReintentarReferenciaFase1Errors[keyof ReintentarReferenciaFase1Errors];
+
+export type ReintentarReferenciaFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    202: ExamenFase1;
+};
+
+export type ReintentarReferenciaFase1Response = ReintentarReferenciaFase1Responses[keyof ReintentarReferenciaFase1Responses];
+
+export type ListarCuadernillosFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos';
+};
+
+export type ListarCuadernillosFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type ListarCuadernillosFase1Error = ListarCuadernillosFase1Errors[keyof ListarCuadernillosFase1Errors];
+
+export type ListarCuadernillosFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Array<CuadernilloFase1>;
+};
+
+export type ListarCuadernillosFase1Response = ListarCuadernillosFase1Responses[keyof ListarCuadernillosFase1Responses];
+
+export type RecibirCuadernilloFase1Data = {
+    body: CargaCuadernillo;
+    headers: {
+        /**
+         * UUID generado por el cliente y reutilizado para el mismo intento.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos';
+};
+
+export type RecibirCuadernilloFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+    /**
+     * Archivo o lote supera el límite.
+     */
+    413: ErrorFase1;
+    /**
+     * Tipo de contenido incompatible.
+     */
+    415: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type RecibirCuadernilloFase1Error = RecibirCuadernilloFase1Errors[keyof RecibirCuadernilloFase1Errors];
+
+export type RecibirCuadernilloFase1Responses = {
+    /**
+     * Recepción durable, nueva o recuperada.
+     */
+    202: CuadernilloFase1;
+};
+
+export type RecibirCuadernilloFase1Response = RecibirCuadernilloFase1Responses[keyof RecibirCuadernilloFase1Responses];
+
+export type ObtenerCuadernilloFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+        cuadernilloId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}';
+};
+
+export type ObtenerCuadernilloFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+};
+
+export type ObtenerCuadernilloFase1Error = ObtenerCuadernilloFase1Errors[keyof ObtenerCuadernilloFase1Errors];
+
+export type ObtenerCuadernilloFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: DetalleCuadernilloFase1;
+};
+
+export type ObtenerCuadernilloFase1Response = ObtenerCuadernilloFase1Responses[keyof ObtenerCuadernilloFase1Responses];
+
+export type LeerPaginaFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+        cuadernilloId: string;
+        numero: number;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/paginas/{numero}';
+};
+
+export type LeerPaginaFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type LeerPaginaFase1Error = LeerPaginaFase1Errors[keyof LeerPaginaFase1Errors];
+
+export type LeerPaginaFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Blob | File;
+};
+
+export type LeerPaginaFase1Response = LeerPaginaFase1Responses[keyof LeerPaginaFase1Responses];
+
+export type ReintentarCuadernilloFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+        cuadernilloId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/reintentos';
+};
+
+export type ReintentarCuadernilloFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type ReintentarCuadernilloFase1Error = ReintentarCuadernilloFase1Errors[keyof ReintentarCuadernilloFase1Errors];
+
+export type ReintentarCuadernilloFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    202: CuadernilloFase1;
+};
+
+export type ReintentarCuadernilloFase1Response = ReintentarCuadernilloFase1Responses[keyof ReintentarCuadernilloFase1Responses];

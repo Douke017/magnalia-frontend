@@ -119,6 +119,21 @@ describe('NominaPanelComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="contador-nomina"]')
         ?.textContent,
     ).toContain('2 estudiantes');
+    const enlaceRevisar = fixture.nativeElement.querySelector(
+      `[data-testid="btn-revisar-${NOMINA_INICIAL[0].id}"]`,
+    ) as HTMLAnchorElement;
+    expect(enlaceRevisar?.textContent?.trim()).toBe('Revisar examen');
+    expect(enlaceRevisar?.getAttribute('aria-label')).toBe(
+      `Revisar examen de ${NOMINA_INICIAL[0].nombre}`,
+    );
+    expect(enlaceRevisar?.getAttribute('href')).toContain(
+      `/paralelos/${PARALELO_ID}/examenes`,
+    );
+    expect(
+      fixture.nativeElement.querySelector(
+        '[data-testid="instrucciones-plantilla"]',
+      )?.textContent,
+    ).not.toContain('2 MiB');
   });
 
   it('ante 422 NOMINA_INVALIDA preserva la nomina previa y muestra NOMINA_VACIA y filas observadas', () => {

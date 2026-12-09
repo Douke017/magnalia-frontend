@@ -39,27 +39,26 @@
       <app-estado-consulta
         variante="error"
         titulo="No se pudieron cargar los semestres"
-        [mensaje]="estadoSemestres.mensaje"
         textoAccion="Reintentar"
         nivelEncabezado="h2"
         testId="semestres-error"
         accionTestId="btn-reintentar-semestres"
+        [mensaje]="estadoSemestres.mensaje"
         (accion)="reintentarSemestres()"
       />
     </div>
   } @else {
     <form
       class="nuevo-card"
-      [formGroup]="formulario"
-      (ngSubmit)="enviar()"
       novalidate
+      [formGroup]="formulario"
       data-testid="form-nuevo-paralelo"
+      (ngSubmit)="enviar()"
     >
       @if (estadoEnvio.tipo === 'error') {
         <div
-          class="envio-alerta"
           role="alert"
-          aria-live="assertive"
+          class="envio-alerta"
           data-testid="error-alta-paralelo"
         >
           <p class="envio-alerta-titulo">No se pudo registrar el paralelo</p>
@@ -68,8 +67,8 @@
             <button
               type="button"
               class="btn-secundario"
-              (click)="reintentarSemestres()"
               data-testid="btn-actualizar-semestres"
+              (click)="reintentarSemestres()"
             >
               Actualizar semestres
             </button>
@@ -78,81 +77,162 @@
       }
 
       <fieldset class="campo-grupo">
-        <legend class="grupo-legend">Datos de la materia</legend>
+        <legend class="grupo-legend">Código de la materia</legend>
 
-        <div class="campos-grid">
-          <div class="campo">
-            <label for="materia-codigo" class="campo-label">
-              Código de materia
-            </label>
+        <div class="codigo-compuesto">
+          <div class="campo campo--compacto">
+            <label for="materia-sigla" class="campo-label">Sigla</label>
             <input
-              id="materia-codigo"
+              id="materia-sigla"
               type="text"
-              class="campo-input campo-mono"
-              formControlName="materiaCodigo"
-              maxlength="32"
+              formControlName="materiaSigla"
+              maxlength="3"
               autocomplete="off"
-              placeholder="Ej. MAT-101"
-              [attr.aria-invalid]="mostrarErrorCampo('materiaCodigo')"
+              placeholder="MAT"
+              class="campo-input campo-mono campo-codigo campo-mayusculas"
+              [attr.aria-invalid]="mostrarErrorCampo('materiaSigla')"
               [attr.aria-describedby]="
-                mostrarErrorCampo('materiaCodigo')
-                  ? 'ayuda-materia-codigo error-materia-codigo'
-                  : 'ayuda-materia-codigo'
+                mostrarErrorCampo('materiaSigla') ? 'error-materia-sigla' : null
               "
-              (input)="alModificarCampo()"
-              data-testid="input-materia-codigo"
+              data-testid="input-materia-sigla"
+              (input)="alEscribirSigla($event)"
             />
-            <p id="ayuda-materia-codigo" class="campo-ayuda">
-              Se normaliza en mayúsculas para identificar la materia.
-            </p>
-            @if (mostrarErrorCampo('materiaCodigo')) {
-              <p
-                id="error-materia-codigo"
-                class="campo-error"
-                role="alert"
-                data-testid="error-materia-codigo"
-              >
-                Ingresa el código de la materia (hasta 32 caracteres).
-              </p>
-            }
           </div>
 
+          <span class="codigo-separador" aria-hidden="true">-</span>
+
+          <div class="campo campo--compacto">
+            <label for="materia-numero" class="campo-label">Número</label>
+            <input
+              id="materia-numero"
+              type="text"
+              inputmode="numeric"
+              formControlName="materiaNumero"
+              maxlength="3"
+              autocomplete="off"
+              placeholder="101"
+              class="campo-input campo-mono campo-codigo"
+              [attr.aria-invalid]="mostrarErrorCampo('materiaNumero')"
+              [attr.aria-describedby]="
+                mostrarErrorCampo('materiaNumero')
+                  ? 'error-materia-numero'
+                  : null
+              "
+              data-testid="input-materia-numero"
+              (input)="alEscribirNumeroCodigo($event)"
+            />
+          </div>
+        </div>
+
+        @if (mostrarErrorCampo('materiaSigla')) {
+          <p
+            id="error-materia-sigla"
+            role="alert"
+            class="campo-error"
+            data-testid="error-materia-sigla"
+          >
+            La sigla debe tener exactamente 3 letras (ej. MAT, FIS).
+          </p>
+        }
+        @if (mostrarErrorCampo('materiaNumero')) {
+          <p
+            id="error-materia-numero"
+            role="alert"
+            class="campo-error"
+            data-testid="error-materia-numero"
+          >
+            El número debe tener exactamente 3 dígitos (ej. 101).
+          </p>
+        }
+
+        @if (codigoCompuesto(); as previewCodigo) {
+          <p class="campo-preview" data-testid="preview-codigo-materia">
+            Código resultante: <code>{{ previewCodigo }}</code>
+          </p>
+        }
+      </fieldset>
+
+      <fieldset class="campo-grupo">
+        <legend class="grupo-legend">Nombre oficial de la materia</legend>
+
+        <div class="campos-grid campos-grid--materia">
           <div class="campo">
-            <label for="materia-nombre" class="campo-label">
-              Nombre oficial de la materia
+            <label for="materia-nombre-base" class="campo-label">
+              Nombre de la materia
             </label>
             <input
-              id="materia-nombre"
+              id="materia-nombre-base"
               type="text"
-              class="campo-input"
-              formControlName="materiaNombre"
+              formControlName="materiaNombreBase"
               maxlength="200"
               autocomplete="off"
-              placeholder="Ej. Cálculo I"
-              [attr.aria-invalid]="mostrarErrorCampo('materiaNombre')"
+              placeholder="Ej. Cálculo"
+              class="campo-input"
+              [attr.aria-invalid]="
+                mostrarErrorCampo('materiaNombreBase') ||
+                mostrarErrorNombreCompuesto()
+              "
               [attr.aria-describedby]="
-                mostrarErrorCampo('materiaNombre')
+                mostrarErrorCampo('materiaNombreBase') ||
+                mostrarErrorNombreCompuesto()
                   ? 'ayuda-materia-nombre error-materia-nombre'
                   : 'ayuda-materia-nombre'
               "
-              (input)="alModificarCampo()"
               data-testid="input-materia-nombre"
+              (input)="alModificarCampo()"
             />
             <p id="ayuda-materia-nombre" class="campo-ayuda">
-              Si el código ya existe, debe coincidir con su nombre oficial.
+              Sin números; elige el nivel al costado si corresponde.
             </p>
-            @if (mostrarErrorCampo('materiaNombre')) {
+            @if (
+              mostrarErrorCampo('materiaNombreBase') ||
+              mostrarErrorNombreCompuesto()
+            ) {
               <p
                 id="error-materia-nombre"
-                class="campo-error"
                 role="alert"
+                class="campo-error"
                 data-testid="error-materia-nombre"
               >
-                Ingresa el nombre de la materia (hasta 200 caracteres).
+                @if (mostrarErrorNombreCompuesto()) {
+                  El nombre oficial con nivel no puede superar 200 caracteres.
+                } @else if (
+                  formulario.controls.materiaNombreBase.hasError(
+                    'romanoInvalido'
+                  )
+                ) {
+                  El nivel en números romanos debe estar entre I y V; usa el
+                  selector de nivel al costado.
+                } @else {
+                  Ingresa el nombre usando solo letras y espacios.
+                }
               </p>
             }
           </div>
+
+          <div class="campo">
+            <label for="materia-nivel" class="campo-label">
+              Nivel / número
+            </label>
+            <select
+              id="materia-nivel"
+              formControlName="materiaNivel"
+              class="campo-input"
+              data-testid="select-materia-nivel"
+              (change)="alModificarCampo()"
+            >
+              @for (opcion of opcionesNivel; track opcion.valor) {
+                <option [value]="opcion.valor">{{ opcion.etiqueta }}</option>
+              }
+            </select>
+          </div>
         </div>
+
+        @if (nombreCompuesto(); as previewNombre) {
+          <p class="campo-preview" data-testid="preview-nombre-materia">
+            Nombre oficial: <strong>{{ previewNombre }}</strong>
+          </p>
+        }
       </fieldset>
 
       <fieldset class="campo-grupo">
@@ -163,27 +243,30 @@
             <label for="semestre-id" class="campo-label">Semestre</label>
             <select
               id="semestre-id"
-              class="campo-input campo-select"
               formControlName="semestreId"
+              class="campo-input"
               [attr.aria-invalid]="mostrarErrorCampo('semestreId')"
               [attr.aria-describedby]="
                 mostrarErrorCampo('semestreId') ? 'error-semestre-id' : null
               "
-              (change)="alModificarCampo()"
               data-testid="select-semestre"
+              (change)="alModificarCampo()"
             >
               <option value="" disabled>Selecciona un semestre</option>
               @for (semestre of estadoSemestres.semestres; track semestre.id) {
                 <option [value]="semestre.id">
                   {{ semestre.periodo | etiquetaSemestre }}
+                  @if (semestre.vigente) {
+                    (Vigente)
+                  }
                 </option>
               }
             </select>
             @if (mostrarErrorCampo('semestreId')) {
               <p
                 id="error-semestre-id"
-                class="campo-error"
                 role="alert"
+                class="campo-error"
                 data-testid="error-semestre-id"
               >
                 Elige uno de los semestres disponibles.
@@ -192,34 +275,35 @@
           </div>
 
           <div class="campo">
-            <label for="paralelo-designacion" class="campo-label">
-              Designación del paralelo
+            <label for="paralelo-numero" class="campo-label">
+              Número de paralelo (1 al 7)
             </label>
-            <input
-              id="paralelo-designacion"
-              type="text"
-              class="campo-input"
-              formControlName="designacion"
-              maxlength="60"
-              autocomplete="off"
-              placeholder="Ej. Paralelo A"
-              [attr.aria-invalid]="mostrarErrorCampo('designacion')"
+            <select
+              id="paralelo-numero"
+              formControlName="paraleloNumero"
+              class="campo-input campo-mono"
+              [attr.aria-invalid]="mostrarErrorCampo('paraleloNumero')"
               [attr.aria-describedby]="
-                mostrarErrorCampo('designacion')
-                  ? 'error-paralelo-designacion'
+                mostrarErrorCampo('paraleloNumero')
+                  ? 'error-paralelo-numero'
                   : null
               "
-              (input)="alModificarCampo()"
-              data-testid="input-designacion"
-            />
-            @if (mostrarErrorCampo('designacion')) {
+              data-testid="select-paralelo-numero"
+              (change)="alModificarCampo()"
+            >
+              <option value="" disabled>Selecciona del 1 al 7</option>
+              @for (num of numerosParalelo; track num) {
+                <option [value]="'' + num">Paralelo {{ num }}</option>
+              }
+            </select>
+            @if (mostrarErrorCampo('paraleloNumero')) {
               <p
-                id="error-paralelo-designacion"
-                class="campo-error"
+                id="error-paralelo-numero"
                 role="alert"
-                data-testid="error-designacion"
+                class="campo-error"
+                data-testid="error-paralelo-numero"
               >
-                Ingresa la designación del paralelo (hasta 60 caracteres).
+                Selecciona un número de paralelo entre 1 y 7.
               </p>
             }
           </div>
@@ -228,8 +312,8 @@
 
       <div class="form-acciones">
         <a
-          class="btn-secundario"
           routerLink="/paralelos"
+          class="btn-secundario"
           data-testid="btn-cancelar-paralelo"
         >
           Cancelar
