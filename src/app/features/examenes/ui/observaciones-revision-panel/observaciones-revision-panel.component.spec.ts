@@ -1,0 +1,126 @@
+import { TestBed } from '@angular/core/testing';
+import type {
+  EjercicioReferencia,
+  IncidenciaProceso,
+  ObservacionFase1,
+} from '../../data-access/examenes-contract.types';
+import { ObservacionesRevisionPanelComponent } from './observaciones-revision-panel.component';
+
+describe('ObservacionesRevisionPanelComponent', () => {
+  function crearPanel() {
+    const fixture = TestBed.createComponent(ObservacionesRevisionPanelComponent);
+    fixture.componentRef.setInput('estado', 'LISTO');
+    fixture.componentRef.setInput('observaciones', []);
+    fixture.componentRef.setInput('puntajeEstimado', null);
+    fixture.componentRef.setInput('puntajeMaximo', 100);
+    return fixture;
+  }
+
+  it('diferencia las categorías y contrasta cada ejercicio con su propia referencia', () => {
+    const fixture = crearPanel();
+    const observaciones: readonly ObservacionFase1[] = [
+      {
+        ejercicio: 'Ejercicio A',
+        pagina: 2,
+        paso: 1,
+        categoria: 'ERROR_SUSTENTADO',
+        detalle: 'Se perdió el signo menos al dividir.',
+      },
+      {
+        ejercicio: 'Ejercicio A',
+        pagina: 3,
+        paso: 4,
+        categoria: 'DUDA_DE_LECTURA',
+        detalle: 'El exponente no se distingue.',
+      },
+      {
+        ejercicio: 'Ejercicio B',
+        pagina: 3,
+        paso: 1,
+        categoria: 'PROCEDIMIENTO_POR_REVISAR',
+        detalle: 'Se usó un método alternativo.',
+      },
+    ];
+    const referencia: readonly EjercicioReferencia[] = [
+      { ejercicio: 'Ejercicio B', pasos: [{ numero: 1, latex: 'y=3' }] },
+      { ejercicio: 'Ejercicio A', pasos: [{ numero: 2, latex: 'x=-1' }] },
+    ];
+    const paginas: number[] = [];
+    fixture.componentInstance.seleccionarPagina.subscribe((pagina) => paginas.push(pagina));
+    fixture.componentRef.setInput('observaciones', observaciones);
+    fixture.componentRef.setInput('referencia', referencia);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    const categorias = Array.from(panel.querySelectorAll('.estado-badge'), (el) =>
+      el.textContent?.trim(),
+    );
+    expect(categorias).toEqual([
+      'Error sustentado',
+      'Duda de lectura',
+      'Procedimiento por revisar',
+    ]);
+    const ejercicios = Array.from(panel.querySelectorAll('.ejercicio'));
+    expect(ejercicios[0].textContent).toContain('Página 3 · Paso 4');
+    expect(ejercicios[0].textContent).toContain('El exponente no se distingue.');
+    expect(ejercicios[0].querySelector('details code')?.textContent).toBe('x=-1');
+    expect(ejercicios[1].querySelector('details code')?.textContent).toBe('y=3');
+    const accion = ejercicios[0].querySelectorAll('button')[1];
+    expect(accion.getAttribute('aria-label')).toBe(
+      'Ver página 3, paso 4, Ejercicio A (Duda de lectura)',
+    );
+    accion.click();
+    expect(paginas).toEqual([3]);
+  });
+
+  it('muestra cifra y máximo con el rótulo orientativo, incluso con un puntaje de cero', () => {
+    const fixture = crearPanel();
+    fixture.componentRef.setInput('puntajeEstimado', 0);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    expect(panel.textContent).toContain('Estimación orientativa (no oficial)');
+    expect(panel.textContent).toContain('0 de 100 puntos');
+    expect(panel.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  });
+
+  it('anuncia la falta de estimación por lectura dudosa al llegar a LISTO', () => {
+    const fixture = crearPanel();
+    const incidencia: readonly IncidenciaProceso[] = [
+      { codigo: 'LECTURA_DUDOSA', mensaje: 'Revisa el manuscrito.', reintentable: false },
+    ];
+    fixture.componentRef.setInput('estado', 'GENERANDO_PDF');
+    fixture.componentRef.setInput('incidencia', incidencia);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    const estado = panel.querySelector('[role="status"]');
+    expect(estado?.textContent?.trim()).toBe('');
+
+    fixture.componentRef.setInput('estado', 'LISTO');
+    fixture.detectChanges();
+    expect(panel.querySelector('[role="status"]')).toBe(estado);
+    expect(estado?.textContent).toContain('Estimación sin emitir por lectura dudosa.');
+    expect(panel.textContent).not.toContain('de 100 puntos');
+  });
+
+  it('explica la ausencia de escala y conserva el aviso si también hay lectura dudosa', () => {
+    const fixture = crearPanel();
+    fixture.componentRef.setInput('puntajeMaximo', null);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    expect(panel.textContent).toContain('El examen no tiene una escala de puntuación configurada.');
+    expect(panel.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+    expect(panel.textContent).not.toContain('0 de');
+
+    fixture.componentRef.setInput('incidencia', [
+      { codigo: 'LECTURA_DUDOSA', mensaje: 'Revisa el manuscrito.', reintentable: false },
+    ] satisfies readonly IncidenciaProceso[]);
+    fixture.detectChanges();
+    expect(panel.textContent).toContain('El examen no tiene una escala de puntuación configurada.');
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain(
+      'Estimación sin emitir por lectura dudosa.',
+    );
+  });
+});
