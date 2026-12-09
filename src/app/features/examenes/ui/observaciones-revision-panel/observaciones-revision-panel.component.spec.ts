@@ -20,14 +20,14 @@ describe('ObservacionesRevisionPanelComponent', () => {
     const fixture = crearPanel();
     const observaciones: readonly ObservacionFase1[] = [
       {
-        ejercicio: 'Ejercicio A',
+        ejercicio: '1',
         pagina: 2,
         paso: 1,
         categoria: 'ERROR_SUSTENTADO',
         detalle: 'Se perdió el signo menos al dividir.',
       },
       {
-        ejercicio: 'Ejercicio A',
+        ejercicio: '1',
         pagina: 3,
         paso: 4,
         categoria: 'DUDA_DE_LECTURA',
@@ -43,7 +43,7 @@ describe('ObservacionesRevisionPanelComponent', () => {
     ];
     const referencia: readonly EjercicioReferencia[] = [
       { ejercicio: 'Ejercicio B', pasos: [{ numero: 1, latex: 'y=3' }] },
-      { ejercicio: 'Ejercicio A', pasos: [{ numero: 2, latex: 'x=-1' }] },
+      { ejercicio: 'Ejercicio 1', pasos: [{ numero: 2, latex: 'x=-1' }] },
     ];
     const paginas: number[] = [];
     fixture.componentInstance.seleccionarPagina.subscribe((pagina) => paginas.push(pagina));
@@ -67,10 +67,100 @@ describe('ObservacionesRevisionPanelComponent', () => {
     expect(ejercicios[1].querySelector('details code')?.textContent).toBe('y=3');
     const accion = ejercicios[0].querySelectorAll('button')[1];
     expect(accion.getAttribute('aria-label')).toBe(
-      'Ver página 3, paso 4, Ejercicio A (Duda de lectura)',
+      'Ver página 3, paso 4, 1 (Duda de lectura)',
     );
     accion.click();
     expect(paginas).toEqual([3]);
+  });
+
+  it('muestra cada referencia equivalente con su etiqueta y números de paso', () => {
+    const fixture = crearPanel();
+    const referencia: readonly EjercicioReferencia[] = [
+      { ejercicio: 'Ejercicio 1', pasos: [{ numero: 1, latex: 'x=2' }] },
+      { ejercicio: 'Problema 1', pasos: [{ numero: 1, latex: 'x=3' }] },
+      { ejercicio: 'Ejercicio 2', pasos: [{ numero: 1, latex: 'y=2' }] },
+    ];
+    fixture.componentRef.setInput('observaciones', [
+      {
+        ejercicio: '1',
+        pagina: 2,
+        paso: 1,
+        categoria: 'ERROR_SUSTENTADO',
+        detalle: 'Se perdió el signo menos al dividir.',
+      },
+    ] satisfies ObservacionFase1[]);
+    fixture.componentRef.setInput('referencia', referencia);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    expect(panel.querySelector('.ejercicio h3')?.textContent?.trim()).toBe('1');
+    expect(panel.querySelector('.referencia-ausente')).toBeNull();
+
+    const leerSoluciones = () =>
+      Array.from(panel.querySelectorAll('details'), (solucion) => {
+        if (!solucion.open) solucion.querySelector('summary')?.click();
+        expect(solucion.open).toBe(true);
+        return {
+          titulo: solucion.querySelector('summary')?.textContent?.trim(),
+          pasos: Array.from(solucion.querySelectorAll('li'), (paso) => [
+            paso.querySelector('strong')?.textContent?.trim(),
+            paso.querySelector('code')?.textContent?.trim(),
+          ]),
+        };
+      });
+    const esperadas = [
+      { titulo: 'Solución de referencia · Ejercicio 1', pasos: [['Paso 1', 'x=2']] },
+      { titulo: 'Solución de referencia · Problema 1', pasos: [['Paso 1', 'x=3']] },
+    ];
+    expect(leerSoluciones()).toEqual(esperadas);
+
+    fixture.componentRef.setInput('referencia', [
+      ...referencia,
+      { ejercicio: '1', pasos: [{ numero: 3, latex: 'x=-1' }] },
+    ]);
+    fixture.detectChanges();
+
+    expect(leerSoluciones()).toEqual([
+      ...esperadas,
+      { titulo: 'Solución de referencia · 1', pasos: [['Paso 3', 'x=-1']] },
+    ]);
+  });
+
+  it('mantiene cerrado el segundo desplegable al retirar una referencia con el mismo rótulo', () => {
+    const fixture = crearPanel();
+    const primera: EjercicioReferencia = {
+      ejercicio: 'Ejercicio 1',
+      pasos: [{ numero: 1, latex: 'x=-1' }],
+    };
+    const segunda: EjercicioReferencia = {
+      ejercicio: 'Ejercicio 1',
+      pasos: [{ numero: 1, latex: 'x=3' }],
+    };
+    fixture.componentRef.setInput('observaciones', [
+      {
+        ejercicio: '1',
+        pagina: 2,
+        paso: 1,
+        categoria: 'ERROR_SUSTENTADO',
+        detalle: 'Revisar el signo.',
+      },
+    ] satisfies ObservacionFase1[]);
+    fixture.componentRef.setInput('referencia', [primera, segunda]);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    const [primerDetalle, segundoDetalle] = panel.querySelectorAll('details');
+    primerDetalle.querySelector('summary')!.click();
+    expect(primerDetalle.open).toBe(true);
+    expect(segundoDetalle.open).toBe(false);
+
+    fixture.componentRef.setInput('referencia', [segunda]);
+    fixture.detectChanges();
+
+    const [restante] = panel.querySelectorAll('details');
+    expect(restante.querySelector('code')?.textContent).toBe('x=3');
+    expect(restante.open).toBe(false);
+    expect(restante).toBe(segundoDetalle);
   });
 
   it('muestra cifra y máximo con el rótulo orientativo, incluso con un puntaje de cero', () => {

@@ -568,6 +568,46 @@ describe('CuadernilloSeguimientoPageComponent', () => {
     expect(page.querySelector('[data-testid="cuadernillo-procesamiento"]')?.textContent).toContain(
       'Generando informe PDF',
     );
+    page.querySelector<HTMLButtonElement>('[data-testid="btn-actualizar-cuadernillo"]')!.click();
+    httpTesting.expectOne(CUADERNILLO_URL).flush(DETALLE_LISTO);
+    fixture.detectChanges();
+    expect(botonDescarga(page)?.disabled).toBe(false);
+    expect(page.querySelector('[data-testid="error-descarga-informe"]')).toBeNull();
+  });
+
+  it('bloquea otra descarga si el refresco posterior a un informe pendiente falla', async () => {
+    const fixture = montar(DETALLE_LISTO);
+    const page: HTMLElement = fixture.nativeElement;
+    botonDescarga(page)!.click();
+    httpTesting.expectOne(INFORME_URL).flush(respuestaError(409, 'INFORME_PENDIENTE'), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(page.querySelector('[data-testid="error-descarga-informe"]')?.textContent).toContain(
+        'aún no está disponible',
+      );
+    });
+    httpTesting.expectOne(CUADERNILLO_URL).flush(
+      { statusCode: 503, codigo: 'DEPENDENCIA_NO_DISPONIBLE', message: 'Intenta nuevamente.' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    fixture.detectChanges();
+    expect(botonDescarga(page)?.disabled).toBe(true);
+    expect(page.querySelector('[data-testid="error-descarga-informe"]')?.textContent).toContain(
+      'aún no está disponible',
+    );
+    expect(page.querySelector('[data-testid="error-actualizacion-cuadernillo"]')).not.toBeNull();
+    botonDescarga(page)!.click();
+    httpTesting.expectNone(INFORME_URL);
+
+    page.querySelector<HTMLButtonElement>('[data-testid="btn-actualizar-cuadernillo"]')!.click();
+    httpTesting.expectOne(CUADERNILLO_URL).flush(DETALLE_LISTO);
+    fixture.detectChanges();
+    expect(botonDescarga(page)?.disabled).toBe(false);
+    expect(page.querySelector('[data-testid="error-descarga-informe"]')).toBeNull();
   });
 
   it.each([

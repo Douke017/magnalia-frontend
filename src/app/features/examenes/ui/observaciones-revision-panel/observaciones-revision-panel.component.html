@@ -68,20 +68,18 @@
           </li>
         }
       </ul>
-      @if (grupo.pasosReferencia.length > 0) {
+      @for (referencia of grupo.referencias; track referencia) {
         <details>
-          <summary>
-            Solución de referencia <span class="sr-only">de {{ grupo.ejercicio }}</span>
-          </summary>
+          <summary>Solución de referencia · {{ referencia.ejercicio }}</summary>
           <ol class="pasos-referencia">
-            @for (paso of grupo.pasosReferencia; track paso.numero) {
+            @for (paso of referencia.pasos; track paso.numero) {
               <li>
                 <strong>Paso {{ paso.numero }}</strong> <code>{{ paso.latex }}</code>
               </li>
             }
           </ol>
         </details>
-      } @else {
+      } @empty {
         <p class="referencia-ausente">Solución de referencia del ejercicio no disponible.</p>
       }
     </section>

@@ -135,11 +135,11 @@
           }
         </button>
 
-        @if (store.puedeDescargarInforme()) {
+        @if (store.mostrarDescargaInforme()) {
           <button
             type="button"
             class="btn-primario"
-            [disabled]="descarga.tipo === 'descargando' || store.actualizandoDetalle()"
+            [disabled]="!store.puedeDescargarInforme()"
             data-testid="btn-descargar-informe"
             (click)="store.solicitarDescargaInforme()"
           >
@@ -192,7 +192,7 @@
         </div>
       }
 
-      @if (descarga.tipo === 'error') {
+      @if (descarga.tipo === 'error' || descarga.tipo === 'pendiente') {
         <p role="alert" class="aviso-incidencia" data-testid="error-descarga-informe">
           {{ descarga.mensaje }}
         </p>

@@ -6,6 +6,10 @@ import type {
   ObservacionFase1,
 } from '../../data-access/examenes-contract.types';
 
+function claveEjercicio(ejercicio: string): string {
+  return ejercicio.normalize('NFC').trim().toLowerCase().replace(/^(?:ejercicio|problema)\s+/u, '');
+}
+
 @Component({
   selector: 'app-observaciones-revision-panel',
   standalone: true,
@@ -45,13 +49,14 @@ export class ObservacionesRevisionPanelComponent {
       grupo.push(observacion);
       porEjercicio.set(observacion.ejercicio, grupo);
     }
-    const referencia = new Map(
-      this.referencia().map((ejercicio) => [ejercicio.ejercicio, ejercicio]),
-    );
-    return Array.from(porEjercicio, ([ejercicio, observaciones]) => ({
-      ejercicio,
-      observaciones,
-      pasosReferencia: referencia.get(ejercicio)?.pasos ?? [],
-    }));
+    const referencia = this.referencia();
+    return Array.from(porEjercicio, ([ejercicio, observaciones]) => {
+      const clave = claveEjercicio(ejercicio);
+      return {
+        ejercicio,
+        observaciones,
+        referencias: referencia.filter((entrada) => claveEjercicio(entrada.ejercicio) === clave),
+      };
+    });
   });
 }

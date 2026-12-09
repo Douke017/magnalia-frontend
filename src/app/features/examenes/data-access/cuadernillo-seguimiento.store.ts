@@ -53,7 +53,7 @@ export type ReintentoCuadernilloEstado =
 
 type DescargaInformeEstado =
   | { readonly tipo: 'inactivo' | 'descargando' }
-  | { readonly tipo: 'error'; readonly mensaje: string };
+  | { readonly tipo: 'error' | 'pendiente'; readonly mensaje: string };
 
 interface ContextoCuadernillo {
   readonly paraleloId: string;
@@ -157,13 +157,23 @@ export class CuadernilloSeguimientoStore {
     );
   });
 
-  readonly puedeDescargarInforme = computed(() => {
+  readonly mostrarDescargaInforme = computed(() => {
     const detalle = this._detalle();
     return (
       detalle.tipo === 'cargado' &&
       detalle.cuadernillo.estado === 'LISTO' &&
       detalle.cuadernillo.informeDisponible &&
       !this.authStore.ocultarContenidoAcademico()
+    );
+  });
+
+  readonly puedeDescargarInforme = computed(() => {
+    const { tipo } = this._descargaInforme();
+    return (
+      this.mostrarDescargaInforme() &&
+      tipo !== 'pendiente' &&
+      tipo !== 'descargando' &&
+      !this._actualizandoDetalle()
     );
   });
 
@@ -212,6 +222,13 @@ export class CuadernilloSeguimientoStore {
                 this._actualizandoDetalle.set(false);
                 this._errorActualizacion.set(null);
                 this._detalle.set({ tipo: 'cargado', cuadernillo });
+                if (
+                  cuadernillo.estado === 'LISTO' &&
+                  cuadernillo.informeDisponible &&
+                  this._descargaInforme().tipo === 'pendiente'
+                ) {
+                  this._descargaInforme.set({ tipo: 'inactivo' });
+                }
                 const cambioDeEtapa =
                   estadoActual.tipo === 'cargado' &&
                   estadoActual.cuadernillo.estado !== cuadernillo.estado;
@@ -469,7 +486,7 @@ export class CuadernilloSeguimientoStore {
                     }
                     if (status === 409 && codigo === 'INFORME_PENDIENTE') {
                       this._descargaInforme.set({
-                        tipo: 'error',
+                        tipo: 'pendiente',
                         mensaje:
                           'El informe aún no está disponible. Consulta el estado del cuadernillo.',
                       });
@@ -592,7 +609,7 @@ export class CuadernilloSeguimientoStore {
   }
 
   solicitarDescargaInforme(): void {
-    if (this.contextoActual && this.puedeDescargarInforme() && !this._actualizandoDetalle()) {
+    if (this.contextoActual && this.puedeDescargarInforme()) {
       this.descargarInforme$.next(this.contextoActual);
     }
   }
