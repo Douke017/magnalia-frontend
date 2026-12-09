@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
@@ -176,6 +176,22 @@ export class ExamenesApiService {
       {
         withCredentials: true,
         responseType: 'blob',
+      },
+    );
+  }
+
+  descargarInformePdf(
+    paraleloId: string,
+    examenId: string,
+    cuadernilloId: string,
+  ): Observable<HttpResponse<Blob>> {
+    return this.http.get(
+      `/api/paralelos/${encodeURIComponent(paraleloId)}/examenes/${encodeURIComponent(examenId)}/cuadernillos/${encodeURIComponent(cuadernilloId)}/informe`,
+      {
+        withCredentials: true,
+        responseType: 'blob',
+        observe: 'response',
+        cache: 'no-store',
       },
     );
   }

@@ -308,7 +308,7 @@ export function validarContratoOpenApi(doc) {
     errors,
   );
 
-  // Operaciones de Fase 1 · Base académica, nómina, exámenes 3.1 y cuadernillos 3.2:
+  // Operaciones de Fase 1 · Base académica, nómina, exámenes, cuadernillos e informe:
   // Los tipos de cuerpo/respuesta se validan vía openapi.generated.ts + tsc;
   // aquí se comprueba lo que TypeScript pierde: presencia, cookie, códigos HTTP,
   // cabeceras de respuesta/petición y restricciones cerradas de validación.
@@ -419,6 +419,23 @@ export function validarContratoOpenApi(doc) {
       statuses: ['202', '400', '401', '404', '409', '503'],
       requiredResponseHeaders: { 202: ['Location'] },
     },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/informe',
+      operationId: 'descargarInformeFase1',
+      uuidParams: ['id', 'examenId', 'cuadernilloId'],
+      statuses: ['200', '400', '401', '404', '409', '503'],
+      binaryStatuses: { 200: ['application/pdf'] },
+      requiredResponseHeaders: {
+        200: ['Content-Disposition', 'Cache-Control', 'X-Content-Type-Options'],
+      },
+      responseHeaderExamples: {
+        'Content-Disposition': /^attachment;\s*filename="[^"/\\]+\.pdf"$/i,
+        'Cache-Control': /^no-store$/,
+        'X-Content-Type-Options': /^nosniff$/,
+      },
+      errorSchema: '#/components/schemas/ErrorFase1',
+    },
   ];
 
   for (const spec of fase1Operations) {
@@ -431,6 +448,19 @@ export function validarContratoOpenApi(doc) {
 
     if (!hasCookieSecurity(op)) {
       errors.push(`${label}: debe declarar seguridad por cookie 'sesion_docente'`);
+    }
+    if (spec.operationId && op.operationId !== spec.operationId) {
+      errors.push(`${label}: debe declarar operationId '${spec.operationId}'`);
+    }
+
+    for (const name of spec.uuidParams ?? []) {
+      const param = (op.parameters ?? []).find(
+        (entry) => entry?.in === 'path' && entry.name === name,
+      );
+      const schema = resolveSchema(doc, param?.schema);
+      if (param?.required !== true || schema?.type !== 'string' || schema.format !== 'uuid') {
+        errors.push(`${label}: el parámetro '${name}' debe ser un UUID obligatorio`);
+      }
     }
 
     for (const headerSpec of spec.requiredHeaderParams ?? []) {
@@ -465,14 +495,27 @@ export function validarContratoOpenApi(doc) {
 
       const requiredHeaders = spec.requiredResponseHeaders?.[status] ?? [];
       const responseHeaders = response.headers ?? {};
-      const headerKeysLower = new Set(
-        Object.keys(responseHeaders).map((k) => k.toLowerCase()),
-      );
       for (const reqHeader of requiredHeaders) {
-        if (!headerKeysLower.has(reqHeader.toLowerCase())) {
-          errors.push(
-            `${label} [${status}]: falta la cabecera de respuesta '${reqHeader}'`,
-          );
+        const header = Object.entries(responseHeaders).find(
+          ([name]) => name.toLowerCase() === reqHeader.toLowerCase(),
+        )?.[1];
+        if (!header) {
+          errors.push(`${label} [${status}]: falta la cabecera de respuesta '${reqHeader}'`);
+          continue;
+        }
+        const examplePattern = spec.responseHeaderExamples?.[reqHeader];
+        if (examplePattern) {
+          const schema = resolveSchema(doc, header.schema);
+          const example = header.example ?? schema?.example;
+          if (
+            schema?.type !== 'string' ||
+            typeof example !== 'string' ||
+            !examplePattern.test(example)
+          ) {
+            errors.push(
+              `${label} [${status}]: esquema o ejemplo incorrecto en la cabecera '${reqHeader}'`,
+            );
+          }
         }
       }
 
@@ -484,17 +527,19 @@ export function validarContratoOpenApi(doc) {
       if (binaryMimes) {
         const content = response.content ?? {};
         for (const mime of binaryMimes) {
-          if (!content[mime]?.schema) {
-            errors.push(
-              `${label} [${status}]: falta el esquema binario para '${mime}'`,
-            );
+          const schema = resolveSchema(doc, content[mime]?.schema);
+          if (schema?.type !== 'string' || schema.format !== 'binary') {
+            errors.push(`${label} [${status}]: falta el esquema binario para '${mime}'`);
           }
         }
         continue;
       }
 
-      if (!response.content?.['application/json']?.schema) {
+      const jsonSchema = response.content?.['application/json']?.schema;
+      if (!jsonSchema) {
         errors.push(`${label} [${status}]: falta el cuerpo JSON de la respuesta`);
+      } else if (spec.errorSchema && jsonSchema.$ref !== spec.errorSchema) {
+        errors.push(`${label} [${status}]: debe responder con ${spec.errorSchema}`);
       }
     }
   }

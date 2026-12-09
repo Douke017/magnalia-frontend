@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   OnInit,
   computed,
   inject,
   signal,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -16,6 +18,8 @@ import {
   ESTADOS_CUADERNILLO_VISUAL,
   type PaginaRecibida,
 } from '../../data-access/examenes-contract.types';
+import { ObservacionesRevisionPanelComponent } from '../../ui/observaciones-revision-panel/observaciones-revision-panel.component';
+import { TranscripcionPanelComponent } from '../../ui/transcripcion-panel/transcripcion-panel.component';
 
 interface PaginaVista {
   readonly numero: number;
@@ -27,7 +31,12 @@ interface PaginaVista {
 
 @Component({
   selector: 'app-cuadernillo-seguimiento-page',
-  imports: [RouterLink, EstadoConsultaComponent],
+  imports: [
+    RouterLink,
+    EstadoConsultaComponent,
+    TranscripcionPanelComponent,
+    ObservacionesRevisionPanelComponent,
+  ],
   providers: [CuadernilloSeguimientoStore],
   templateUrl: './cuadernillo-seguimiento-page.component.html',
   styleUrl: './cuadernillo-seguimiento-page.component.css',
@@ -36,10 +45,21 @@ interface PaginaVista {
 export class CuadernilloSeguimientoPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly originales = viewChildren<ElementRef<HTMLElement>>('paginaOriginal');
   protected readonly store = inject(CuadernilloSeguimientoStore);
 
   protected readonly paraleloId = signal('');
   protected readonly examenId = signal('');
+  protected readonly paginaActiva = signal<number | null>(null);
+
+  protected readonly falloCompilacion = computed(() => {
+    const detalle = this.store.detalle();
+    return (
+      detalle.tipo === 'cargado' &&
+      detalle.cuadernillo.estado === 'FALLIDO' &&
+      detalle.cuadernillo.incidencia.some((item) => item.codigo === 'COMPILACION_FALLIDA')
+    );
+  });
 
   protected readonly enlaceExamen = computed(() => [
     '/paralelos',
@@ -95,7 +115,20 @@ export class CuadernilloSeguimientoPageComponent implements OnInit {
       .subscribe(({ paraleloId, examenId, cuadernilloId }) => {
         this.paraleloId.set(paraleloId);
         this.examenId.set(examenId);
+        this.paginaActiva.set(null);
         this.store.cargar(paraleloId, examenId, cuadernilloId);
       });
+  }
+
+  protected seleccionarPagina(numero: number): void {
+    const original = this.originales().find(
+      ({ nativeElement }) => nativeElement.dataset['pagina'] === String(numero),
+    )?.nativeElement;
+    if (original) {
+      this.paginaActiva.set(numero);
+      this.store.verPagina(numero);
+      original.focus({ preventScroll: true });
+      original.scrollIntoView?.({ block: 'start' });
+    }
   }
 }

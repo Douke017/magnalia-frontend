@@ -8,6 +8,7 @@
   @let estudiante = store.estudiante();
   @let examen = store.examen();
   @let estadoReintento = store.reintento();
+  @let descarga = store.descargaInforme();
 
   <nav class="cuadernillo-page__miga" aria-label="Navegación de nivel">
     <a
@@ -108,7 +109,11 @@
         <div class="cuadernillo-etapas__bloque">
           <p class="cuadernillo-etapas__rotulo">2. Procesamiento remoto</p>
           @if (meta) {
-            <p class="cuadernillo-etapas__valor" data-testid="cuadernillo-procesamiento">
+            <p
+              class="cuadernillo-etapas__valor"
+              role="status"
+              data-testid="cuadernillo-procesamiento"
+            >
               <strong>{{ meta.etiqueta }}:</strong> {{ meta.descripcion }}
             </p>
           }
@@ -130,6 +135,18 @@
           }
         </button>
 
+        @if (store.puedeDescargarInforme()) {
+          <button
+            type="button"
+            class="btn-primario"
+            [disabled]="descarga.tipo === 'descargando' || store.actualizandoDetalle()"
+            data-testid="btn-descargar-informe"
+            (click)="store.solicitarDescargaInforme()"
+          >
+            {{ descarga.tipo === 'descargando' ? 'Descargando…' : 'Descargar informe PDF' }}
+          </button>
+        }
+
         @if (store.puedeReintentar()) {
           <button
             type="button"
@@ -140,6 +157,8 @@
           >
             @if (estadoReintento.tipo === 'enviando') {
               Solicitando reintento…
+            } @else if (falloCompilacion()) {
+              Reintentar generación del PDF
             } @else {
               Reintentar procesamiento
             }
@@ -161,17 +180,22 @@
         </div>
       }
 
-      @if (cuadernillo.incidencia[0]; as incidencia) {
-        <div
-          role="alert"
-          class="aviso-incidencia"
-          data-testid="incidencia-cuadernillo"
-        >
-          <p class="aviso-incidencia__titulo">
-            Incidencia ({{ incidencia.codigo }})
-          </p>
+      @if (falloCompilacion()) {
+        <div role="alert" class="aviso-incidencia" data-testid="fallo-compilacion-informe">
+          <p class="aviso-incidencia__titulo">No se pudo generar el informe PDF</p>
+          <p class="aviso-incidencia__texto">La transcripción y el análisis se conservan.</p>
+        </div>
+      } @else if (cuadernillo.incidencia[0]; as incidencia) {
+        <div role="alert" class="aviso-incidencia" data-testid="incidencia-cuadernillo">
+          <p class="aviso-incidencia__titulo">Incidencia ({{ incidencia.codigo }})</p>
           <p class="aviso-incidencia__texto">{{ incidencia.mensaje }}</p>
         </div>
+      }
+
+      @if (descarga.tipo === 'error') {
+        <p role="alert" class="aviso-incidencia" data-testid="error-descarga-informe">
+          {{ descarga.mensaje }}
+        </p>
       }
 
       @if (store.errorActualizacion(); as errRefresco) {
@@ -195,6 +219,31 @@
       }
     </article>
 
+    @if (cuadernillo.transcripcion.length) {
+      <app-transcripcion-panel
+        [pasos]="cuadernillo.transcripcion"
+        [paginaActiva]="paginaActiva()"
+        (seleccionarPagina)="seleccionarPagina($event)"
+      />
+    }
+
+    @if (
+      cuadernillo.observaciones.length ||
+      cuadernillo.estado === 'GENERANDO_PDF' ||
+      cuadernillo.estado === 'LISTO' ||
+      falloCompilacion()
+    ) {
+      <app-observaciones-revision-panel
+        [observaciones]="cuadernillo.observaciones"
+        [referencia]="examen?.referencia ?? []"
+        [estado]="cuadernillo.estado"
+        [puntajeEstimado]="cuadernillo.puntajeEstimado"
+        [puntajeMaximo]="cuadernillo.puntajeMaximo"
+        [incidencia]="cuadernillo.incidencia"
+        (seleccionarPagina)="seleccionarPagina($event)"
+      />
+    }
+
     <section
       class="paginas-panel"
       aria-labelledby="titulo-paginas-recibidas"
@@ -210,7 +259,11 @@
       <ol class="paginas-lista" data-testid="lista-paginas-recibidas">
         @for (pagina of paginasVista(); track pagina.numero) {
           <li
+            #paginaOriginal
             class="paginas-lista__item"
+            tabindex="-1"
+            [attr.aria-label]="'Original de la página ' + pagina.numero"
+            [attr.data-pagina]="pagina.numero"
             [attr.data-testid]="'pagina-recibida-' + pagina.numero"
           >
             <div class="paginas-lista__cabecera">
@@ -226,12 +279,12 @@
                     'Ver fotografía original de la página ' + pagina.numero
                   "
                   [attr.data-testid]="'btn-ver-pagina-' + pagina.numero"
-                  (click)="store.verPagina(pagina.numero)"
+                  (click)="seleccionarPagina(pagina.numero)"
                 >
                   Ver fotografía
                 </button>
               } @else if (pagina.estadoTipo === 'cargando') {
-                <span class="paginas-lista__cargando">Cargando…</span>
+                <span class="paginas-lista__cargando" role="status">Cargando…</span>
               }
             </div>
 

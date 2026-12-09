@@ -1,15 +1,18 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DOCUMENT, DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   EMPTY,
   Subject,
   catchError,
   exhaustMap,
+  filter,
+  finalize,
   from,
   fromEvent,
   merge,
   mergeMap,
   switchMap,
+  takeUntil,
   tap,
   timer,
 } from 'rxjs';
@@ -48,10 +51,25 @@ export type ReintentoCuadernilloEstado =
   | { readonly tipo: 'enviando' }
   | { readonly tipo: 'error'; readonly mensaje: string };
 
+type DescargaInformeEstado =
+  | { readonly tipo: 'inactivo' | 'descargando' }
+  | { readonly tipo: 'error'; readonly mensaje: string };
+
 interface ContextoCuadernillo {
   readonly paraleloId: string;
   readonly examenId: string;
   readonly cuadernilloId: string;
+}
+
+function nombreInforme(disposicion: string | null): string {
+  const partes = /^\s*attachment\s*;\s*filename\s*=\s*(?:"([^"]+)"|([^;\s]+))(?:\s*;|\s*$)/i.exec(
+    disposicion ?? '',
+  );
+  const nombre = partes?.[1] ?? partes?.[2] ?? '';
+  const reservado = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\.pdf$/i;
+  return /^[a-z0-9][a-z0-9 _-]{0,95}\.pdf$/i.test(nombre) && !reservado.test(nombre)
+    ? nombre
+    : 'informe-cuadernillo.pdf';
 }
 
 @Injectable()
@@ -60,7 +78,9 @@ export class CuadernilloSeguimientoStore {
   private readonly paralelosApi = inject(ParalelosApiService);
   private readonly authStore = inject(AuthSessionStore);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   private readonly pollingIntervalMs = inject(POLLING_INTERVAL_MS);
+  private readonly cancelarContexto$ = new Subject<void>();
 
   private readonly cargarDetalle$ = new Subject<{
     readonly contexto: ContextoCuadernillo;
@@ -77,6 +97,7 @@ export class CuadernilloSeguimientoStore {
     readonly numero: number;
   }>();
   private readonly reintentar$ = new Subject<ContextoCuadernillo>();
+  private readonly descargarInforme$ = new Subject<ContextoCuadernillo>();
 
   private readonly _detalle = signal<CuadernilloDetalleEstado>({
     tipo: 'cargando',
@@ -89,6 +110,7 @@ export class CuadernilloSeguimientoStore {
   private readonly _reintento = signal<ReintentoCuadernilloEstado>({
     tipo: 'inactivo',
   });
+  private readonly _descargaInforme = signal<DescargaInformeEstado>({ tipo: 'inactivo' });
   private readonly _actualizandoDetalle = signal(false);
   private readonly _errorActualizacion = signal<string | null>(null);
 
@@ -99,6 +121,7 @@ export class CuadernilloSeguimientoStore {
   readonly examen = this._examen.asReadonly();
   readonly paginasPreview = this._paginasPreview.asReadonly();
   readonly reintento = this._reintento.asReadonly();
+  readonly descargaInforme = this._descargaInforme.asReadonly();
   readonly actualizandoDetalle = this._actualizandoDetalle.asReadonly();
   readonly errorActualizacion = this._errorActualizacion.asReadonly();
 
@@ -130,7 +153,17 @@ export class CuadernilloSeguimientoStore {
     const { estado: etapa, incidencia } = estado.cuadernillo;
     return (
       (etapa === 'FALLIDO' || etapa === 'REQUIERE_REVISION') &&
-      incidencia[0]?.reintentable === true
+      incidencia.some((item) => item.reintentable)
+    );
+  });
+
+  readonly puedeDescargarInforme = computed(() => {
+    const detalle = this._detalle();
+    return (
+      detalle.tipo === 'cargado' &&
+      detalle.cuadernillo.estado === 'LISTO' &&
+      detalle.cuadernillo.informeDisponible &&
+      !this.authStore.ocultarContenidoAcademico()
     );
   });
 
@@ -138,6 +171,15 @@ export class CuadernilloSeguimientoStore {
     this.destroyRef.onDestroy(() => {
       this.revocarUrls();
     });
+
+    toObservable(this.authStore.ocultarContenidoAcademico)
+      .pipe(filter(Boolean), takeUntilDestroyed())
+      .subscribe(() => {
+        this.cancelarContexto$.next();
+        this.revocarUrls();
+        this._paginasPreview.set({});
+        this._descargaInforme.set({ tipo: 'inactivo' });
+      });
 
     this.cargarDetalle$
       .pipe(
@@ -170,11 +212,26 @@ export class CuadernilloSeguimientoStore {
                 this._actualizandoDetalle.set(false);
                 this._errorActualizacion.set(null);
                 this._detalle.set({ tipo: 'cargado', cuadernillo });
-                if (eraInicial) {
+                const cambioDeEtapa =
+                  estadoActual.tipo === 'cargado' &&
+                  estadoActual.cuadernillo.estado !== cuadernillo.estado;
+                const requiereReferencia =
+                  cuadernillo.estado === 'COMPARANDO' ||
+                  cuadernillo.estado === 'GENERANDO_PDF' ||
+                  cuadernillo.estado === 'LISTO' ||
+                  cuadernillo.observaciones.length > 0;
+                if (
+                  eraInicial ||
+                  ((cambioDeEtapa || manual) &&
+                    requiereReferencia &&
+                    this._examen()?.estadoReferencia !== 'LISTA')
+                ) {
                   this.cargarExamen$.next({
                     paraleloId: contexto.paraleloId,
                     examenId: contexto.examenId,
                   });
+                }
+                if (eraInicial) {
                   this.cargarNomina$.next(contexto.paraleloId);
                 }
               }),
@@ -210,6 +267,7 @@ export class CuadernilloSeguimientoStore {
                 });
                 return EMPTY;
               }),
+              takeUntil(this.cancelarContexto$),
             );
         }),
         takeUntilDestroyed(),
@@ -230,6 +288,7 @@ export class CuadernilloSeguimientoStore {
               }
               return EMPTY;
             }),
+            takeUntil(this.cancelarContexto$),
           );
         }),
         takeUntilDestroyed(),
@@ -250,6 +309,7 @@ export class CuadernilloSeguimientoStore {
               }
               return EMPTY;
             }),
+            takeUntil(this.cancelarContexto$),
           );
         }),
         takeUntilDestroyed(),
@@ -275,10 +335,7 @@ export class CuadernilloSeguimientoStore {
             )
             .pipe(
               tap((blob) => {
-                if (
-                  !this.contextoActual ||
-                  this.contextoActual.cuadernilloId !== contexto.cuadernilloId
-                ) {
+                if (this.authStore.ocultarContenidoAcademico()) {
                   return;
                 }
                 const url = URL.createObjectURL(blob);
@@ -291,15 +348,11 @@ export class CuadernilloSeguimientoStore {
               catchError((err: unknown) =>
                 from(leerErrorHttpAsync(err)).pipe(
                   switchMap((errorHttp) => {
-                    if (errorHttp.status === 401) {
-                      this.authStore.redirigirPorNoAutorizado();
+                    if (this.authStore.ocultarContenidoAcademico()) {
                       return EMPTY;
                     }
-                    if (
-                      !this.contextoActual ||
-                      this.contextoActual.cuadernilloId !==
-                        contexto.cuadernilloId
-                    ) {
+                    if (errorHttp.status === 401) {
+                      this.authStore.redirigirPorNoAutorizado();
                       return EMPTY;
                     }
                     this._paginasPreview.update((prev) => ({
@@ -315,6 +368,7 @@ export class CuadernilloSeguimientoStore {
                   }),
                 ),
               ),
+              takeUntil(this.cancelarContexto$),
             );
         }),
         takeUntilDestroyed(),
@@ -376,6 +430,70 @@ export class CuadernilloSeguimientoStore {
                 });
                 return EMPTY;
               }),
+              takeUntil(this.cancelarContexto$),
+            );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    this.descargarInforme$
+      .pipe(
+        exhaustMap((contexto) => {
+          this._descargaInforme.set({ tipo: 'descargando' });
+          return this.examenesApi
+            .descargarInformePdf(contexto.paraleloId, contexto.examenId, contexto.cuadernilloId)
+            .pipe(
+              tap(({ body, headers }) => {
+                if (this.authStore.ocultarContenidoAcademico()) {
+                  return;
+                }
+                if (!body?.size || body.type !== 'application/pdf') {
+                  this._descargaInforme.set({
+                    tipo: 'error',
+                    mensaje: 'La respuesta no contiene un PDF válido. Intenta nuevamente.',
+                  });
+                  return;
+                }
+                this.guardarInforme(body, nombreInforme(headers.get('Content-Disposition')));
+              }),
+              catchError((error: unknown) =>
+                from(leerErrorHttpAsync(error)).pipe(
+                  tap(({ status, codigo }) => {
+                    if (this.authStore.ocultarContenidoAcademico()) {
+                      return;
+                    }
+                    if (status === 401) {
+                      this.authStore.redirigirPorNoAutorizado();
+                      return;
+                    }
+                    if (status === 409 && codigo === 'INFORME_PENDIENTE') {
+                      this._descargaInforme.set({
+                        tipo: 'error',
+                        mensaje:
+                          'El informe aún no está disponible. Consulta el estado del cuadernillo.',
+                      });
+                      this.actualizarEstado();
+                      return;
+                    }
+                    this._descargaInforme.set({
+                      tipo: 'error',
+                      mensaje:
+                        status === 404
+                          ? 'El informe solicitado no está disponible.'
+                          : status === 503
+                            ? 'La descarga no está disponible temporalmente. Intenta nuevamente.'
+                            : 'No se pudo descargar el informe. Intenta nuevamente.',
+                    });
+                  }),
+                ),
+              ),
+              takeUntil(this.cancelarContexto$),
+              finalize(() => {
+                if (this._descargaInforme().tipo === 'descargando') {
+                  this._descargaInforme.set({ tipo: 'inactivo' });
+                }
+              }),
             );
         }),
         takeUntilDestroyed(),
@@ -417,12 +535,16 @@ export class CuadernilloSeguimientoStore {
       this.contextoActual.cuadernilloId !== cId;
 
     if (cambio) {
+      this.cancelarContexto$.next();
       this.revocarUrls();
       this._paginasPreview.set({});
       this._reintento.set({ tipo: 'inactivo' });
+      this._descargaInforme.set({ tipo: 'inactivo' });
       this._actualizandoDetalle.set(false);
       this._errorActualizacion.set(null);
       this._examen.set(null);
+      this._nomina.set([]);
+      this._detalle.set({ tipo: 'cargando' });
     }
 
     if (!pId || !eId || !cId) {
@@ -466,6 +588,28 @@ export class CuadernilloSeguimientoStore {
   solicitarReintento(): void {
     if (this.contextoActual && this.puedeReintentar()) {
       this.reintentar$.next(this.contextoActual);
+    }
+  }
+
+  solicitarDescargaInforme(): void {
+    if (this.contextoActual && this.puedeDescargarInforme() && !this._actualizandoDetalle()) {
+      this.descargarInforme$.next(this.contextoActual);
+    }
+  }
+
+  private guardarInforme(pdf: Blob, nombre: string): void {
+    const url = URL.createObjectURL(pdf);
+    const enlace = this.document.createElement('a');
+    enlace.href = url;
+    enlace.download = nombre;
+    enlace.hidden = true;
+    try {
+      this.document.body.append(enlace);
+      enlace.click();
+    } finally {
+      enlace.remove();
+      // El navegador necesita leer la URL después de activar la descarga.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   }
 
