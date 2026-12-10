@@ -818,6 +818,51 @@ export type ReintentarReferenciaFase1Responses = {
 
 export type ReintentarReferenciaFase1Response = ReintentarReferenciaFase1Responses[keyof ReintentarReferenciaFase1Responses];
 
+export type DescargarInformeFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+        cuadernilloId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/informe';
+};
+
+export type DescargarInformeFase1Errors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type DescargarInformeFase1Error = DescargarInformeFase1Errors[keyof DescargarInformeFase1Errors];
+
+export type DescargarInformeFase1Responses = {
+    /**
+     * Respuesta exitosa.
+     */
+    200: Blob | File;
+};
+
+export type DescargarInformeFase1Response = DescargarInformeFase1Responses[keyof DescargarInformeFase1Responses];
+
 export type ListarCuadernillosFase1Data = {
     body?: never;
     path: {

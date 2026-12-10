@@ -7,7 +7,15 @@ import type {
 } from '../../data-access/examenes-contract.types';
 
 function claveEjercicio(ejercicio: string): string {
-  return ejercicio.normalize('NFC').trim().toLowerCase().replace(/^(?:ejercicio|problema)\s+/u, '');
+  // Conserva la misma identidad que ComparadorAritmetico en el backend.
+  const etiqueta = ejercicio
+    .normalize('NFC')
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:ejercicio|problema|inciso)\s+/u, '');
+  return (
+    /^(\d+[a-z]?(?:\.\d+[a-z]?)*)(?:$|\s*[.:)–—-]\s*|\s+)/u.exec(etiqueta)?.[1] ?? etiqueta
+  );
 }
 
 @Component({

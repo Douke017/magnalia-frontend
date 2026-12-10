@@ -126,6 +126,81 @@ describe('ObservacionesRevisionPanelComponent', () => {
     ]);
   });
 
+  it('abre la referencia con título descriptivo y conserva la identidad del subinciso', () => {
+    const fixture = crearPanel();
+    fixture.componentRef.setInput('observaciones', [
+      {
+        ejercicio: '5',
+        pagina: 3,
+        paso: 31,
+        categoria: 'ERROR_SUSTENTADO',
+        detalle: 'La evaluación de referencia da f(3) = -31.',
+      },
+    ] satisfies ObservacionFase1[]);
+    fixture.componentRef.setInput('referencia', [
+      {
+        ejercicio: 'Ejercicio 5: Continuidad de función a trozos en todo R',
+        pasos: [{ numero: 3, latex: 'f(3)=-31' }],
+      },
+      { ejercicio: 'Inciso 5a. Límites laterales', pasos: [{ numero: 1, latex: 'x=2' }] },
+    ] satisfies EjercicioReferencia[]);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    const [solucion] = panel.querySelectorAll('details');
+    expect(panel.querySelectorAll('details')).toHaveLength(1);
+    expect(panel.querySelector('.ejercicio h3')?.textContent?.trim()).toBe('5');
+    expect(solucion.querySelector('summary')?.textContent?.trim()).toBe(
+      'Solución de referencia · Ejercicio 5: Continuidad de función a trozos en todo R',
+    );
+    solucion.querySelector('summary')!.click();
+    expect(solucion.open).toBe(true);
+    expect(solucion.querySelector('code')?.textContent).toBe('f(3)=-31');
+  });
+
+  it('muestra una sola referencia por ejercicio y subinciso numérico', () => {
+    const fixture = crearPanel();
+    const casos = [
+      { ejercicio: '5', etiqueta: '5. Continuidad', latex: 'f(3)=10' },
+      { ejercicio: '5a', etiqueta: 'Inciso 5a. Límites laterales', latex: 'f(3)=20' },
+      { ejercicio: '5.1', etiqueta: 'Ejercicio 5.1: Rama izquierda', latex: 'f(3)=30' },
+      { ejercicio: '5.2', etiqueta: 'Problema 5.2. Rama derecha', latex: 'f(3)=40' },
+    ];
+    fixture.componentRef.setInput(
+      'observaciones',
+      casos.map(({ ejercicio }, index): ObservacionFase1 => ({
+        ejercicio,
+        pagina: 3,
+        paso: index + 1,
+        categoria: 'ERROR_SUSTENTADO',
+        detalle: 'Revisar el resultado.',
+      })),
+    );
+    fixture.componentRef.setInput(
+      'referencia',
+      casos.map(({ etiqueta, latex }): EjercicioReferencia => ({
+        ejercicio: etiqueta,
+        pasos: [{ numero: 1, latex }],
+      })),
+    );
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    const grupos = Array.from(panel.querySelectorAll('.ejercicio'), (grupo) => ({
+      ejercicio: grupo.querySelector('h3')?.textContent?.trim(),
+      soluciones: Array.from(grupo.querySelectorAll('details'), (solucion) => ({
+        etiqueta: solucion.querySelector('summary')?.textContent?.trim(),
+        latex: solucion.querySelector('code')?.textContent?.trim(),
+      })),
+    }));
+    expect(grupos).toEqual(
+      casos.map(({ ejercicio, etiqueta, latex }) => ({
+        ejercicio,
+        soluciones: [{ etiqueta: `Solución de referencia · ${etiqueta}`, latex }],
+      })),
+    );
+  });
+
   it('mantiene cerrado el segundo desplegable al retirar una referencia con el mismo rótulo', () => {
     const fixture = crearPanel();
     const primera: EjercicioReferencia = {
