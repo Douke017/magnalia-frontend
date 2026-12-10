@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { AuthApiService } from './auth-api.service';
 import { LOGOUT_PENDING_STORAGE } from './logout-pending-storage.token';
 
-export type EstadoSalidaSesion = 'inactiva' | 'cerrando' | 'error';
+export type LogoutState = 'idle' | 'logging-out' | 'error';
 
 @Injectable({
   providedIn: 'root',
@@ -16,39 +16,39 @@ export class AuthSessionStore {
   private readonly pendingStorage = inject(LOGOUT_PENDING_STORAGE);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly _estadoSalida = signal<EstadoSalidaSesion>(
-    this.pendingStorage.hasPendingLogout() ? 'error' : 'inactiva',
+  private readonly _logoutState = signal<LogoutState>(
+    this.pendingStorage.hasPendingLogout() ? 'error' : 'idle',
   );
 
-  readonly estadoSalida = this._estadoSalida.asReadonly();
-  readonly cerrandoSesion = computed(() => this._estadoSalida() === 'cerrando');
-  readonly errorCierre = computed(() => this._estadoSalida() === 'error');
-  readonly ocultarContenidoAcademico = computed(
-    () => this._estadoSalida() !== 'inactiva',
+  readonly logoutState = this._logoutState.asReadonly();
+  readonly loggingOut = computed(() => this._logoutState() === 'logging-out');
+  readonly logoutFailed = computed(() => this._logoutState() === 'error');
+  readonly hideAcademicContent = computed(
+    () => this._logoutState() !== 'idle',
   );
 
-  iniciarIngresoGoogle(): void {
+  startGoogleSignIn(): void {
     if (
-      this.ocultarContenidoAcademico() ||
+      this.hideAcademicContent() ||
       this.pendingStorage.hasPendingLogout()
     ) {
-      this._estadoSalida.set('error');
+      this._logoutState.set('error');
       return;
     }
 
-    this.authApi.iniciarIngresoGoogle();
+    this.authApi.startGoogleSignIn();
   }
 
-  cerrarSesion(): void {
-    if (this._estadoSalida() === 'cerrando') {
+  logout(): void {
+    if (this._logoutState() === 'logging-out') {
       return;
     }
 
     this.pendingStorage.markPendingLogout();
-    this._estadoSalida.set('cerrando');
+    this._logoutState.set('logging-out');
 
     this.authApi
-      .cerrarSesion()
+      .logout()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
       next: (response) => {
@@ -60,12 +60,12 @@ export class AuthSessionStore {
               replaceUrl: true,
             })
             .finally(() => {
-              this._estadoSalida.set('inactiva');
+              this._logoutState.set('idle');
             });
           return;
         }
         this.pendingStorage.markPendingLogout();
-        this._estadoSalida.set('error');
+        this._logoutState.set('error');
       },
       error: (err: unknown) => {
         if (err instanceof HttpErrorResponse && err.status === 401) {
@@ -76,19 +76,19 @@ export class AuthSessionStore {
               replaceUrl: true,
             })
             .finally(() => {
-              this._estadoSalida.set('inactiva');
+              this._logoutState.set('idle');
             });
           return;
         }
         this.pendingStorage.markPendingLogout();
-        this._estadoSalida.set('error');
+        this._logoutState.set('error');
       },
     });
   }
 
-  redirigirPorNoAutorizado(): void {
+  redirectOnUnauthorized(): void {
     this.pendingStorage.clearPendingLogout();
-    this._estadoSalida.set('inactiva');
+    this._logoutState.set('idle');
     void this.router.navigate(['/login'], {
       queryParams: { motivo: 'sesion' },
       replaceUrl: true,

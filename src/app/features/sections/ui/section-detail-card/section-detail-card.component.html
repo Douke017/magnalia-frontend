@@ -1,0 +1,35 @@
+<article class="detail-card" data-testid="detail-section">
+  <header class="detail-header">
+    <div class="detail-chips">
+      <span class="code-badge" data-testid="detail-code">
+        {{ section().materia.codigo }}
+      </span>
+      <span class="semester-badge" data-testid="detail-semester">
+        {{ section().semestre.periodo | semesterLabel }}
+      </span>
+    </div>
+
+    <h1 class="detail-title" data-testid="detail-subject">
+      {{ section().materia.nombre }}
+    </h1>
+
+    <p class="detail-subtitle" data-testid="detail-designation">
+      {{ section().designacion }}
+    </p>
+  </header>
+
+  <dl class="detail-meta">
+    <div class="meta-row">
+      <dt>Materia</dt>
+      <dd class="meta-mono">{{ section().materia.codigo }}</dd>
+    </div>
+    <div class="meta-row">
+      <dt>Paralelo</dt>
+      <dd>{{ section().designacion }}</dd>
+    </div>
+    <div class="meta-row">
+      <dt>Semestre</dt>
+      <dd class="meta-mono">{{ section().semestre.periodo }}</dd>
+    </div>
+  </dl>
+</article>

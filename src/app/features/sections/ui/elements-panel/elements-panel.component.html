@@ -1,0 +1,221 @@
+<section
+  id="seccion-elementos"
+  class="panel-card"
+  tabindex="-1"
+  aria-labelledby="title-elements-section"
+  data-testid="panel-elements"
+>
+  @let state = store.state();
+  @let creationState = store.creation();
+
+  <header class="panel-header">
+    <div>
+      <p class="panel-eyebrow">Estructura de evaluación</p>
+      <h2 id="title-elements-section" class="panel-title">
+        Elementos de competencia
+      </h2>
+      <p class="panel-subtitle">
+        Define de {{ minElements }} a {{ maximumElements }} elementos de
+        competencia para organizar los exámenes de este paralelo.
+      </p>
+    </div>
+    @if (state.type === 'empty' || state.type === 'loaded') {
+      <div class="panel-header__actions">
+        <span
+          class="panel-count"
+          [class.panel-count--full]="store.atCapacity()"
+          data-testid="count-elements"
+        >
+          {{ store.totalElements() }} / {{ totalVisibleSlots() }}
+          {{ store.totalElements() === 1 ? 'elemento' : 'elementos' }}
+        </span>
+        @if (canEnableMore()) {
+          <button
+            type="button"
+            class="btn-enable-element"
+            data-testid="btn-enable-fourth-element"
+            (click)="enableFourthElement()"
+          >
+            + Agregar elemento de competencia
+          </button>
+        } @else if (canRemoveFourth()) {
+          <button
+            type="button"
+            class="btn-enable-element btn-enable-element--remove"
+            data-testid="btn-remove-fourth-element"
+            (click)="removeFourthElement()"
+          >
+            − Quitar 4to elemento
+          </button>
+        }
+      </div>
+    }
+  </header>
+
+  @if (creationState.type === 'saved') {
+    <div
+      class="notice-exito"
+      role="status"
+      aria-live="polite"
+      data-testid="element-saved"
+    >
+      {{ creationState.message }}
+    </div>
+  } @else if (creationState.type === 'error') {
+    <div
+      class="notice-error"
+      role="alert"
+      aria-live="assertive"
+      data-testid="error-creation-element"
+    >
+      {{ creationState.message }}
+    </div>
+  }
+
+  @if (store.refreshError(); as refreshMessage) {
+    <div
+      class="notice-error notice-refresh"
+      role="alert"
+      aria-live="assertive"
+      data-testid="error-refresh-elements"
+    >
+      <p class="notice-text">{{ refreshMessage }}</p>
+      <button
+        type="button"
+        class="btn-retry-list"
+        (click)="retry()"
+        data-testid="btn-refresh-list-elements"
+      >
+        Actualizar lista
+      </button>
+    </div>
+  }
+
+  @if (state.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando elementos…"
+      message="Consultando los elementos registrados para este paralelo."
+      headingLevel="p"
+      testId="elements-loading"
+    />
+  } @else if (state.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudieron cargar los elementos"
+      [message]="state.message"
+      actionText="Reintentar"
+      headingLevel="p"
+      testId="elements-error"
+      actionTestId="btn-retry-elements"
+      (action)="retry()"
+    />
+  } @else {
+    <ol
+      class="elements-grid"
+      aria-label="Elementos de competencia del paralelo"
+      data-testid="list-elements"
+    >
+      @for (slot of slots(); track slot.key) {
+        @if (slot.type === 'registered') {
+          <li
+            class="slot-card slot-card--registered"
+            [attr.data-testid]="'element-' + slot.element.id"
+          >
+            <div class="slot-header">
+              <span class="slot-number">Elemento {{ slot.number }}</span>
+              <span class="state-badge state-badge--ok">Registrado</span>
+            </div>
+            <p class="element-name">{{ slot.element.nombre }}</p>
+            <button
+              type="button"
+              class="btn-remove-element"
+              [disabled]="
+                store.deletingId() !== null || creationState.type === 'saving'
+              "
+              [attr.aria-label]="'Quitar elemento ' + slot.element.nombre"
+              [attr.data-testid]="'btn-delete-element-' + slot.element.id"
+              (click)="delete(slot.element)"
+            >
+              @if (store.deletingId() === slot.element.id) {
+                Quitando…
+              } @else {
+                Quitar
+              }
+            </button>
+          </li>
+        } @else {
+          <li
+            class="slot-card slot-card--available"
+            [attr.data-testid]="'slot-element-' + slot.number"
+          >
+            <form
+              class="slot-form"
+              novalidate
+              [attr.data-testid]="'form-element-' + slot.number"
+              (submit)="add($event, slot.draftId)"
+            >
+              <div class="slot-header">
+                <label
+                  class="slot-number"
+                  [for]="'elemento-nombre-' + slot.draftId"
+                >
+                  Elemento {{ slot.number }}
+                </label>
+                <span class="slot-label">Disponible</span>
+              </div>
+
+              <input
+                type="text"
+                class="slot-input"
+                maxlength="160"
+                autocomplete="off"
+                [id]="'elemento-nombre-' + slot.draftId"
+                [formControl]="slot.control"
+                [placeholder]="slot.placeholder"
+                [attr.aria-invalid]="showErrorSlot(slot.control)"
+                [attr.aria-describedby]="
+                  showErrorSlot(slot.control)
+                    ? 'error-elemento-' + slot.draftId
+                    : null
+                "
+                [attr.data-testid]="'input-element-' + slot.number"
+                (input)="onInput()"
+              />
+
+              @if (showErrorSlot(slot.control)) {
+                <p
+                  class="field-error"
+                  role="alert"
+                  [id]="'error-elemento-' + slot.draftId"
+                  [attr.data-testid]="'error-element-' + slot.number"
+                >
+                  Ingresa el nombre del elemento (hasta 160 caracteres).
+                </p>
+              }
+
+              <button
+                type="submit"
+                class="btn-add"
+                [disabled]="
+                  creationState.type === 'saving' ||
+                  store.deletingId() !== null
+                "
+                [attr.data-testid]="'btn-add-element-' + slot.number"
+              >
+                @if (
+                  creationState.type === 'saving' &&
+                  creationState.draftId === slot.draftId
+                ) {
+                  Guardando…
+                } @else {
+                  Agregar
+                }
+              </button>
+            </form>
+          </li>
+        }
+      }
+    </ol>
+  }
+</section>

@@ -1,0 +1,270 @@
+<section
+  id="capture-section"
+  class="capture-panel"
+  aria-labelledby="title-capture-booklet"
+  data-testid="panel-capture-booklet"
+>
+  @let rosterState = roster();
+  @let submission = submissionState();
+  @let pageList = pages();
+
+  <header class="capture-panel__header">
+    <div>
+      <p class="capture-panel__eyebrow">Recepción móvil</p>
+      <h2 id="title-capture-booklet" class="capture-panel__title">
+        Capturar cuadernillo
+      </h2>
+    </div>
+    <span class="capture-panel__count" data-testid="summary-batch-booklet">
+      {{ batchSummary() }}
+    </span>
+  </header>
+
+  @if (rosterState.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando nómina…"
+      message="Consultando los estudiantes inscritos en este paralelo."
+      headingLevel="p"
+      testId="capture-roster-loading"
+    />
+  } @else if (rosterState.type === 'empty') {
+    <app-query-state
+      variant="empty"
+      title="No hay estudiantes inscritos"
+      message="Importa primero la nómina del paralelo para poder asociar un cuadernillo a cada estudiante."
+      actionText="Ir a la nómina del paralelo"
+      headingLevel="p"
+      testId="capture-roster-empty"
+      actionTestId="btn-go-roster-from-capture"
+      [actionLink]="linkRoster()"
+    />
+  } @else if (rosterState.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudo cargar la nómina"
+      actionText="Reintentar"
+      headingLevel="p"
+      testId="capture-roster-error"
+      actionTestId="btn-retry-roster-capture"
+      [message]="rosterState.message"
+      (action)="retryRoster.emit()"
+    />
+  } @else {
+    <form
+      class="capture-panel__form"
+      novalidate
+      data-testid="form-capture-booklet"
+      (submit)="submitBooklet($event)"
+    >
+      <div class="capture-panel__field">
+        <label for="capture-student" class="capture-panel__label">
+          Estudiante inscrito
+        </label>
+        <select
+          id="capture-student"
+          class="capture-panel__select"
+          [formControl]="enrollmentControl"
+          [attr.aria-invalid]="showErrorStudent()"
+          [attr.aria-describedby]="
+            showErrorStudent() ? 'error-capture-student' : null
+          "
+          data-testid="select-student-booklet"
+          (change)="onStudentChange()"
+        >
+          <option value="" disabled>Selecciona un estudiante</option>
+          @for (student of rosterState.enrollments; track student.id) {
+            <option [value]="student.id">{{ student.nombre }} ({{ student.correo }})</option>
+          }
+        </select>
+        @if (showErrorStudent()) {
+          <p
+            id="error-capture-student"
+            role="alert"
+            class="capture-panel__error-field"
+            data-testid="error-student-booklet"
+          >
+            Elige un estudiante de la nómina del paralelo.
+          </p>
+        }
+      </div>
+
+      <div class="capture-panel__selector">
+        <p class="capture-panel__guide">
+          Adjunta de 1 a 10 páginas en <strong>JPG o PNG</strong> (máx. 8 MiB por
+          foto, 48 MiB total). El orden mostrado se conserva al subir.
+        </p>
+
+        <input
+          #cameraInput
+          id="input-camera-pages"
+          type="file"
+          accept="image/jpeg,image/png"
+          capture="environment"
+          class="sr-only"
+          data-testid="input-camera-booklet"
+          (change)="onPhotoSelection($event)"
+        />
+        <input
+          #galleryInput
+          id="input-gallery-pages"
+          type="file"
+          accept="image/jpeg,image/png"
+          multiple
+          class="sr-only"
+          data-testid="input-gallery-booklet"
+          (change)="onPhotoSelection($event)"
+        />
+
+        <div class="capture-panel__buttons-photo">
+          <button
+            type="button"
+            class="capture-panel__btn-secondary"
+            [disabled]="submitting() || pageLimitReached()"
+            data-testid="btn-take-photo"
+            (click)="openCamera()"
+          >
+            Tomar foto
+          </button>
+          <button
+            type="button"
+            class="capture-panel__btn-secondary"
+            [disabled]="submitting() || pageLimitReached()"
+            data-testid="btn-attach-photos"
+            (click)="openGallery()"
+          >
+            Adjuntar fotos
+          </button>
+        </div>
+      </div>
+
+      @if (noticeSelection(); as notice) {
+        <div
+          role="alert"
+          class="capture-panel__alert"
+          data-testid="notice-selection-booklet"
+        >
+          {{ notice }}
+        </div>
+      }
+
+      @if (pageList.length > 0) {
+        <ol
+          class="capture-panel__list"
+          aria-label="Páginas seleccionadas en orden de envío"
+          data-testid="list-pages-draft"
+        >
+          @for (
+            page of pageList;
+            track page.key;
+            let idx = $index;
+            let primero = $first;
+            let last = $last
+          ) {
+            <li class="capture-panel__item" [attr.data-testid]="'draft-page-' + (idx + 1)">
+              <span class="capture-panel__order">{{ idx + 1 }}</span>
+              <div class="capture-panel__info">
+                <span class="capture-panel__name">{{ page.file.name }}</span>
+                <span class="capture-panel__size">{{ page.sizeText }}</span>
+              </div>
+              <div class="capture-panel__controls-order">
+                <button
+                  type="button"
+                  class="capture-panel__btn-mini"
+                  [disabled]="submitting() || primero"
+                  [attr.aria-label]="'Subir página ' + (idx + 1)"
+                  [attr.data-testid]="'btn-move-page-up-' + (idx + 1)"
+                  (click)="movePage(idx, -1)"
+                >
+                  Subir
+                </button>
+                <button
+                  type="button"
+                  class="capture-panel__btn-mini"
+                  [disabled]="submitting() || last"
+                  [attr.aria-label]="'Bajar página ' + (idx + 1)"
+                  [attr.data-testid]="'btn-move-page-down-' + (idx + 1)"
+                  (click)="movePage(idx, 1)"
+                >
+                  Bajar
+                </button>
+                <button
+                  type="button"
+                  class="capture-panel__btn-mini capture-panel__btn-mini--danger"
+                  [disabled]="submitting()"
+                  [attr.aria-label]="'Quitar página ' + (idx + 1)"
+                  [attr.data-testid]="'btn-remove-page-' + (idx + 1)"
+                  (click)="removePage(idx)"
+                >
+                  Quitar
+                </button>
+              </div>
+            </li>
+          }
+        </ol>
+      }
+
+      @if (submission.type === 'received') {
+        <div
+          role="status"
+          aria-live="polite"
+          class="notice-exito"
+          data-testid="booklet-received"
+        >
+          Recibido (v{{ submission.version }}). Abriendo el seguimiento del
+          cuadernillo…
+        </div>
+      } @else if (submission.type === 'error') {
+        <div
+          role="alert"
+          class="capture-panel__alert"
+          data-testid="error-submission-booklet"
+        >
+          {{ submission.message }}
+        </div>
+      } @else if (submission.type === 'unconfirmed') {
+        <div
+          role="alert"
+          class="capture-panel__alert capture-panel__alert--recoverable"
+          data-testid="booklet-without-confirm"
+        >
+          <p class="capture-panel__alert-title">Envío sin confirmar</p>
+          <p class="capture-panel__alert-text">{{ submission.message }}</p>
+          <div class="capture-panel__actions-recover">
+            <button
+              type="button"
+              class="capture-panel__btn-recover"
+              data-testid="btn-retry-submission-booklet"
+              (click)="submitBooklet()"
+            >
+              Reintentar envío
+            </button>
+            <button
+              type="button"
+              class="capture-panel__btn-recover"
+              data-testid="btn-check-list-booklets"
+              (click)="checkBooklets.emit()"
+            >
+              Consultar lista
+            </button>
+          </div>
+        </div>
+      }
+
+      <div class="capture-panel__pie">
+        <button
+          type="submit"
+          class="capture-panel__btn-primary"
+          [disabled]="submitting()"
+          data-testid="btn-submit-booklet"
+        >
+          @if (submitting()) {
+            Enviando…
+          } @else {
+            Enviar cuadernillo
+          }
+        </button>
+      </div>
+    </form>
+  }
+</section>

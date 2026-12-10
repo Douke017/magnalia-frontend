@@ -1,13 +1,13 @@
 import openapiContract from '../../../../../backend/contracts/openapi.json';
-// @ts-expect-error Modulo ES compartido con el script CLI de verificacion
-import { validarContratoOpenApi } from '../../../../scripts/openapi-contract-rules.js';
+// @ts-expect-error The verification CLI shares this ES module.
+import { validateOpenApiContract } from '../../../../scripts/openapi-contract-rules.js';
 
-describe('Verificador estricto del contrato OpenAPI', () => {
-  it('aprueba el contrato publicado en backend/contracts/openapi.json', () => {
-    expect(validarContratoOpenApi(openapiContract)).toEqual({ ok: true });
+describe('OpenAPI contract validation', () => {
+  it('accepts the contract published at backend/contracts/openapi.json', () => {
+    expect(validateOpenApiContract(openapiContract)).toEqual({ ok: true });
   });
 
-  it('falla cuando semestre.periodo cambia de string a number', () => {
+  it('rejects a change of semestre.periodo from string to number', () => {
     const doc = structuredClone(openapiContract) as {
       components: {
         schemas: {
@@ -19,10 +19,10 @@ describe('Verificador estricto del contrato OpenAPI', () => {
     };
     doc.components.schemas.SemestreResumenDto.properties.periodo.type = 'number';
 
-    expect(() => validarContratoOpenApi(doc)).toThrow(/periodo.*string/i);
+    expect(() => validateOpenApiContract(doc)).toThrow(/periodo.*string/i);
   });
 
-  it('falla cuando falta un campo obligatorio en required', () => {
+  it('rejects a missing required field', () => {
     const doc = structuredClone(openapiContract) as {
       components: {
         schemas: {
@@ -32,10 +32,10 @@ describe('Verificador estricto del contrato OpenAPI', () => {
     };
     doc.components.schemas.SemestreResumenDto.required = [];
 
-    expect(() => validarContratoOpenApi(doc)).toThrow(/periodo.*required/i);
+    expect(() => validateOpenApiContract(doc)).toThrow(/periodo.*required/i);
   });
 
-  it('falla cuando ApiErrorDto.statusCode cambia de number a string', () => {
+  it('rejects a change of ApiErrorDto.statusCode from number to string', () => {
     const doc = structuredClone(openapiContract) as {
       components: {
         schemas: {
@@ -47,10 +47,10 @@ describe('Verificador estricto del contrato OpenAPI', () => {
     };
     doc.components.schemas.ApiErrorDto.properties.statusCode.type = 'string';
 
-    expect(() => validarContratoOpenApi(doc)).toThrow(/statusCode/i);
+    expect(() => validateOpenApiContract(doc)).toThrow(/statusCode/i);
   });
 
-  it('falla cuando el 200 de GET /api/paralelos/{id} no documenta cuerpo JSON', () => {
+  it('rejects an undocumented JSON body for GET /api/paralelos/{id} [200]', () => {
     const doc = structuredClone(openapiContract) as {
       paths: {
         '/api/paralelos/{id}': {
@@ -60,13 +60,13 @@ describe('Verificador estricto del contrato OpenAPI', () => {
     };
     delete doc.paths['/api/paralelos/{id}'].get.responses['200'].content;
 
-    expect(() => validarContratoOpenApi(doc)).toThrow(
-      /GET \/api\/paralelos\/\{id\} \[200\].*cuerpo JSON/i,
+    expect(() => validateOpenApiContract(doc)).toThrow(
+      /GET \/api\/paralelos\/\{id\} \[200\].*JSON body/i,
     );
   });
 
-  it('falla cuando materia o sus campos aceptan null (nullable: true o type union)', () => {
-    const docNullableMateria = structuredClone(openapiContract) as {
+  it('rejects nullable materia or nullable fields within it', () => {
+    const nullableSubjectDoc = structuredClone(openapiContract) as {
       components: {
         schemas: {
           ParaleloResumenDto: {
@@ -75,14 +75,14 @@ describe('Verificador estricto del contrato OpenAPI', () => {
         };
       };
     };
-    docNullableMateria.components.schemas.ParaleloResumenDto.properties.materia.nullable =
+    nullableSubjectDoc.components.schemas.ParaleloResumenDto.properties.materia.nullable =
       true;
 
-    expect(() => validarContratoOpenApi(docNullableMateria)).toThrow(
+    expect(() => validateOpenApiContract(nullableSubjectDoc)).toThrow(
       /materia.*null/i,
     );
 
-    const docNullableNombre = structuredClone(openapiContract) as {
+    const nullableNameDoc = structuredClone(openapiContract) as {
       components: {
         schemas: {
           MateriaResumenDto: {
@@ -91,15 +91,15 @@ describe('Verificador estricto del contrato OpenAPI', () => {
         };
       };
     };
-    docNullableNombre.components.schemas.MateriaResumenDto.properties.nombre.type =
+    nullableNameDoc.components.schemas.MateriaResumenDto.properties.nombre.type =
       ['string', 'null'];
 
-    expect(() => validarContratoOpenApi(docNullableNombre)).toThrow(
+    expect(() => validateOpenApiContract(nullableNameDoc)).toThrow(
       /nombre.*null/i,
     );
   });
 
-  it('rechaza seguridad opcional ({}) en una operacion protegida', () => {
+  it('rejects optional security on a protected operation', () => {
     const doc = structuredClone(openapiContract) as {
       paths: {
         '/api/paralelos': {
@@ -109,7 +109,7 @@ describe('Verificador estricto del contrato OpenAPI', () => {
     };
     doc.paths['/api/paralelos'].post.security.push({});
 
-    expect(() => validarContratoOpenApi(doc)).toThrow(
+    expect(() => validateOpenApiContract(doc)).toThrow(
       /POST \/api\/paralelos.*sesion_docente/i,
     );
   });

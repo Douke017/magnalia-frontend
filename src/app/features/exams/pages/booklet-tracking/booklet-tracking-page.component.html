@@ -1,0 +1,308 @@
+<section
+  class="booklet-page"
+  aria-label="Seguimiento del cuadernillo"
+  data-testid="page-booklet-seguimiento"
+>
+  @let state = store.detail();
+  @let meta = statusMetadata();
+  @let student = store.student();
+  @let exam = store.exam();
+  @let stateRetry = store.retry();
+  @let download = store.downloadReport();
+
+  <nav class="booklet-page__miga" aria-label="Navegación de nivel">
+    <a
+      class="booklet-page__back"
+      [routerLink]="linkExam()"
+      data-testid="btn-back-exam"
+    >
+      ← Volver al examen
+    </a>
+  </nav>
+
+  @if (state.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando cuadernillo…"
+      message="Consultando la recepción y el estado actual del procesamiento en el servidor."
+      headingLevel="h1"
+      testId="booklet-loading"
+    />
+  } @else if (state.type === 'invalid') {
+    <app-query-state
+      variant="not-found"
+      title="Enlace de cuadernillo inválido"
+      message="El identificador recibido en la dirección no tiene un formato válido."
+      actionText="Volver al examen"
+      headingLevel="h1"
+      testId="booklet-invalid"
+      actionTestId="btn-back-exam-invalid"
+      [actionLink]="linkExam()"
+    />
+  } @else if (state.type === 'not-found') {
+    <app-query-state
+      variant="not-found"
+      title="Cuadernillo no encontrado"
+      message="El cuadernillo solicitado no existe o no pertenece a tus paralelos asignados."
+      actionText="Volver al examen"
+      headingLevel="h1"
+      testId="booklet-not-found"
+      actionTestId="btn-back-exam-not-found"
+      [actionLink]="linkExam()"
+    />
+  } @else if (state.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudo cargar el cuadernillo"
+      actionText="Reintentar"
+      headingLevel="h1"
+      testId="booklet-error"
+      actionTestId="btn-retry-booklet-upload"
+      [message]="state.message"
+      (action)="store.refreshState()"
+    />
+  } @else {
+    @let booklet = state.booklet;
+
+    <article class="booklet-summary" data-testid="summary-booklet">
+      <header class="booklet-summary__header">
+        <div class="booklet-summary__chips">
+          <span class="booklet-summary__version" data-testid="booklet-version">
+            Versión {{ booklet.version }}
+          </span>
+          @if (meta) {
+            <span
+              class="state-badge"
+              [class.state-badge--progress]="meta.tone === 'progress'"
+              [class.state-badge--ok]="meta.tone === 'ok'"
+              [class.state-badge--warning]="meta.tone === 'warning'"
+              [class.state-badge--error]="meta.tone === 'error'"
+              data-testid="booklet-state-badge"
+            >
+              {{ meta.label }}
+            </span>
+          }
+        </div>
+
+        <h1 class="booklet-summary__title" data-testid="booklet-student">
+          {{ student ? student.nombre : 'Cuadernillo recibido' }}
+        </h1>
+
+        @if (student) {
+          <p class="booklet-summary__subtitle">{{ student.correo }}</p>
+        }
+        @if (exam) {
+          <p class="booklet-summary__exam">Examen: {{ exam.titulo }}</p>
+        }
+      </header>
+
+      <div class="booklet-stages" data-testid="booklet-stages">
+        <div class="booklet-stages__block">
+          <p class="booklet-stages__label">1. Recepción confirmada</p>
+          <p class="booklet-stages__value" data-testid="booklet-receipt">
+            {{ booklet.paginas.length }}
+            {{ booklet.paginas.length === 1 ? 'página guardada' : 'páginas guardadas' }}
+            en el servidor.
+          </p>
+        </div>
+
+        <div class="booklet-stages__block">
+          <p class="booklet-stages__label">2. Procesamiento remoto</p>
+          @if (meta) {
+            <p
+              class="booklet-stages__value"
+              role="status"
+              data-testid="booklet-processing"
+            >
+              <strong>{{ meta.label }}:</strong> {{ meta.description }}
+            </p>
+          }
+        </div>
+      </div>
+
+      <div class="booklet-summary__actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="store.refreshingDetail()"
+          data-testid="btn-refresh-booklet"
+          (click)="store.refreshState()"
+        >
+          @if (store.refreshingDetail()) {
+            Actualizando…
+          } @else {
+            Actualizar estado
+          }
+        </button>
+
+        @if (store.showReportDownload()) {
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="!store.canDownloadReport()"
+            data-testid="btn-download-report"
+            (click)="store.requestDownloadReport()"
+          >
+            {{ download.type === 'downloading' ? 'Descargando…' : 'Descargar informe PDF' }}
+          </button>
+        }
+
+        @if (store.canRetry()) {
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="stateRetry.type === 'submitting'"
+            data-testid="btn-retry-booklet"
+            (click)="store.requestRetry()"
+          >
+            @if (stateRetry.type === 'submitting') {
+              Solicitando reintento…
+            } @else if (compilationFailure()) {
+              Reintentar generación del PDF
+            } @else {
+              Reintentar procesamiento
+            }
+          </button>
+        }
+      </div>
+
+      @if (booklet.estado === 'ESPERA_REFERENCIA') {
+        <div
+          role="status"
+          class="notice-info"
+          data-testid="notice-waiting-reference"
+        >
+          El cuadernillo completó su lectura inicial y espera la solución de
+          referencia del examen.
+          <a class="notice-info__link" [routerLink]="linkExam()">
+            Revisar referencia del examen
+          </a>
+        </div>
+      }
+
+      @if (compilationFailure()) {
+        <div role="alert" class="notice-issue" data-testid="failure-compilation-report">
+          <p class="issue-notice__title">No se pudo generar el informe PDF</p>
+          <p class="issue-notice__text">La transcripción y el análisis se conservan.</p>
+        </div>
+      } @else if (booklet.incidencia[0]; as issue) {
+        <div role="alert" class="notice-issue" data-testid="issue-booklet">
+          <p class="issue-notice__title">Incidencia ({{ issue.codigo }})</p>
+          <p class="issue-notice__text">{{ issue.mensaje }}</p>
+        </div>
+      }
+
+      @if (download.type === 'error' || download.type === 'pending') {
+        <p role="alert" class="notice-issue" data-testid="error-download-report">
+          {{ download.message }}
+        </p>
+      }
+
+      @if (store.refreshError(); as errRefresh) {
+        <div
+          role="alert"
+          class="notice-issue"
+          data-testid="error-refresh-booklet"
+        >
+          {{ errRefresh }}
+        </div>
+      }
+
+      @if (stateRetry.type === 'error') {
+        <div
+          role="alert"
+          class="notice-issue"
+          data-testid="error-retry-booklet"
+        >
+          {{ stateRetry.message }}
+        </div>
+      }
+    </article>
+
+    @if (booklet.transcripcion.length) {
+      <app-transcription-panel
+        [steps]="booklet.transcripcion"
+        [activePage]="activePage()"
+        (selectPage)="selectPage($event)"
+      />
+    }
+
+    @if (
+      booklet.observaciones.length ||
+      booklet.estado === 'GENERANDO_PDF' ||
+      booklet.estado === 'LISTO' ||
+      compilationFailure()
+    ) {
+      <app-review-observations-panel
+        [observations]="booklet.observaciones"
+        [reference]="exam?.referencia ?? []"
+        [state]="booklet.estado"
+        [estimatedScore]="booklet.puntajeEstimado"
+        [maximumScore]="booklet.puntajeMaximo"
+        [issue]="booklet.incidencia"
+        (selectPage)="selectPage($event)"
+      />
+    }
+
+    <section
+      class="pages-panel"
+      aria-labelledby="title-pages-received"
+      data-testid="panel-pages-received"
+    >
+      <header class="pages-panel__header">
+        <p class="pages-panel__eyebrow">Respaldo original</p>
+        <h2 id="title-pages-received" class="pages-panel__title">
+          Páginas recibidas en orden ({{ booklet.paginas.length }})
+        </h2>
+      </header>
+
+      <ol class="page-list" data-testid="list-pages-received">
+        @for (page of pageViews(); track page.number) {
+          <li
+            #originalPage
+            class="page-list__item"
+            tabindex="-1"
+            [attr.aria-label]="'Original de la página ' + page.number"
+            [attr.data-pagina]="page.number"
+            [attr.data-testid]="'page-received-' + page.number"
+          >
+            <div class="page-list__header">
+              <span class="page-list__number">
+                Página {{ page.number }}
+              </span>
+              <span class="page-list__type">{{ page.typeLabel }}</span>
+              @if (page.stateType === 'idle' || page.stateType === 'error') {
+                <button
+                  type="button"
+                  class="btn-mini"
+                  [attr.aria-label]="
+                    'Ver fotografía original de la página ' + page.number
+                  "
+                  [attr.data-testid]="'btn-view-page-' + page.number"
+                  (click)="selectPage(page.number)"
+                >
+                  Ver fotografía
+                </button>
+              } @else if (page.stateType === 'loading') {
+                <span class="page-list__loading" role="status">Cargando…</span>
+              }
+            </div>
+
+            @if (page.stateType === 'ready' && page.url) {
+              <img
+                class="page-list__image"
+                [alt]="'Fotografía original de la página ' + page.number"
+                [src]="page.url"
+                [attr.data-testid]="'img-page-' + page.number"
+              />
+            } @else if (page.stateType === 'error' && page.errorMessage) {
+              <p role="alert" class="page-list__error">
+                {{ page.errorMessage }}
+              </p>
+            }
+          </li>
+        }
+      </ol>
+    </section>
+  }
+</section>

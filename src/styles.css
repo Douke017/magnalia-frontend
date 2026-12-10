@@ -1,5 +1,5 @@
 :root {
-  /* Magnalia · Paleta institucional borgoña sobre superficies cálidas claras */
+  /* Magnalia institutional burgundy palette on warm, light surfaces */
   --paper: #f7f3ec;
   --surface: #fffdf9;
   --surface-subtle: #f3ede3;
@@ -27,7 +27,7 @@
   --status-info-border: #dfc0c9;
   --status-info-ink: #4b1221;
 
-  /* Tipografía web dedicada con fallback seguro offline */
+  /* Web typography with offline font fallbacks */
   --font-sans:
     'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
@@ -37,7 +37,7 @@
     'JetBrains Mono', ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas,
     monospace;
 
-  /* Layout, ritmo, radios y elevación refinada */
+  /* Layout, spacing, radii and elevation */
   --container-max: 1440px;
   --gutter-mobile: 16px;
   --gutter-tablet: 32px;
@@ -114,29 +114,29 @@ a {
   border: 0;
 }
 
-.estado-badge {
+.state-badge {
   padding: 4px 10px;
   border-radius: 999px;
   font: 600 0.76rem/1.3 var(--font-mono);
   white-space: nowrap;
 }
 
-.estado-badge--progreso {
+.state-badge--progress {
   background: var(--burgundy-tint);
   color: var(--burgundy-pro);
 }
 
-.estado-badge--ok {
+.state-badge--ok {
   background: #e8f4ec;
   color: #1c5b35;
 }
 
-.estado-badge--aviso {
+.state-badge--warning {
   background: #fdf4e1;
   color: #7a4b00;
 }
 
-.estado-badge--error {
+.state-badge--error {
   background: var(--status-error-bg);
   color: var(--status-error-ink);
 }
@@ -171,19 +171,19 @@ a {
   color: var(--burgundy-pro);
 }
 
-.panel-titulo {
+.panel-title {
   margin: 0;
   font: 700 1.32rem/1.2 var(--font-serif);
   color: var(--ink);
 }
 
-.panel-subtitulo {
+.panel-subtitle {
   margin: 6px 0 0;
   font-size: 0.9rem;
   color: var(--ink-secondary);
 }
 
-.panel-contador {
+.panel-count {
   padding: 5px 12px;
   border-radius: 999px;
   background: var(--burgundy-tint);
@@ -199,20 +199,20 @@ a {
   }
 }
 
-.aviso-exito,
-.aviso-error {
+.notice-exito,
+.notice-error {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   font-size: 0.9rem;
 }
 
-.aviso-exito {
+.notice-exito {
   background: var(--status-info-bg);
   border: 1px solid var(--status-info-border);
   color: var(--status-info-ink);
 }
 
-.aviso-error {
+.notice-error {
   background: var(--status-error-bg);
   border: 1px solid var(--status-error-border);
   color: var(--status-error-ink);

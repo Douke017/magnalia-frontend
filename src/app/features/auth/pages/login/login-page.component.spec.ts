@@ -20,7 +20,7 @@ describe('LoginPageComponent', () => {
     window.sessionStorage.removeItem(LOGOUT_PENDING_STORAGE_KEY);
   });
 
-  it('muestra identidad Magnalia y navega a /api/auth/google al pulsar el boton', () => {
+  it('shows Magnalia branding and navigates to /api/auth/google on click', () => {
     const navigateTo = vi.fn();
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 
@@ -42,11 +42,11 @@ describe('LoginPageComponent', () => {
     expect(text).toContain('Plataforma de calificación docente');
     expect(text).toContain('Usa tu cuenta universitaria.');
     expect(
-      fixture.nativeElement.querySelector('[data-testid="aviso-login"]'),
+      fixture.nativeElement.querySelector('[data-testid="notice-login"]'),
     ).toBeNull();
 
     const button = fixture.nativeElement.querySelector(
-      '[data-testid="btn-ingresar-google"]',
+      '[data-testid="btn-sign-in-google"]',
     ) as HTMLButtonElement;
     expect(button.textContent).toContain('Ingresar con Google');
     button.click();
@@ -54,7 +54,7 @@ describe('LoginPageComponent', () => {
     expect(navigateTo).toHaveBeenCalledWith('/api/auth/google');
   });
 
-  it('muestra aviso accesible cuando el usuario llega tras cerrar sesion o expirar', () => {
+  it('shows an accessible notice following logout or session expiration', () => {
     const queryParamMap$ = new BehaviorSubject(
       convertToParamMap({ motivo: 'cerrada' }),
     );
@@ -71,18 +71,18 @@ describe('LoginPageComponent', () => {
     const fixture = TestBed.createComponent(LoginPageComponent);
     fixture.detectChanges();
 
-    const aviso = fixture.nativeElement.querySelector(
-      '[data-testid="aviso-login"]',
+    const notice = fixture.nativeElement.querySelector(
+      '[data-testid="notice-login"]',
     ) as HTMLElement;
-    expect(aviso.getAttribute('role')).toBe('status');
-    expect(aviso.textContent).toContain('cerró correctamente');
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toContain('cerró correctamente');
 
     queryParamMap$.next(convertToParamMap({ motivo: 'sesion' }));
     fixture.detectChanges();
-    expect(aviso.textContent).toContain('Inicia sesión con tu cuenta universitaria');
+    expect(notice.textContent).toContain('Inicia sesión con tu cuenta universitaria');
   });
 
-  it('ofrece Reintentar cierre en /login y conserva el indicador mientras exista un cierre pendiente', async () => {
+  it('offers logout retry and keeps the flag while logout is pending', async () => {
     window.sessionStorage.setItem(LOGOUT_PENDING_STORAGE_KEY, '1');
     const queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 
@@ -101,10 +101,10 @@ describe('LoginPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector('[data-testid="btn-ingresar-google"]'),
+      fixture.nativeElement.querySelector('[data-testid="btn-sign-in-google"]'),
     ).toBeNull();
     const pendingBox = fixture.nativeElement.querySelector(
-      '[data-testid="estado-error-cierre-login"]',
+      '[data-testid="state-error-logout-login"]',
     ) as HTMLElement;
     expect(pendingBox.getAttribute('role')).toBe('alert');
     expect(pendingBox.textContent).toContain(
@@ -112,7 +112,7 @@ describe('LoginPageComponent', () => {
     );
 
     const retryBtn = fixture.nativeElement.querySelector(
-      '[data-testid="btn-reintentar-cierre"]',
+      '[data-testid="btn-retry-logout"]',
     ) as HTMLButtonElement;
     expect(retryBtn.textContent).toContain('Reintentar cierre');
     retryBtn.click();
@@ -126,7 +126,7 @@ describe('LoginPageComponent', () => {
 
     expect(window.sessionStorage.getItem(LOGOUT_PENDING_STORAGE_KEY)).toBeNull();
     expect(
-      fixture.nativeElement.querySelector('[data-testid="btn-ingresar-google"]'),
+      fixture.nativeElement.querySelector('[data-testid="btn-sign-in-google"]'),
     ).not.toBeNull();
     httpTesting.verify();
   });

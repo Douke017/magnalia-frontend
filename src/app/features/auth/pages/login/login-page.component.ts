@@ -19,27 +19,27 @@ export class LoginPageComponent {
   protected readonly authStore = inject(AuthSessionStore);
   private readonly route = inject(ActivatedRoute);
 
-  private readonly motivo = toSignal(
+  private readonly reason = toSignal(
     this.route.queryParamMap.pipe(map((params) => params.get('motivo'))),
     { initialValue: null },
   );
 
-  protected readonly aviso = computed(() => {
-    const motivo = this.motivo();
-    if (motivo === 'cerrada') {
+  protected readonly notice = computed(() => {
+    const reason = this.reason();
+    if (reason === 'cerrada') {
       return 'Tu sesión docente se cerró correctamente.';
     }
-    if (motivo === 'sesion') {
+    if (reason === 'sesion') {
       return 'Inicia sesión con tu cuenta universitaria para continuar.';
     }
     return null;
   });
 
-  protected ingresar(): void {
-    this.authStore.iniciarIngresoGoogle();
+  protected signIn(): void {
+    this.authStore.startGoogleSignIn();
   }
 
-  protected reintentarCierre(): void {
-    this.authStore.cerrarSesion();
+  protected retryLogout(): void {
+    this.authStore.logout();
   }
 }

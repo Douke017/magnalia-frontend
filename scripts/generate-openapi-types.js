@@ -10,10 +10,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createClient } from '@hey-api/openapi-ts';
-import { validarContratoOpenApi } from './openapi-contract-rules.js';
+import { validateOpenApiContract } from './openapi-contract-rules.js';
 
 export async function renderOpenApiTypes(doc) {
-  validarContratoOpenApi(doc);
+  validateOpenApiContract(doc);
 
   const tempDir = mkdtempSync(join(tmpdir(), 'magnalia-openapi-ts-'));
   try {
@@ -27,7 +27,7 @@ export async function renderOpenApiTypes(doc) {
     const generatedFile = join(tempDir, 'types.gen.ts');
     if (!existsSync(generatedFile)) {
       throw new Error(
-        '@hey-api/openapi-ts no generó types.gen.ts para el contrato suministrado.',
+        '@hey-api/openapi-ts did not generate types.gen.ts for the supplied contract.',
       );
     }
 
@@ -48,7 +48,7 @@ async function runCli() {
   );
 
   if (!existsSync(contractPath)) {
-    console.error(`[contract:generate] ERROR: no existe ${contractPath}`);
+    console.error(`[contract:generate] ERROR: file not found at ${contractPath}`);
     process.exit(1);
   }
 
@@ -57,7 +57,7 @@ async function runCli() {
   mkdirSync(dirname(outputPath), { recursive: true });
   writeFileSync(outputPath, content, 'utf8');
   console.log(
-    `[contract:generate] OK: tipos generados con @hey-api/openapi-ts en ${outputPath} desde ${contractPath}.`,
+    `[contract:generate] OK: generated types at ${outputPath} with @hey-api/openapi-ts from ${contractPath}.`,
   );
 }
 

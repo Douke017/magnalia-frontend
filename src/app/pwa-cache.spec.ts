@@ -1,7 +1,7 @@
 import ngswConfig from '../../ngsw-config.json';
 
-describe('Configuracion de cache PWA (ngsw-config.json)', () => {
-  it('excluye rutas de identidad y datos privados de la API de navigationUrls y dataGroups', () => {
+describe('PWA cache configuration (ngsw-config.json)', () => {
+  it('excludes authentication and private API routes from navigation URLs and data groups', () => {
     expect(ngswConfig.navigationUrls).toEqual(
       expect.arrayContaining([
         '!/api',

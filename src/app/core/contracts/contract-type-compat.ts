@@ -1,18 +1,18 @@
 import type { Observable } from 'rxjs';
 import type {
   ApiErrorPayload,
-  MateriaResumen,
-  ParaleloResumen,
-  SemestreResumen,
-} from '../../features/paralelos/data-access/paralelo-resumen.model';
-import type { ParalelosApiService } from '../../features/paralelos/data-access/paralelos-api.service';
+  SubjectSummary,
+  SectionSummary,
+  SemesterSummary,
+} from '../../features/sections/data-access/section-summary.model';
+import type { SectionsApiService } from '../../features/sections/data-access/sections-api.service';
 import type {
   ApiErrorDto,
-  MateriaResumenDto,
-  ParaleloResumenDto,
-  ParalelosControllerListarMisParalelosResponses,
-  ParalelosControllerObtenerDetalleParaleloResponses,
-  SemestreResumenDto,
+  MateriaResumenDto as SubjectSummaryDto,
+  ParaleloResumenDto as SectionSummaryDto,
+  ParalelosControllerListarMisParalelosResponses as ListMySectionsResponses,
+  ParalelosControllerObtenerDetalleParaleloResponses as GetSectionDetailResponses,
+  SemestreResumenDto as SemesterSummaryDto,
 } from './openapi.generated';
 
 type ExpectExact<A, B> =
@@ -22,35 +22,35 @@ type ExpectExact<A, B> =
 
 type ObservablePayload<T> = T extends Observable<infer U> ? U : never;
 
-// Las 6 operaciones nuevas de ParalelosApiService usan directamente los tipos de operación
-// generados en openapi.generated.ts; estas aserciones cubren los alias de Fase 0.
+// The six new SectionsApiService operations use generated operation types directly.
+// These assertions cover the Phase 0 aliases.
 type AssertClientListMatchesContract = ExpectExact<
-  ObservablePayload<ReturnType<ParalelosApiService['listarParalelos']>>,
-  ParalelosControllerListarMisParalelosResponses[200]
+  ObservablePayload<ReturnType<SectionsApiService['listSections']>>,
+  ListMySectionsResponses[200]
 >;
 type AssertClientDetailMatchesContract = ExpectExact<
-  ObservablePayload<ReturnType<ParalelosApiService['obtenerParalelo']>>,
-  ParalelosControllerObtenerDetalleParaleloResponses[200]
+  ObservablePayload<ReturnType<SectionsApiService['getSection']>>,
+  GetSectionDetailResponses[200]
 >;
-type AssertParaleloResumenMatchesContract = ExpectExact<
-  ParaleloResumen,
-  ParaleloResumenDto
+type AssertSectionSummaryMatchesContract = ExpectExact<
+  SectionSummary,
+  SectionSummaryDto
 >;
-type AssertMateriaResumenMatchesContract = ExpectExact<
-  MateriaResumen,
-  MateriaResumenDto
+type AssertSubjectSummaryMatchesContract = ExpectExact<
+  SubjectSummary,
+  SubjectSummaryDto
 >;
-type AssertSemestreResumenMatchesContract = ExpectExact<
-  SemestreResumen,
-  SemestreResumenDto
+type AssertSemesterSummaryMatchesContract = ExpectExact<
+  SemesterSummary,
+  SemesterSummaryDto
 >;
 type AssertApiErrorMatchesContract = ExpectExact<ApiErrorPayload, ApiErrorDto>;
 
 export const CONTRACT_TYPE_COMPAT_CHECKS: readonly [
   AssertClientListMatchesContract,
   AssertClientDetailMatchesContract,
-  AssertParaleloResumenMatchesContract,
-  AssertMateriaResumenMatchesContract,
-  AssertSemestreResumenMatchesContract,
+  AssertSectionSummaryMatchesContract,
+  AssertSubjectSummaryMatchesContract,
+  AssertSemesterSummaryMatchesContract,
   AssertApiErrorMatchesContract,
 ] = [true, true, true, true, true, true];

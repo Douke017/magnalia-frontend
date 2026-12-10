@@ -1,0 +1,67 @@
+<section
+  class="state-card"
+  [class.state-card--loading]="variant() === 'loading'"
+  [class.state-card--empty]="variant() === 'empty'"
+  [class.state-card--error]="variant() === 'error'"
+  [class.state-card--not-found]="variant() === 'not-found'"
+  [attr.role]="ariaRole()"
+  [attr.aria-live]="ariaLive()"
+  [attr.aria-busy]="variant() === 'loading' ? 'true' : null"
+  [attr.data-testid]="testId()"
+>
+  @if (variant() === 'loading') {
+    <div class="state-spinner" aria-hidden="true"></div>
+  } @else {
+    <div class="state-mark" aria-hidden="true">
+      @if (variant() === 'empty') {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+      } @else {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      }
+    </div>
+  }
+
+  @switch (headingLevel()) {
+    @case ('h1') {
+      <h1 class="state-title">{{ title() }}</h1>
+    }
+    @case ('h2') {
+      <h2 class="state-title">{{ title() }}</h2>
+    }
+    @default {
+      <p class="state-title">{{ title() }}</p>
+    }
+  }
+
+  @if (message(); as text) {
+    <p class="state-message">{{ text }}</p>
+  }
+
+  @if (actionText(); as label) {
+    @if (actionLink(); as destination) {
+      <a
+        class="state-action"
+        [routerLink]="destination"
+        [attr.data-testid]="actionTestId()"
+      >
+        {{ label }}
+      </a>
+    } @else {
+      <button
+        type="button"
+        class="state-action"
+        [attr.data-testid]="actionTestId()"
+        (click)="onActionClick()"
+      >
+        {{ label }}
+      </button>
+    }
+  }
+</section>

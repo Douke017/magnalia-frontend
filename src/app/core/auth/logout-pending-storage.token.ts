@@ -1,5 +1,6 @@
 import { InjectionToken } from '@angular/core';
 
+// Preserve pending logout in tabs opened before the update.
 export const LOGOUT_PENDING_STORAGE_KEY = 'magnalia_cierre_pendiente';
 
 export interface LogoutPendingStorage {
@@ -26,7 +27,7 @@ function createSessionStorageAdapter(): LogoutPendingStorage {
           window.sessionStorage.setItem(LOGOUT_PENDING_STORAGE_KEY, '1');
         }
       } catch {
-        // Ignorar si el almacenamiento de sesion no esta disponible.
+        // Ignore unavailable session storage.
       }
     },
     clearPendingLogout: () => {
@@ -35,7 +36,7 @@ function createSessionStorageAdapter(): LogoutPendingStorage {
           window.sessionStorage.removeItem(LOGOUT_PENDING_STORAGE_KEY);
         }
       } catch {
-        // Ignorar si el almacenamiento de sesion no esta disponible.
+        // Ignore unavailable session storage.
       }
     },
   };

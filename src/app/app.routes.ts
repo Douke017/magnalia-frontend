@@ -9,12 +9,12 @@ export const routes: Routes = [
   {
     path: 'paralelos',
     loadComponent: () =>
-      import('./layout/docente/docente-layout.component').then(
-        (m) => m.DocenteLayoutComponent,
+      import('./layout/teacher/teacher-layout.component').then(
+        (m) => m.TeacherLayoutComponent,
       ),
     loadChildren: () =>
-      import('./features/paralelos/paralelos.routes').then(
-        (m) => m.PARALELOS_ROUTES,
+      import('./features/sections/sections.routes').then(
+        (m) => m.SECTIONS_ROUTES,
       ),
   },
   { path: '', pathMatch: 'full', redirectTo: 'paralelos' },

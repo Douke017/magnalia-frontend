@@ -16,7 +16,7 @@ if (argPath && /^https?:\/\//i.test(argPath)) {
   const res = await fetch(argPath);
   if (!res.ok) {
     console.error(
-      `[contract:check] ERROR: No se pudo descargar OpenAPI desde ${argPath} (HTTP ${res.status})`,
+      `[contract:check] ERROR: Could not download OpenAPI from ${argPath} (HTTP ${res.status})`,
     );
     process.exit(1);
   }
@@ -24,7 +24,7 @@ if (argPath && /^https?:\/\//i.test(argPath)) {
 } else {
   if (!existsSync(contractPath)) {
     console.warn(
-      `[contract:check] Aviso: no existe ${contractPath}. Publica backend/contracts/openapi.json o pasa una URL (ej. http://localhost:3000/api/docs-json).`,
+      `[contract:check] Warning: ${contractPath} does not exist. Publish backend/contracts/openapi.json or provide a URL such as http://localhost:3000/api/docs-json.`,
     );
     process.exit(2);
   }
@@ -35,14 +35,14 @@ let expectedGeneratedTs;
 try {
   expectedGeneratedTs = await renderOpenApiTypes(doc);
 } catch (err) {
-  console.error('[contract:check] ERROR de compatibilidad con OpenAPI:');
+  console.error('[contract:check] OpenAPI compatibility error:');
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
 
 if (!existsSync(generatedTypesPath)) {
   console.error(
-    `[contract:check] ERROR: falta ${generatedTypesPath}. Ejecuta 'npm run contract:generate'.`,
+    `[contract:check] ERROR: missing ${generatedTypesPath}. Run 'npm run contract:generate'.`,
   );
   process.exit(1);
 }
@@ -53,7 +53,7 @@ if (
   expectedGeneratedTs.replace(/\r\n/g, '\n')
 ) {
   console.error(
-    `[contract:check] ERROR: ${generatedTypesPath} está desactualizado respecto a ${argPath ?? contractPath}. Ejecuta 'npm run contract:generate'.`,
+    `[contract:check] ERROR: ${generatedTypesPath} is out of date with ${argPath ?? contractPath}. Run 'npm run contract:generate'.`,
   );
   process.exit(1);
 }
@@ -61,7 +61,7 @@ if (
 const tscEntrypoint = resolve(process.cwd(), 'node_modules/typescript/bin/tsc');
 if (!existsSync(tscEntrypoint)) {
   console.error(
-    `[contract:check] ERROR: no se encontró el compilador TypeScript en ${tscEntrypoint}. Ejecuta 'npm ci'.`,
+    `[contract:check] ERROR: TypeScript compiler not found at ${tscEntrypoint}. Run 'npm ci'.`,
   );
   process.exit(1);
 }
@@ -78,7 +78,7 @@ try {
   );
 } catch (err) {
   console.error(
-    '[contract:check] ERROR: los tipos consumidos por Angular no son compatibles con el contrato OpenAPI:',
+    '[contract:check] ERROR: the types consumed by Angular are incompatible with the OpenAPI contract:',
   );
   const stdout = err?.stdout ? String(err.stdout) : '';
   const stderr = err?.stderr ? String(err.stderr) : '';
@@ -88,5 +88,5 @@ try {
 }
 
 console.log(
-  `[contract:check] OK: contrato OpenAPI, tipos generados y compilación de tipos consumidos por Angular son compatibles (${argPath ?? contractPath}).`,
+  `[contract:check] OK: the generated types match the OpenAPI contract and the Angular type check passed (${argPath ?? contractPath}).`,
 );

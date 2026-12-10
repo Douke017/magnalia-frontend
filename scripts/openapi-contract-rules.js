@@ -45,54 +45,54 @@ function resolveSchema(doc, schema, inheritedNullable = false) {
   return schema;
 }
 
-function assertNonNullable(schema, contexto, errors) {
+function assertNonNullable(schema, context, errors) {
   if (isNullableSchema(schema)) {
-    errors.push(`${contexto}: no puede aceptar null (nullable)`);
+    errors.push(`${context}: must be non-nullable`);
   }
 }
 
-function assertObjectWithFields(doc, rawSchema, contexto, expectedFields, errors) {
+function assertObjectWithFields(doc, rawSchema, context, expectedFields, errors) {
   const schema = resolveSchema(doc, rawSchema);
   if (!schema || schema.type !== 'object' || !schema.properties) {
-    errors.push(`${contexto}: se esperaba un esquema de tipo 'object' con propiedades`);
+    errors.push(`${context}: expected an object schema with properties`);
     return null;
   }
-  assertNonNullable(schema, contexto, errors);
+  assertNonNullable(schema, context, errors);
 
   const required = Array.isArray(schema.required) ? schema.required : [];
 
   for (const [fieldName, rule] of Object.entries(expectedFields)) {
     if (rule.required !== false && !required.includes(fieldName)) {
-      errors.push(`${contexto}: el campo '${fieldName}' debe ser obligatorio en 'required'`);
+      errors.push(`${context}: the field '${fieldName}' must appear in 'required'`);
     }
 
     const rawProp = schema.properties[fieldName];
     const prop = resolveSchema(doc, rawProp);
     if (!prop) {
-      errors.push(`${contexto}: falta la propiedad '${fieldName}'`);
+      errors.push(`${context}: missing property '${fieldName}'`);
       continue;
     }
 
-    assertNonNullable(rawProp, `${contexto}.${fieldName}`, errors);
+    assertNonNullable(rawProp, `${context}.${fieldName}`, errors);
     if (prop !== rawProp && isNullableSchema(prop) && !isNullableSchema(rawProp)) {
-      errors.push(`${contexto}.${fieldName}: no puede aceptar null (nullable)`);
+      errors.push(`${context}.${fieldName}: must be non-nullable`);
     }
 
     if (Array.isArray(rule.types)) {
       if (!rule.types.includes(prop.type)) {
         errors.push(
-          `${contexto}.${fieldName}: tipo inválido '${String(prop.type)}', se esperaba ${rule.types.join(' o ')}`,
+          `${context}.${fieldName}: invalid type '${String(prop.type)}', expected ${rule.types.join(' or ')}`,
         );
       }
     } else if (rule.type && prop.type !== rule.type) {
       errors.push(
-        `${contexto}.${fieldName}: tipo inválido '${String(prop.type)}', se esperaba '${rule.type}'`,
+        `${context}.${fieldName}: invalid type '${String(prop.type)}', expected '${rule.type}'`,
       );
     }
 
     if (rule.format && prop.format !== rule.format) {
       errors.push(
-        `${contexto}.${fieldName}: formato inválido '${String(prop.format)}', se esperaba '${rule.format}'`,
+        `${context}.${fieldName}: invalid format '${String(prop.format)}', expected '${rule.format}'`,
       );
     }
   }
@@ -100,11 +100,11 @@ function assertObjectWithFields(doc, rawSchema, contexto, expectedFields, errors
   return schema;
 }
 
-function assertParaleloResumenSchema(doc, rawSchema, contexto, errors) {
+function assertSectionSummarySchema(doc, rawSchema, context, errors) {
   const schema = assertObjectWithFields(
     doc,
     rawSchema,
-    contexto,
+    context,
     {
       id: { type: 'string', format: 'uuid' },
       designacion: { type: 'string' },
@@ -121,7 +121,7 @@ function assertParaleloResumenSchema(doc, rawSchema, contexto, errors) {
   assertObjectWithFields(
     doc,
     schema.properties.materia,
-    `${contexto}.materia`,
+    `${context}.materia`,
     {
       codigo: { type: 'string' },
       nombre: { type: 'string' },
@@ -132,7 +132,7 @@ function assertParaleloResumenSchema(doc, rawSchema, contexto, errors) {
   assertObjectWithFields(
     doc,
     schema.properties.semestre,
-    `${contexto}.semestre`,
+    `${context}.semestre`,
     {
       periodo: { type: 'string' },
     },
@@ -140,15 +140,15 @@ function assertParaleloResumenSchema(doc, rawSchema, contexto, errors) {
   );
 }
 
-function assertApiErrorSchema(doc, rawSchema, contexto, errors) {
+function assertApiErrorSchema(doc, rawSchema, context, errors) {
   if (!rawSchema) {
-    errors.push(`${contexto}: falta el cuerpo JSON del esquema ApiErrorDto`);
+    errors.push(`${context}: missing JSON body for ApiErrorDto`);
     return;
   }
   assertObjectWithFields(
     doc,
     rawSchema,
-    contexto,
+    context,
     {
       statusCode: { types: ['number', 'integer'] },
       message: { type: 'string' },
@@ -170,7 +170,7 @@ function hasCookieSecurity(operation) {
   );
 }
 
-export function validarContratoOpenApi(doc) {
+export function validateOpenApiContract(doc) {
   const errors = [];
   const paths = doc?.paths ?? {};
 
@@ -216,18 +216,18 @@ export function validarContratoOpenApi(doc) {
     const op = paths[spec.route]?.[spec.method];
     const label = `${spec.method.toUpperCase()} ${spec.route}`;
     if (!op) {
-      errors.push(`Falta la operación ${label} en OpenAPI`);
+      errors.push(`Missing operation ${label} in OpenAPI`);
       continue;
     }
 
     if (spec.requiresAuth && !hasCookieSecurity(op)) {
-      errors.push(`${label}: debe declarar seguridad por cookie 'sesion_docente'`);
+      errors.push(`${label}: must declare security using cookie 'sesion_docente'`);
     }
 
     const responses = op.responses ?? {};
     for (const status of spec.statuses) {
       if (!responses[status]) {
-        errors.push(`${label}: falta la respuesta HTTP ${status}`);
+        errors.push(`${label}: missing HTTP response ${status}`);
       }
     }
 
@@ -238,21 +238,21 @@ export function validarContratoOpenApi(doc) {
     }
   }
 
-  const detalleOp = paths['/api/paralelos/{id}']?.get;
-  if (detalleOp) {
-    const idParam = (detalleOp.parameters ?? []).find(
+  const detailOp = paths['/api/paralelos/{id}']?.get;
+  if (detailOp) {
+    const idParam = (detailOp.parameters ?? []).find(
       (param) => param?.name === 'id' && param?.in === 'path',
     );
     if (!idParam || idParam.required !== true) {
       errors.push(
-        "GET /api/paralelos/{id}: falta parámetro path obligatorio 'id'",
+        "GET /api/paralelos/{id}: missing required path parameter 'id'",
       );
     } else {
       const idSchema = resolveSchema(doc, idParam.schema);
       assertNonNullable(idSchema, "GET /api/paralelos/{id}.param.id", errors);
       if (idSchema?.type !== 'string' || idSchema?.format !== 'uuid') {
         errors.push(
-          "GET /api/paralelos/{id}: el parámetro 'id' debe ser string con formato uuid",
+          "GET /api/paralelos/{id}: the 'id' parameter must be a UUID string",
         );
       }
     }
@@ -265,10 +265,10 @@ export function validarContratoOpenApi(doc) {
     ]?.schema,
   );
   if (!listResponseSchema || listResponseSchema.type !== 'array' || !listResponseSchema.items) {
-    errors.push('GET /api/paralelos [200]: debe devolver un arreglo JSON de ParaleloResumen');
+    errors.push('GET /api/paralelos [200]: must return a JSON array of ParaleloResumen');
   } else {
     assertNonNullable(listResponseSchema, 'GET /api/paralelos [200]', errors);
-    assertParaleloResumenSchema(
+    assertSectionSummarySchema(
       doc,
       listResponseSchema.items,
       'GET /api/paralelos [200][]',
@@ -281,9 +281,9 @@ export function validarContratoOpenApi(doc) {
       'application/json'
     ]?.schema;
   if (!detailResponseSchema) {
-    errors.push('GET /api/paralelos/{id} [200]: falta el cuerpo JSON de ParaleloResumen');
+    errors.push('GET /api/paralelos/{id} [200]: missing JSON body for ParaleloResumen');
   } else {
-    assertParaleloResumenSchema(
+    assertSectionSummarySchema(
       doc,
       detailResponseSchema,
       'GET /api/paralelos/{id} [200]',
@@ -298,7 +298,7 @@ export function validarContratoOpenApi(doc) {
     securityScheme.in !== 'cookie' ||
     securityScheme.name !== 'sesion_docente'
   ) {
-    errors.push('Falta el esquema de seguridad por cookie sesion_docente en OpenAPI');
+    errors.push('Missing security scheme for the sesion_docente cookie in OpenAPI');
   }
 
   assertApiErrorSchema(
@@ -308,11 +308,11 @@ export function validarContratoOpenApi(doc) {
     errors,
   );
 
-  // Operaciones de Fase 1 · Base académica, nómina, exámenes, cuadernillos e informe:
-  // Los tipos de cuerpo/respuesta se validan vía openapi.generated.ts + tsc;
-  // aquí se comprueba lo que TypeScript pierde: presencia, cookie, códigos HTTP,
-  // cabeceras de respuesta/petición y restricciones cerradas de validación.
-  const fase1Operations = [
+  // Phase 1 operations cover academic setup, rosters, exams, booklets and reports.
+  // TypeScript checks request and response types against openapi.generated.ts.
+  // These rules check operation presence, cookie security and HTTP status codes,
+  // as well as request and response headers and schema constraints.
+  const phase1Operations = [
     {
       method: 'get',
       route: '/api/semestres',
@@ -438,19 +438,19 @@ export function validarContratoOpenApi(doc) {
     },
   ];
 
-  for (const spec of fase1Operations) {
+  for (const spec of phase1Operations) {
     const op = paths[spec.route]?.[spec.method];
     const label = `${spec.method.toUpperCase()} ${spec.route}`;
     if (!op) {
-      errors.push(`Falta la operación ${label} en OpenAPI`);
+      errors.push(`Missing operation ${label} in OpenAPI`);
       continue;
     }
 
     if (!hasCookieSecurity(op)) {
-      errors.push(`${label}: debe declarar seguridad por cookie 'sesion_docente'`);
+      errors.push(`${label}: must declare security using cookie 'sesion_docente'`);
     }
     if (spec.operationId && op.operationId !== spec.operationId) {
-      errors.push(`${label}: debe declarar operationId '${spec.operationId}'`);
+      errors.push(`${label}: must declare operationId '${spec.operationId}'`);
     }
 
     for (const name of spec.uuidParams ?? []) {
@@ -459,7 +459,7 @@ export function validarContratoOpenApi(doc) {
       );
       const schema = resolveSchema(doc, param?.schema);
       if (param?.required !== true || schema?.type !== 'string' || schema.format !== 'uuid') {
-        errors.push(`${label}: el parámetro '${name}' debe ser un UUID obligatorio`);
+        errors.push(`${label}: the parameter '${name}' must be a required UUID`);
       }
     }
 
@@ -472,14 +472,14 @@ export function validarContratoOpenApi(doc) {
       );
       if (!headerParam || headerParam.required !== true) {
         errors.push(
-          `${label}: falta la cabecera obligatoria '${headerSpec.name}'`,
+          `${label}: missing required header '${headerSpec.name}'`,
         );
       } else if (
         headerSpec.format &&
         resolveSchema(doc, headerParam.schema)?.format !== headerSpec.format
       ) {
         errors.push(
-          `${label}: la cabecera '${headerSpec.name}' debe tener formato '${headerSpec.format}'`,
+          `${label}: header '${headerSpec.name}' must use format '${headerSpec.format}'`,
         );
       }
     }
@@ -489,7 +489,7 @@ export function validarContratoOpenApi(doc) {
     for (const status of spec.statuses) {
       const response = responses[status];
       if (!response) {
-        errors.push(`${label}: falta la respuesta HTTP ${status}`);
+        errors.push(`${label}: missing HTTP response ${status}`);
         continue;
       }
 
@@ -500,7 +500,7 @@ export function validarContratoOpenApi(doc) {
           ([name]) => name.toLowerCase() === reqHeader.toLowerCase(),
         )?.[1];
         if (!header) {
-          errors.push(`${label} [${status}]: falta la cabecera de respuesta '${reqHeader}'`);
+          errors.push(`${label} [${status}]: missing response header '${reqHeader}'`);
           continue;
         }
         const examplePattern = spec.responseHeaderExamples?.[reqHeader];
@@ -513,7 +513,7 @@ export function validarContratoOpenApi(doc) {
             !examplePattern.test(example)
           ) {
             errors.push(
-              `${label} [${status}]: esquema o ejemplo incorrecto en la cabecera '${reqHeader}'`,
+              `${label} [${status}]: invalid schema or example for header '${reqHeader}'`,
             );
           }
         }
@@ -529,7 +529,7 @@ export function validarContratoOpenApi(doc) {
         for (const mime of binaryMimes) {
           const schema = resolveSchema(doc, content[mime]?.schema);
           if (schema?.type !== 'string' || schema.format !== 'binary') {
-            errors.push(`${label} [${status}]: falta el esquema binario para '${mime}'`);
+            errors.push(`${label} [${status}]: missing binary schema for '${mime}'`);
           }
         }
         continue;
@@ -537,52 +537,52 @@ export function validarContratoOpenApi(doc) {
 
       const jsonSchema = response.content?.['application/json']?.schema;
       if (!jsonSchema) {
-        errors.push(`${label} [${status}]: falta el cuerpo JSON de la respuesta`);
+        errors.push(`${label} [${status}]: missing JSON response body`);
       } else if (spec.errorSchema && jsonSchema.$ref !== spec.errorSchema) {
-        errors.push(`${label} [${status}]: debe responder con ${spec.errorSchema}`);
+        errors.push(`${label} [${status}]: must return ${spec.errorSchema}`);
       }
     }
   }
 
-  const altaMateriaSchema = resolveSchema(
+  const createSubjectSchema = resolveSchema(
     doc,
     doc?.components?.schemas?.AltaMateriaParaleloDto,
   );
-  const codigoProp = resolveSchema(doc, altaMateriaSchema?.properties?.codigo);
+  const codeProp = resolveSchema(doc, createSubjectSchema?.properties?.codigo);
   if (
-    codigoProp?.pattern !== '^[A-Z]{3}-\\d{3}$' ||
-    codigoProp?.minLength !== 7 ||
-    codigoProp?.maxLength !== 7
+    codeProp?.pattern !== '^[A-Z]{3}-\\d{3}$' ||
+    codeProp?.minLength !== 7 ||
+    codeProp?.maxLength !== 7
   ) {
     errors.push(
-      "components.schemas.AltaMateriaParaleloDto.codigo: debe exigir pattern '^[A-Z]{3}-\\\\d{3}$' con longitud exacta 7",
+      "components.schemas.AltaMateriaParaleloDto.codigo: must require pattern '^[A-Z]{3}-\\\\d{3}$' with an exact length of 7",
     );
   }
-  const nombreMateriaProp = resolveSchema(
+  const subjectNameProp = resolveSchema(
     doc,
-    altaMateriaSchema?.properties?.nombre,
+    createSubjectSchema?.properties?.nombre,
   );
-  if (nombreMateriaProp?.maxLength !== 200) {
+  if (subjectNameProp?.maxLength !== 200) {
     errors.push(
-      'components.schemas.AltaMateriaParaleloDto.nombre: debe exigir maxLength 200',
+      'components.schemas.AltaMateriaParaleloDto.nombre: must require maxLength 200',
     );
   }
 
-  const altaParaleloSchema = resolveSchema(
+  const createSectionSchema = resolveSchema(
     doc,
     doc?.components?.schemas?.AltaParalelo,
   );
-  const designacionProp = resolveSchema(
+  const designationProp = resolveSchema(
     doc,
-    altaParaleloSchema?.properties?.designacion,
+    createSectionSchema?.properties?.designacion,
   );
   if (
-    designacionProp?.pattern !== '^Paralelo [1-7]$' ||
-    designacionProp?.minLength !== 10 ||
-    designacionProp?.maxLength !== 10
+    designationProp?.pattern !== '^Paralelo [1-7]$' ||
+    designationProp?.minLength !== 10 ||
+    designationProp?.maxLength !== 10
   ) {
     errors.push(
-      "components.schemas.AltaParalelo.designacion: debe exigir pattern '^Paralelo [1-7]$' con longitud exacta 10",
+      "components.schemas.AltaParalelo.designacion: must require pattern '^Paralelo [1-7]$' with an exact length of 10",
     );
   }
 
@@ -598,7 +598,7 @@ export function validarContratoOpenApi(doc) {
     errors,
   );
 
-  const cargaCuadernilloSchema = assertObjectWithFields(
+  const bookletUploadSchema = assertObjectWithFields(
     doc,
     doc?.components?.schemas?.CargaCuadernillo,
     'components.schemas.CargaCuadernillo',
@@ -608,13 +608,13 @@ export function validarContratoOpenApi(doc) {
     },
     errors,
   );
-  const paginasProp = resolveSchema(
+  const pagesProp = resolveSchema(
     doc,
-    cargaCuadernilloSchema?.properties?.paginas,
+    bookletUploadSchema?.properties?.paginas,
   );
-  if (paginasProp?.minItems !== 1 || paginasProp?.maxItems !== 10) {
+  if (pagesProp?.minItems !== 1 || pagesProp?.maxItems !== 10) {
     errors.push(
-      'components.schemas.CargaCuadernillo.paginas: debe exigir minItems 1 y maxItems 10',
+      'components.schemas.CargaCuadernillo.paginas: must require minItems 1 and maxItems 10',
     );
   }
 

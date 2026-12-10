@@ -1,0 +1,74 @@
+<section class="list-section" aria-labelledby="title-mis-sections">
+  @let state = store.state();
+
+  <header class="list-header">
+    <div class="list-heading">
+      <p class="list-eyebrow">Oferta académica asignada</p>
+      <h1 id="title-mis-sections" class="list-title">Mis paralelos</h1>
+      <p class="list-lead">
+        Elige un paralelo asignado para consultar su detalle.
+      </p>
+    </div>
+
+    <div class="list-actions">
+      @if (state.type === 'loaded') {
+        <div class="list-summary" data-testid="count-sections">
+          <span class="summary-dot" aria-hidden="true"></span>
+          <span>{{ store.totalSections() | conteoAssignments }}</span>
+        </div>
+      }
+
+      <a
+        class="btn-new-section"
+        routerLink="/paralelos/nuevo"
+        data-testid="btn-new-section"
+      >
+        <span aria-hidden="true">+</span>
+        <span>Nuevo paralelo</span>
+      </a>
+    </div>
+  </header>
+
+  @if (state.type === 'loading') {
+    <div class="list-state">
+      <app-query-state
+        variant="loading"
+        title="Cargando paralelos…"
+        message="Consultando tus asignaciones vigentes en el servidor."
+        headingLevel="p"
+        testId="state-loading"
+      />
+    </div>
+  } @else if (state.type === 'empty') {
+    <div class="list-state">
+      <app-query-state
+        variant="empty"
+        title="Aún no tienes paralelos asignados"
+        message="Tu cuenta docente está activa, pero no registra asignaciones vigentes. Usa «Nuevo paralelo» para crear el primero."
+        headingLevel="h2"
+        testId="state-empty"
+      />
+    </div>
+  } @else if (state.type === 'error') {
+    <div class="list-state">
+      <app-query-state
+        variant="error"
+        title="No se pudieron cargar los paralelos"
+        message="Ocurrió un problema al consultar tus asignaciones. Verifica tu conexión e intenta nuevamente."
+        actionText="Reintentar"
+        headingLevel="h2"
+        testId="state-error"
+        actionTestId="btn-retry"
+        (action)="retry()"
+      />
+    </div>
+  } @else {
+    <ul class="sections-grid" aria-label="Lista de paralelos asignados">
+      @for (section of state.sections; track section.id) {
+        <li class="sections-item">
+          <app-section-card [section]="section" />
+        </li>
+      }
+    </ul>
+  }
+</section>

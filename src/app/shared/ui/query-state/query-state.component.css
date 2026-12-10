@@ -1,0 +1,112 @@
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 36px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+}
+
+.state-card--error {
+  background: var(--status-error-bg);
+  border-color: var(--status-error-border);
+}
+
+.state-card--not-found {
+  border-color: var(--rule);
+  box-shadow: var(--shadow-editorial);
+}
+
+.state-mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--burgundy-tint);
+  color: var(--burgundy-pro);
+  margin-bottom: 4px;
+}
+
+.state-mark svg {
+  width: 24px;
+  height: 24px;
+}
+
+.state-card--error .state-mark {
+  background: rgba(132, 28, 44, 0.12);
+  color: var(--status-error-ink);
+}
+
+.state-spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 3px solid var(--burgundy-tint);
+  border-top-color: var(--burgundy-pro);
+  animation: estado-spin 0.8s linear infinite;
+  margin-bottom: 4px;
+}
+
+@keyframes estado-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.state-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.state-card--error .state-title {
+  color: var(--status-error-ink);
+}
+
+.state-message {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.state-action {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  padding: 11px 22px;
+  border-radius: 10px;
+  border: 1px solid var(--burgundy-pro);
+  background: var(--burgundy-pro);
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    transform 100ms ease;
+}
+
+.state-action:hover {
+  background: var(--burgundy-hover);
+  border-color: var(--burgundy-hover);
+}
+
+.state-action:active {
+  transform: translateY(1px);
+}

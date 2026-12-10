@@ -1,0 +1,110 @@
+:host {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+h3 {
+  font: 700 1.1rem/1.3 var(--font-serif);
+}
+
+.estimate {
+  padding: 12px;
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+  border: 1px solid var(--status-info-border);
+  border-radius: var(--radius-sm);
+}
+
+.estimate p {
+  margin-top: 6px;
+}
+
+.uncertain-reading {
+  font-weight: 600;
+}
+
+.exercise,
+.observations-list {
+  display: grid;
+  gap: 8px;
+}
+
+.observations-list {
+  padding: 0;
+  list-style: none;
+}
+
+.observation {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+
+.observation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.observation-meta .state-badge {
+  white-space: normal;
+}
+
+button,
+summary {
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  color: var(--burgundy-pro);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button {
+  justify-self: start;
+  max-width: 100%;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+details {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+
+.steps-reference {
+  margin: 0;
+  padding: 0 12px 12px;
+  list-style: none;
+}
+
+.steps-reference li {
+  display: grid;
+  gap: 4px;
+}
+
+.steps-reference li + li {
+  margin-top: 6px;
+}
+
+code {
+  font: 0.9rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.missing-reference {
+  color: var(--text-muted);
+}

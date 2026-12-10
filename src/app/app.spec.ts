@@ -3,8 +3,8 @@ import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
 
-describe('App y configuracion de rutas', () => {
-  it('crea el componente raiz correctamente', () => {
+describe('Application and routing', () => {
+  it('creates the root component', () => {
     TestBed.configureTestingModule({
       imports: [App],
       providers: [provideRouter(routes)],
@@ -13,11 +13,24 @@ describe('App y configuracion de rutas', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('conserva las rutas publicas esperadas con carga diferida', () => {
+  it('preserves the expected public routes and lazy loading', async () => {
     const paths = routes.map((route) => route.path);
     expect(paths).toEqual(['login', 'paralelos', '', '**']);
-    expect(typeof routes[0].loadChildren).toBe('function');
-    expect(typeof routes[1].loadComponent).toBe('function');
-    expect(typeof routes[1].loadChildren).toBe('function');
+
+    const loginRoutes = await routes[0].loadChildren!();
+    expect(loginRoutes).toEqual([{ path: '', loadComponent: expect.any(Function) }]);
+    expect(await routes[1].loadComponent!()).toBeTruthy();
+
+    const sectionRoutes = await routes[1].loadChildren!();
+    expect(sectionRoutes).toMatchObject(
+      [
+        '',
+        'nuevo',
+        ':id/examenes/:examenId/cuadernillos/:cuadernilloId',
+        ':id/examenes/:examenId',
+        ':id/examenes',
+        ':id',
+      ].map((path) => ({ path, loadComponent: expect.any(Function) })),
+    );
   });
 });

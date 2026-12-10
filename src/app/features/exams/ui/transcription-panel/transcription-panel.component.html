@@ -1,0 +1,44 @@
+<section class="panel-card" aria-label="Transcripción del cuadernillo">
+  <header class="panel-header">
+    <h2 class="panel-title">Transcripción del cuadernillo</h2>
+  </header>
+
+  @for (group of exercises(); track group.exercise) {
+    <section class="exercise">
+      <h3>{{ group.exercise }}</h3>
+      <ul>
+        @for (step of group.steps; track step.pagina + ':' + step.paso) {
+          <li class="step">
+            <div class="step-meta">
+              <strong>Paso {{ step.paso }}</strong>
+              <span
+                class="state-badge"
+                [class.state-badge--warning]="step.lectura === 'DUDOSA'"
+                [class.state-badge--ok]="step.lectura === 'LEGIBLE'"
+              >
+                {{ step.lectura === 'DUDOSA' ? 'Lectura dudosa' : 'Lectura legible' }}
+              </span>
+              <button
+                type="button"
+                [attr.aria-current]="step.pagina === activePage() ? 'page' : null"
+                [attr.aria-label]="
+                  'Ver página ' + step.pagina + ', paso ' + step.paso + ', ' + group.exercise
+                "
+                (click)="selectPage.emit(step.pagina)"
+              >
+                Página {{ step.pagina }}
+              </button>
+            </div>
+            @if (step.latex === null) {
+              <p>Fragmento ilegible / no transcrito</p>
+            } @else {
+              <code>{{ step.latex }}</code>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  } @empty {
+    <p>Todavía no hay pasos transcritos disponibles.</p>
+  }
+</section>

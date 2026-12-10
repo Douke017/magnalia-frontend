@@ -1,0 +1,239 @@
+<section
+  id="seccion-nomina"
+  class="panel-card roster-card"
+  tabindex="-1"
+  aria-labelledby="title-roster-section"
+  data-testid="panel-roster"
+>
+  @let stateList = store.list();
+  @let stateImport = store.import();
+  @let fileCurrent = fileSelected();
+
+  <header class="panel-header">
+    <div>
+      <p class="panel-eyebrow">Registro estudiantil oficial</p>
+      <h2 id="title-roster-section" class="panel-title roster-title">
+        Nómina de estudiantes
+      </h2>
+      <p class="panel-subtitle">
+        Lista oficial de inscritos para vincular exámenes y reportes en este
+        paralelo.
+      </p>
+    </div>
+    @if (stateList.type === 'loaded') {
+      <span class="panel-count" data-testid="count-roster">
+        {{ store.totalStudents() }}
+        {{ store.totalStudents() === 1 ? 'estudiante' : 'estudiantes' }}
+      </span>
+    }
+  </header>
+
+  <div class="importer-panel">
+    <div class="template-guide" data-testid="instructions-template">
+      <p class="template-title">Importar o actualizar nómina</p>
+      <p class="template-text">
+        Archivo <strong>CSV (UTF-8, separado por coma)</strong> o
+        <strong>XLSX de una hoja</strong> con cabecera exacta
+        <code>nombre,correo</code> en la fila 1.
+      </p>
+    </div>
+
+    <div class="importer-block">
+      <label for="file-roster" class="importer-label">
+        Archivo de nómina (CSV o XLSX)
+      </label>
+      <div class="importer-controls">
+        <input
+          #fileInput
+          id="file-roster"
+          type="file"
+          class="importer-input"
+          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          data-testid="input-file-roster"
+          [disabled]="stateImport.type === 'uploading'"
+          (change)="onFileSelection($event)"
+        />
+        <button
+          type="button"
+          class="btn-import"
+          data-testid="btn-import-roster"
+          [disabled]="!fileCurrent || stateImport.type === 'uploading'"
+          (click)="import()"
+        >
+          @if (stateImport.type === 'uploading') {
+            Importando…
+          } @else {
+            Importar nómina
+          }
+        </button>
+      </div>
+
+      @if (fileCurrent) {
+        <p class="file-summary" data-testid="file-selected-summary">
+          Seleccionado: <strong>{{ fileCurrent.name }}</strong>
+          ({{ selectedFileSize() }})
+        </p>
+      }
+    </div>
+  </div>
+
+  @if (stateImport.type === 'success') {
+    <div
+      class="notice-exito"
+      role="status"
+      aria-live="polite"
+      data-testid="result-import"
+    >
+      <p class="result-title">
+        Importación completada ({{ stateImport.nameFile }})
+      </p>
+      <p class="result-detail">
+        <strong>{{ stateImport.result.creadas }}</strong>
+        {{
+          stateImport.result.creadas === 1
+            ? 'inscripción nueva'
+            : 'inscripciones nuevas'
+        }}
+        ·
+        <strong>{{ stateImport.result.existentes }}</strong>
+        {{
+          stateImport.result.existentes === 1
+            ? 'ya registrada'
+            : 'ya registradas'
+        }}.
+      </p>
+    </div>
+  } @else if (stateImport.type === 'rejected-error') {
+    <div
+      class="notice-error result-error"
+      role="alert"
+      aria-live="assertive"
+      data-testid="error-import-roster"
+    >
+      <p class="result-title">{{ stateImport.title }}</p>
+      <p class="result-detail">{{ stateImport.message }}</p>
+      @let rowsError = rowsRejected();
+      @if (rowsError.length > 0) {
+        <ul
+          class="errors-rows-list"
+          aria-label="Filas con observaciones en la nómina"
+          data-testid="list-errors-rows"
+        >
+          @for (rowView of rowsError; track rowView.key) {
+            <li class="error-row-item">
+              <span class="error-row-label">{{ rowView.label }}</span>
+              <span class="error-row-desc">{{ rowView.description }}</span>
+            </li>
+          }
+        </ul>
+      }
+      <button
+        type="button"
+        class="btn-reselect"
+        data-testid="btn-reselect-roster"
+        (click)="chooseOtherFile()"
+      >
+        {{ stateImport.fileAction }}
+      </button>
+    </div>
+  } @else if (stateImport.type === 'unconfirmed-result') {
+    <div
+      class="notice-error result-error"
+      role="alert"
+      aria-live="assertive"
+      data-testid="import-without-confirm"
+    >
+      <p class="result-title">
+        Resultado sin confirmar para {{ stateImport.nameFile }}
+      </p>
+      <p class="result-detail">{{ stateImport.message }}</p>
+      <div class="result-actions">
+        <button
+          type="button"
+          class="btn-reselect"
+          data-testid="btn-refresh-roster-without-confirm"
+          (click)="retryUpload()"
+        >
+          Actualizar nómina
+        </button>
+        <button
+          type="button"
+          class="btn-reselect"
+          data-testid="btn-reselect-roster"
+          (click)="chooseOtherFile()"
+        >
+          Seleccionar otro archivo
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (stateList.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando nómina…"
+      message="Consultando las inscripciones registradas en este paralelo."
+      headingLevel="p"
+      testId="roster-loading"
+    />
+  } @else if (stateList.type === 'empty') {
+    <app-query-state
+      variant="empty"
+      title="Nómina sin estudiantes"
+      message="Importa un archivo CSV o XLSX con columnas nombre y correo para habilitar la selección de estudiantes en tus exámenes."
+      headingLevel="p"
+      testId="roster-empty"
+    />
+  } @else if (stateList.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudo cargar la nómina"
+      actionText="Reintentar"
+      headingLevel="p"
+      testId="roster-error"
+      actionTestId="btn-retry-roster"
+      [message]="stateList.message"
+      (action)="retryUpload()"
+    />
+  } @else {
+    <div class="table-contenedor">
+      <table
+        class="roster-table"
+        aria-label="Estudiantes inscritos en el paralelo"
+        data-testid="list-roster"
+      >
+        <thead class="sr-only roster-thead">
+          <tr class="table-header">
+            <th scope="col" class="table-th table-th--num">#</th>
+            <th scope="col" class="table-th">Estudiante</th>
+            <th scope="col" class="table-th">Correo institucional</th>
+            <th scope="col" class="table-th table-th--score">Nota</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of studentRows(); track row.id) {
+            <tr
+              class="table-row"
+              [attr.data-testid]="'enrollment-' + row.id"
+            >
+              <td class="table-td table-td--num">{{ row.number }}</td>
+              <td class="table-td table-td--name">{{ row.name }}</td>
+              <td class="table-td table-td--email">{{ row.email }}</td>
+              <td class="table-td table-td--score">
+                <a
+                  class="btn-review"
+                  [routerLink]="row.linkReview"
+                  [queryParams]="row.queryReview"
+                  [attr.aria-label]="'Revisar examen de ' + row.name"
+                  [attr.data-testid]="'btn-review-' + row.id"
+                >
+                  Revisar examen
+                </a>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

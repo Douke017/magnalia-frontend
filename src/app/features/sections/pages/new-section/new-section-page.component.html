@@ -1,0 +1,336 @@
+<section class="new-section" aria-labelledby="title-new-section">
+  <header class="new-header">
+    <p class="new-eyebrow">Preparación académica</p>
+    <h1 id="title-new-section" class="new-title">Registrar paralelo</h1>
+    <p class="new-lead">
+      Crea un paralelo propio en un semestre habilitado. Si el código de materia
+      aún no existe, se registrará junto con tu paralelo.
+    </p>
+  </header>
+
+  @let semesterState = store.semesters();
+  @let submissionState = store.submission();
+
+  @if (semesterState.type === 'loading') {
+    <div class="new-state">
+      <app-query-state
+        variant="loading"
+        title="Cargando semestres…"
+        message="Consultando los periodos académicos disponibles en el servidor."
+        headingLevel="h2"
+        testId="semesters-loading"
+      />
+    </div>
+  } @else if (semesterState.type === 'empty') {
+    <div class="new-state">
+      <app-query-state
+        variant="empty"
+        title="No hay semestres habilitados"
+        message="Todavía no existen periodos académicos registrados para crear un paralelo. Vuelve a intentar más tarde o regresa a tu lista."
+        actionText="Volver a Mis paralelos"
+        actionLink="/paralelos"
+        headingLevel="h2"
+        testId="semesters-empty"
+        actionTestId="btn-back-without-semesters"
+      />
+    </div>
+  } @else if (semesterState.type === 'error') {
+    <div class="new-state">
+      <app-query-state
+        variant="error"
+        title="No se pudieron cargar los semestres"
+        actionText="Reintentar"
+        headingLevel="h2"
+        testId="semesters-error"
+        actionTestId="btn-retry-semesters"
+        [message]="semesterState.message"
+        (action)="retrySemesters()"
+      />
+    </div>
+  } @else {
+    <form
+      class="new-card"
+      novalidate
+      [formGroup]="form"
+      data-testid="form-new-section"
+      (ngSubmit)="submit()"
+    >
+      @if (submissionState.type === 'error') {
+        <div
+          role="alert"
+          class="submission-alert"
+          data-testid="error-creation-section"
+        >
+          <p class="submission-alert-title">No se pudo registrar el paralelo</p>
+          <p class="submission-alert-text">{{ submissionState.message }}</p>
+          @if (submissionState.canReloadSemesters) {
+            <button
+              type="button"
+              class="btn-secondary"
+              data-testid="btn-refresh-semesters"
+              (click)="retrySemesters()"
+            >
+              Actualizar semestres
+            </button>
+          }
+        </div>
+      }
+
+      <fieldset class="field-group">
+        <legend class="group-legend">Código de la materia</legend>
+
+        <div class="code-composed">
+          <div class="field field--compact">
+            <label for="subject-prefix" class="field-label">Sigla</label>
+            <input
+              id="subject-prefix"
+              type="text"
+              formControlName="subjectPrefix"
+              maxlength="3"
+              autocomplete="off"
+              placeholder="MAT"
+              class="field-input field-mono field-code field-uppercase"
+              [attr.aria-invalid]="showFieldError('subjectPrefix')"
+              [attr.aria-describedby]="
+                showFieldError('subjectPrefix') ? 'error-subject-prefix' : null
+              "
+              data-testid="input-subject-prefix"
+              (input)="onPrefixInput($event)"
+            />
+          </div>
+
+          <span class="code-separator" aria-hidden="true">-</span>
+
+          <div class="field field--compact">
+            <label for="subject-number" class="field-label">Número</label>
+            <input
+              id="subject-number"
+              type="text"
+              inputmode="numeric"
+              formControlName="subjectNumber"
+              maxlength="3"
+              autocomplete="off"
+              placeholder="101"
+              class="field-input field-mono field-code"
+              [attr.aria-invalid]="showFieldError('subjectNumber')"
+              [attr.aria-describedby]="
+                showFieldError('subjectNumber')
+                  ? 'error-subject-number'
+                  : null
+              "
+              data-testid="input-subject-number"
+              (input)="onCodeNumberInput($event)"
+            />
+          </div>
+        </div>
+
+        @if (showFieldError('subjectPrefix')) {
+          <p
+            id="error-subject-prefix"
+            role="alert"
+            class="field-error"
+            data-testid="error-subject-prefix"
+          >
+            La sigla debe tener exactamente 3 letras (ej. MAT, FIS).
+          </p>
+        }
+        @if (showFieldError('subjectNumber')) {
+          <p
+            id="error-subject-number"
+            role="alert"
+            class="field-error"
+            data-testid="error-subject-number"
+          >
+            El número debe tener exactamente 3 dígitos (ej. 101).
+          </p>
+        }
+
+        @if (composedCode(); as previewCode) {
+          <p class="field-preview" data-testid="preview-code-subject">
+            Código resultante: <code>{{ previewCode }}</code>
+          </p>
+        }
+      </fieldset>
+
+      <fieldset class="field-group">
+        <legend class="group-legend">Nombre oficial de la materia</legend>
+
+        <div class="fields-grid fields-grid--subject">
+          <div class="field">
+            <label for="subject-name-base" class="field-label">
+              Nombre de la materia
+            </label>
+            <input
+              id="subject-name-base"
+              type="text"
+              formControlName="subjectBaseName"
+              maxlength="200"
+              autocomplete="off"
+              placeholder="Ej. Cálculo"
+              class="field-input"
+              [attr.aria-invalid]="
+                showFieldError('subjectBaseName') ||
+                showComposedNameError()
+              "
+              [attr.aria-describedby]="
+                showFieldError('subjectBaseName') ||
+                showComposedNameError()
+                  ? 'ayuda-materia-nombre error-materia-nombre'
+                  : 'help-subject-name'
+              "
+              data-testid="input-subject-name"
+              (input)="onFieldEdit()"
+            />
+            <p id="help-subject-name" class="field-help">
+              Sin números; elige el nivel al costado si corresponde.
+            </p>
+            @if (
+              showFieldError('subjectBaseName') ||
+              showComposedNameError()
+            ) {
+              <p
+                id="error-subject-name"
+                role="alert"
+                class="field-error"
+                data-testid="error-subject-name"
+              >
+                @if (showComposedNameError()) {
+                  El nombre oficial con nivel no puede superar 200 caracteres.
+                } @else if (
+                  form.controls.subjectBaseName.hasError(
+                    'invalidRomanNumeral'
+                  )
+                ) {
+                  El nivel en números romanos debe estar entre I y V; usa el
+                  selector de nivel al costado.
+                } @else {
+                  Ingresa el nombre usando solo letras y espacios.
+                }
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="subject-level" class="field-label">
+              Nivel / número
+            </label>
+            <select
+              id="subject-level"
+              formControlName="subjectLevel"
+              class="field-input"
+              data-testid="select-subject-level"
+              (change)="onFieldEdit()"
+            >
+              @for (option of levelOptions; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        @if (composedName(); as previewName) {
+          <p class="field-preview" data-testid="preview-name-subject">
+            Nombre oficial: <strong>{{ previewName }}</strong>
+          </p>
+        }
+      </fieldset>
+
+      <fieldset class="field-group">
+        <legend class="group-legend">Contexto del paralelo</legend>
+
+        <div class="fields-grid">
+          <div class="field">
+            <label for="semester-id" class="field-label">Semestre</label>
+            <select
+              id="semester-id"
+              formControlName="semesterId"
+              class="field-input"
+              [attr.aria-invalid]="showFieldError('semesterId')"
+              [attr.aria-describedby]="
+                showFieldError('semesterId') ? 'error-semester-id' : null
+              "
+              data-testid="select-semester"
+              (change)="onFieldEdit()"
+            >
+              <option value="" disabled>Selecciona un semestre</option>
+              @for (semester of semesterState.semesters; track semester.id) {
+                <option [value]="semester.id">
+                  {{ semester.periodo | semesterLabel }}
+                  @if (semester.vigente) {
+                    (Vigente)
+                  }
+                </option>
+              }
+            </select>
+            @if (showFieldError('semesterId')) {
+              <p
+                id="error-semester-id"
+                role="alert"
+                class="field-error"
+                data-testid="error-semester-id"
+              >
+                Elige uno de los semestres disponibles.
+              </p>
+            }
+          </div>
+
+          <div class="field">
+            <label for="section-number" class="field-label">
+              Número de paralelo (1 al 7)
+            </label>
+            <select
+              id="section-number"
+              formControlName="sectionNumber"
+              class="field-input field-mono"
+              [attr.aria-invalid]="showFieldError('sectionNumber')"
+              [attr.aria-describedby]="
+                showFieldError('sectionNumber')
+                  ? 'error-section-number'
+                  : null
+              "
+              data-testid="select-section-number"
+              (change)="onFieldEdit()"
+            >
+              <option value="" disabled>Selecciona del 1 al 7</option>
+              @for (num of sectionNumbers; track num) {
+                <option [value]="'' + num">Paralelo {{ num }}</option>
+              }
+            </select>
+            @if (showFieldError('sectionNumber')) {
+              <p
+                id="error-section-number"
+                role="alert"
+                class="field-error"
+                data-testid="error-section-number"
+              >
+                Selecciona un número de paralelo entre 1 y 7.
+              </p>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="form-actions">
+        <a
+          routerLink="/paralelos"
+          class="btn-secondary"
+          data-testid="btn-cancelar-section"
+        >
+          Cancelar
+        </a>
+        <button
+          type="submit"
+          class="btn-primary"
+          [disabled]="submissionState.type === 'submitting'"
+          data-testid="btn-save-section"
+        >
+          @if (submissionState.type === 'submitting') {
+            Guardando paralelo…
+          } @else {
+            Registrar paralelo
+          }
+        </button>
+      </div>
+    </form>
+  }
+</section>

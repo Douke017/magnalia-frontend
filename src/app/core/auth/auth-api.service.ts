@@ -12,11 +12,11 @@ export class AuthApiService {
   private readonly http = inject(HttpClient);
   private readonly browserNavigation = inject(BROWSER_NAVIGATION);
 
-  iniciarIngresoGoogle(): void {
+  startGoogleSignIn(): void {
     this.browserNavigation.navigateTo('/api/auth/google');
   }
 
-  cerrarSesion(): Observable<HttpResponse<void>> {
+  logout(): Observable<HttpResponse<void>> {
     return this.http
       .post<void>('/api/auth/logout', null, {
         withCredentials: true,

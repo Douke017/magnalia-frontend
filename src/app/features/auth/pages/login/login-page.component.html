@@ -1,5 +1,5 @@
 <main class="login-shell">
-  <section class="login-card" aria-labelledby="titulo-acceso">
+  <section class="login-card" aria-labelledby="title-access">
     <div class="login-media">
       <img
         src="images/magnalia-login-cuadernillo.jpg"
@@ -21,22 +21,22 @@
       </div>
 
       <div class="heading-block">
-        <h1 id="titulo-acceso" class="login-title">
+        <h1 id="title-access" class="login-title">
           Plataforma de calificación docente
         </h1>
         <p class="login-subtitle">Usa tu cuenta universitaria.</p>
       </div>
 
-      @if (authStore.ocultarContenidoAcademico()) {
+      @if (authStore.hideAcademicContent()) {
         <div
           class="login-pending-logout"
           role="alert"
           aria-live="assertive"
-          data-testid="estado-error-cierre-login"
+          data-testid="state-error-logout-login"
         >
           <p class="pending-title">
             {{
-              authStore.cerrandoSesion()
+              authStore.loggingOut()
                 ? 'Cerrando sesión…'
                 : 'No se pudo confirmar el cierre de sesión'
             }}
@@ -47,26 +47,26 @@
           <button
             type="button"
             class="btn-google"
-            data-testid="btn-reintentar-cierre"
-            [disabled]="authStore.cerrandoSesion()"
-            (click)="reintentarCierre()"
+            data-testid="btn-retry-logout"
+            [disabled]="authStore.loggingOut()"
+            (click)="retryLogout()"
           >
             {{
-              authStore.cerrandoSesion()
+              authStore.loggingOut()
                 ? 'Confirmando cierre…'
                 : 'Reintentar cierre'
             }}
           </button>
         </div>
       } @else {
-        @if (aviso(); as textoAviso) {
+        @if (notice(); as textNotice) {
           <div
             class="login-notice"
             role="status"
             aria-live="polite"
-            data-testid="aviso-login"
+            data-testid="notice-login"
           >
-            {{ textoAviso }}
+            {{ textNotice }}
           </div>
         }
 
@@ -74,8 +74,8 @@
           <button
             type="button"
             class="btn-google"
-            data-testid="btn-ingresar-google"
-            (click)="ingresar()"
+            data-testid="btn-sign-in-google"
+            (click)="signIn()"
           >
             <span class="google-icon-wrap" aria-hidden="true">
               <svg viewBox="0 0 24 24" class="google-icon">

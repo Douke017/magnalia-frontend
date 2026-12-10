@@ -39,30 +39,30 @@ describe('AuthSessionStore', () => {
     window.sessionStorage.removeItem(LOGOUT_PENDING_STORAGE_KEY);
   });
 
-  it('inicia el ingreso con Google delegando en BROWSER_NAVIGATION cuando no hay cierre pendiente', () => {
-    store.iniciarIngresoGoogle();
+  it('starts Google sign-in through BROWSER_NAVIGATION when no logout is pending', () => {
+    store.startGoogleSignIn();
     expect(navigateTo).toHaveBeenCalledWith('/api/auth/google');
   });
 
-  it('no borra un cierre pendiente ni navega a Google si el cierre aun no se confirmo con 204 o 401', () => {
+  it('keeps a pending logout and prevents Google sign-in until a 204 or 401 confirms logout', () => {
     window.sessionStorage.setItem(LOGOUT_PENDING_STORAGE_KEY, '1');
 
-    store.iniciarIngresoGoogle();
+    store.startGoogleSignIn();
 
     expect(navigateTo).not.toHaveBeenCalled();
     expect(window.sessionStorage.getItem(LOGOUT_PENDING_STORAGE_KEY)).toBe('1');
-    expect(store.errorCierre()).toBe(true);
-    expect(store.ocultarContenidoAcademico()).toBe(true);
+    expect(store.logoutFailed()).toBe(true);
+    expect(store.hideAcademicContent()).toBe(true);
   });
 
-  it('oculta contenido academico, evita envios duplicados y navega con motivo cerrada solo ante 204', async () => {
+  it('hides academic content, prevents duplicate requests and navigates with motivo=cerrada only on 204', async () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-    store.cerrarSesion();
-    store.cerrarSesion();
+    store.logout();
+    store.logout();
 
-    expect(store.cerrandoSesion()).toBe(true);
-    expect(store.ocultarContenidoAcademico()).toBe(true);
+    expect(store.loggingOut()).toBe(true);
+    expect(store.hideAcademicContent()).toBe(true);
     expect(window.sessionStorage.getItem(LOGOUT_PENDING_STORAGE_KEY)).toBe('1');
 
     const req = httpTesting.expectOne('/api/auth/logout');
@@ -75,17 +75,17 @@ describe('AuthSessionStore', () => {
       queryParams: { motivo: 'cerrada' },
       replaceUrl: true,
     });
-    expect(store.ocultarContenidoAcademico()).toBe(true);
+    expect(store.hideAcademicContent()).toBe(true);
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(store.estadoSalida()).toBe('inactiva');
+    expect(store.logoutState()).toBe('idle');
   });
 
-  it('redirige al ingreso con motivo sesion ante 401 y limpia indicador pendiente', async () => {
+  it('redirects to sign-in with motivo=sesion on 401 and clears the pending flag', async () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-    store.cerrarSesion();
+    store.logout();
     httpTesting
       .expectOne('/api/auth/logout')
       .flush(
@@ -100,13 +100,13 @@ describe('AuthSessionStore', () => {
     });
     await Promise.resolve();
     await Promise.resolve();
-    expect(store.estadoSalida()).toBe('inactiva');
+    expect(store.logoutState()).toBe('idle');
   });
 
-  it('conserva el cierre pendiente en la pestana ante 503 y al recargar mantiene Reintentar cierre hasta 204', async () => {
+  it('retains the pending logout across a 503 and tab reload until retry returns 204', async () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-    store.cerrarSesion();
+    store.logout();
     httpTesting
       .expectOne('/api/auth/logout')
       .flush(
@@ -114,12 +114,12 @@ describe('AuthSessionStore', () => {
         { status: 503, statusText: 'Service Unavailable' },
       );
 
-    expect(store.errorCierre()).toBe(true);
-    expect(store.ocultarContenidoAcademico()).toBe(true);
+    expect(store.logoutFailed()).toBe(true);
+    expect(store.hideAcademicContent()).toBe(true);
     expect(window.sessionStorage.getItem(LOGOUT_PENDING_STORAGE_KEY)).toBe('1');
     expect(navigateSpy).not.toHaveBeenCalled();
 
-    // Simular recarga completa de la pestaña con un TestBed nuevo conservando sessionStorage
+    // Simulate a full tab reload with a fresh TestBed and the same sessionStorage.
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -136,10 +136,10 @@ describe('AuthSessionStore', () => {
       .spyOn(reloadedRouter, 'navigate')
       .mockResolvedValue(true);
 
-    expect(reloadedStore.errorCierre()).toBe(true);
-    expect(reloadedStore.ocultarContenidoAcademico()).toBe(true);
+    expect(reloadedStore.logoutFailed()).toBe(true);
+    expect(reloadedStore.hideAcademicContent()).toBe(true);
 
-    reloadedStore.cerrarSesion();
+    reloadedStore.logout();
     reloadedHttp
       .expectOne('/api/auth/logout')
       .flush(null, { status: 204, statusText: 'No Content' });
@@ -151,22 +151,22 @@ describe('AuthSessionStore', () => {
     });
     reloadedHttp.verify();
 
-    // Re-vincular httpTesting al modulo actual para afterEach
+    // Rebind httpTesting to the current test module for afterEach.
     httpTesting = reloadedHttp;
   });
 
-  it('pasa a estado de error con reintento si la peticion de cierre excede el limite de espera', () => {
+  it('offers a retry when the logout request times out', () => {
     vi.useFakeTimers();
     try {
-      store.cerrarSesion();
+      store.logout();
       const req = httpTesting.expectOne('/api/auth/logout');
-      expect(store.cerrandoSesion()).toBe(true);
+      expect(store.loggingOut()).toBe(true);
 
       vi.advanceTimersByTime(LOGOUT_TIMEOUT_MS + 1);
 
       expect(req.cancelled).toBe(true);
-      expect(store.errorCierre()).toBe(true);
-      expect(store.ocultarContenidoAcademico()).toBe(true);
+      expect(store.logoutFailed()).toBe(true);
+      expect(store.hideAcademicContent()).toBe(true);
       expect(window.sessionStorage.getItem(LOGOUT_PENDING_STORAGE_KEY)).toBe(
         '1',
       );

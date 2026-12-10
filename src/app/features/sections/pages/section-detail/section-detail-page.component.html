@@ -1,0 +1,78 @@
+<section class="detail-section" aria-label="Detalle del paralelo">
+  @let state = store.state();
+  @if (state.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando paralelo…"
+      message="Consultando los datos de tu asignación en el servidor."
+      headingLevel="h1"
+      testId="state-loading"
+    />
+  } @else if (state.type === 'invalid') {
+    <app-query-state
+      variant="not-found"
+      title="Enlace de paralelo inválido"
+      message="El identificador recibido en la dirección no tiene un formato válido."
+      actionText="Volver a Mis paralelos"
+      actionLink="/paralelos"
+      headingLevel="h1"
+      testId="state-invalid"
+      actionTestId="btn-back-list"
+    />
+  } @else if (state.type === 'not-found') {
+    <app-query-state
+      variant="not-found"
+      title="Paralelo no encontrado"
+      message="El paralelo solicitado no existe o no forma parte de tus asignaciones."
+      actionText="Volver a Mis paralelos"
+      actionLink="/paralelos"
+      headingLevel="h1"
+      testId="state-not-found"
+      actionTestId="btn-back-list"
+    />
+  } @else if (state.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudo cargar el paralelo"
+      message="Ocurrió un error al consultar la asignación. Verifica tu conexión e intenta nuevamente."
+      actionText="Reintentar"
+      headingLevel="h1"
+      testId="state-error"
+      actionTestId="btn-retry"
+      (action)="retry()"
+    />
+  } @else {
+    <app-section-detail-card [section]="state.section" />
+
+    <nav class="detail-shortcuts" aria-label="Secciones del paralelo">
+      <a
+        class="shortcut-link shortcut-link--primary"
+        [routerLink]="['/paralelos', state.section.id, 'examenes']"
+        data-testid="btn-go-exams"
+      >
+        Exámenes y captura
+      </a>
+      <a
+        class="shortcut-link"
+        href="#seccion-elementos"
+        (click)="goToSection($event, 'seccion-elementos')"
+        data-testid="shortcut-elements"
+      >
+        Elementos de competencia
+      </a>
+      <a
+        class="shortcut-link"
+        href="#seccion-nomina"
+        (click)="goToSection($event, 'seccion-nomina')"
+        data-testid="shortcut-roster"
+      >
+        Nómina de estudiantes
+      </a>
+    </nav>
+
+    <div class="detail-panels">
+      <app-elements-panel [sectionId]="state.section.id" />
+      <app-roster-panel [sectionId]="state.section.id" />
+    </div>
+  }
+</section>

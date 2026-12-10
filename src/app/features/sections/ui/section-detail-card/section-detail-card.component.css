@@ -1,0 +1,119 @@
+.detail-card {
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-editorial);
+  overflow: hidden;
+}
+
+.detail-header {
+  padding: 20px 18px 18px;
+  border-bottom: 1.5px solid var(--rule);
+  background:
+    linear-gradient(to right, rgba(92, 22, 40, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(92, 22, 40, 0.05) 1px, transparent 1px),
+    var(--surface);
+  background-size: 20px 20px;
+  border-left: 6px solid var(--burgundy-pro);
+}
+
+.detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.code-badge {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  background: var(--burgundy-pro);
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.semester-badge {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.detail-title {
+  margin: 0 0 6px;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.24;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.detail-subtitle {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--burgundy-pro);
+  overflow-wrap: anywhere;
+}
+
+.detail-meta {
+  margin: 0;
+  padding: 4px 18px 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.meta-row:last-child {
+  border-bottom: none;
+}
+
+dt {
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+dd {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.meta-mono {
+  font-family: var(--font-mono);
+}
+
+@media (min-width: 640px) {
+  .detail-header {
+    padding: 26px 26px 22px;
+  }
+
+  .detail-title {
+    font-size: 1.85rem;
+  }
+
+  .detail-meta {
+    padding: 8px 26px 16px;
+  }
+}

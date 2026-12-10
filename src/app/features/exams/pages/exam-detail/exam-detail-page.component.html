@@ -1,0 +1,382 @@
+<section
+  class="exam-detail"
+  aria-label="Detalle del examen"
+  data-testid="page-exam-detail"
+>
+  @let state = store.exam();
+  @let examStatement = store.examStatement();
+  @let retryRef = store.referenceRetry();
+  @let stateBooklets = store.booklets();
+
+  <nav class="exam-detail__miga" aria-label="Navegación de nivel">
+    <a
+      class="exam-detail__back"
+      [routerLink]="linkExams()"
+      [queryParams]="queryExams()"
+      data-testid="btn-back-exams"
+    >
+      ← Volver a exámenes
+    </a>
+  </nav>
+
+  @if (state.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando examen…"
+      message="Consultando el estado de la solución de referencia en el servidor."
+      headingLevel="h1"
+      testId="exam-detail-loading"
+    />
+  } @else if (state.type === 'invalid') {
+    <app-query-state
+      variant="not-found"
+      title="Enlace de examen inválido"
+      message="El identificador recibido en la dirección no tiene un formato válido."
+      actionText="Volver a exámenes"
+      headingLevel="h1"
+      testId="exam-detail-invalid"
+      actionTestId="btn-back-exams-invalid"
+      [actionLink]="linkExams()"
+    />
+  } @else if (state.type === 'not-found') {
+    <app-query-state
+      variant="not-found"
+      title="Examen no encontrado"
+      message="El examen solicitado no existe o no pertenece a tus paralelos asignados."
+      actionText="Volver a exámenes"
+      headingLevel="h1"
+      testId="exam-detail-not-found"
+      actionTestId="btn-back-exams-not-found"
+      [actionLink]="linkExams()"
+    />
+  } @else if (state.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudo cargar el examen"
+      actionText="Reintentar"
+      headingLevel="h1"
+      testId="exam-detail-error"
+      actionTestId="btn-retry-exam-detail"
+      [message]="state.message"
+      (action)="store.retryExam()"
+    />
+  } @else {
+    @let exam = state.exam;
+    @let meta = referenceMetadata();
+
+    <article class="exam-summary" data-testid="summary-exam">
+      <header class="exam-summary__header">
+        <div class="exam-summary__chips">
+          @if (store.nameElement(); as element) {
+            <span class="exam-summary__element" data-testid="exam-element">
+              {{ element }}
+            </span>
+          }
+          @if (meta) {
+            <span
+              class="state-badge"
+              [class.state-badge--progress]="meta.tone === 'progress'"
+              [class.state-badge--ok]="meta.tone === 'ok'"
+              [class.state-badge--warning]="meta.tone === 'warning'"
+              [class.state-badge--error]="meta.tone === 'error'"
+              data-testid="state-reference-badge"
+            >
+              {{ meta.label }}
+            </span>
+          }
+        </div>
+
+        <h1 class="exam-summary__title" data-testid="exam-title">
+          {{ exam.titulo }}
+        </h1>
+
+        <p class="exam-summary__scale" data-testid="exam-scale">
+          @if (exam.puntajeMaximo !== null) {
+            Escala orientativa: {{ exam.puntajeMaximo }} pts
+          } @else {
+            Sin escala de puntaje configurada
+          }
+        </p>
+
+        @if (meta) {
+          <p class="exam-summary__state-desc">{{ meta.description }}</p>
+        }
+      </header>
+
+      <div class="exam-summary__actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="examStatement.type === 'loading'"
+          data-testid="btn-view-exam-statement"
+          (click)="store.openExamStatement()"
+        >
+          @if (examStatement.type === 'loading') {
+            Abriendo enunciado…
+          } @else {
+            Ver enunciado original
+          }
+        </button>
+
+        <button
+          type="button"
+          class="btn-secondary"
+          [disabled]="store.refreshingExam()"
+          data-testid="btn-refresh-exam"
+          (click)="store.retryExam()"
+        >
+          @if (store.refreshingExam()) {
+            Actualizando…
+          } @else {
+            Actualizar estado
+          }
+        </button>
+
+        @if (store.canRetryReference()) {
+          <button
+            type="button"
+            class="btn-primary"
+            [disabled]="retryRef.type === 'submitting'"
+            data-testid="btn-retry-reference"
+            (click)="store.requestRetryReference()"
+          >
+            @if (retryRef.type === 'submitting') {
+              Solicitando reintento…
+            } @else {
+              Reintentar referencia
+            }
+          </button>
+        }
+      </div>
+
+      @if (exam.incidencia[0]; as issue) {
+        <div
+          role="alert"
+          class="notice-issue"
+          data-testid="issue-reference"
+        >
+          <p class="issue-notice__title">
+            Incidencia en referencia ({{ issue.codigo }})
+          </p>
+          <p class="issue-notice__text">{{ issue.mensaje }}</p>
+        </div>
+      }
+
+      @if (store.examRefreshError(); as errRefresh) {
+        <div
+          role="alert"
+          class="notice-issue"
+          data-testid="error-refresh-exam"
+        >
+          {{ errRefresh }}
+        </div>
+      }
+
+      @if (retryRef.type === 'error') {
+        <div
+          role="alert"
+          class="notice-issue"
+          data-testid="error-retry-reference"
+        >
+          {{ retryRef.message }}
+        </div>
+      }
+
+      @if (examStatement.type === 'error') {
+        <div
+          role="alert"
+          class="notice-issue"
+          data-testid="error-exam-statement"
+        >
+          {{ examStatement.message }}
+        </div>
+      } @else if (examStatement.type === 'ready') {
+        <div class="exam-statement-viewer" data-testid="viewer-exam-statement">
+          <div class="exam-statement-viewer__bar">
+            <span class="exam-statement-viewer__title">Enunciado original</span>
+            <div class="exam-statement-viewer__controls">
+              <a
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-mini"
+                [href]="examStatement.url"
+                data-testid="link-exam-statement-nueva-tab"
+              >
+                Abrir en pestaña
+              </a>
+              <button
+                type="button"
+                class="btn-mini"
+                data-testid="btn-close-exam-statement"
+                (click)="store.closeExamStatement()"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+          @if (examStatement.isPdf) {
+            <p class="exam-statement-viewer__pdf-score">
+              Documento PDF cargado de forma privada. Usa «Abrir en pestaña» para
+              revisarlo a pantalla completa.
+            </p>
+          } @else {
+            <img
+              alt="Enunciado original del examen"
+              class="exam-statement-viewer__image"
+              [src]="examStatement.url"
+              data-testid="image-exam-statement"
+            />
+          }
+        </div>
+      }
+
+      @if (exam.referencia.length > 0) {
+        <section
+          class="reference-block"
+          aria-labelledby="title-reference-exercises"
+          data-testid="block-reference"
+        >
+          <h2 id="title-reference-exercises" class="reference-block__title">
+            Solución de referencia ({{ exam.referencia.length }}
+            {{ exam.referencia.length === 1 ? 'exercise' : 'ejercicios' }})
+          </h2>
+          <ol class="reference-list">
+            @for (ej of exam.referencia; track ej.ejercicio) {
+              <li class="reference-list__item">
+                <p class="reference-list__exercise">{{ ej.ejercicio }}</p>
+                <ol class="reference-steps">
+                  @for (step of ej.pasos; track step.numero) {
+                    <li class="reference-steps__item">
+                      <span class="reference-steps__num">Paso {{ step.numero }}:</span>
+                      <code class="reference-steps__latex">{{ step.latex }}</code>
+                    </li>
+                  }
+                </ol>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    </article>
+
+    <div class="exam-detail__grid">
+      <app-booklet-capture-panel
+        [sectionId]="sectionId()"
+        [roster]="store.roster()"
+        [submissionState]="store.submissionBooklet()"
+        [preselectedEnrollment]="enrollmentId()"
+        (submit)="onBookletSubmit($event)"
+        (retryRoster)="store.retryRoster()"
+        (checkBooklets)="store.retryBooklets()"
+        (draftChange)="store.invalidateAttemptBooklet()"
+      />
+
+      <section
+        class="booklets-panel"
+        aria-labelledby="title-booklets-received"
+        data-testid="panel-booklets-received"
+      >
+        <header class="booklets-panel__header">
+          <div>
+            <p class="booklets-panel__eyebrow">Seguimiento</p>
+            <h2
+              id="title-booklets-received"
+              class="booklets-panel__title"
+            >
+              Cuadernillos recibidos
+            </h2>
+          </div>
+          <button
+            type="button"
+            class="btn-mini"
+            [disabled]="store.refreshingBooklets()"
+            data-testid="btn-refresh-booklets"
+            (click)="store.retryBooklets()"
+          >
+            @if (store.refreshingBooklets()) {
+              Actualizando…
+            } @else {
+              Actualizar
+            }
+          </button>
+        </header>
+
+        @if (store.bookletRefreshError(); as errList) {
+          <div
+            role="alert"
+            class="notice-issue"
+            data-testid="error-refresh-booklets"
+          >
+            {{ errList }}
+          </div>
+        }
+
+        @if (stateBooklets.type === 'loading') {
+          <app-query-state
+            variant="loading"
+            title="Cargando cuadernillos…"
+            message="Consultando las recepciones registradas para este examen."
+            headingLevel="p"
+            testId="booklets-loading"
+          />
+        } @else if (stateBooklets.type === 'empty') {
+          <app-query-state
+            variant="empty"
+            title="Sin cuadernillos recibidos"
+            message="Selecciona un estudiante y envía las fotos de su examen; puedes capturar incluso mientras se prepara la referencia."
+            headingLevel="p"
+            testId="booklets-empty"
+          />
+        } @else if (stateBooklets.type === 'error') {
+          <app-query-state
+            variant="error"
+            title="No se pudieron cargar los cuadernillos"
+            actionText="Reintentar"
+            headingLevel="p"
+            testId="booklets-error"
+            actionTestId="btn-retry-booklets"
+            [message]="stateBooklets.message"
+            (action)="store.retryBooklets()"
+          />
+        } @else {
+          <ul
+            class="booklet-list"
+            aria-label="Cuadernillos recibidos en este examen"
+            data-testid="list-booklets"
+          >
+            @for (item of bookletItems(); track item.id) {
+              <li>
+                <a
+                  class="booklet-list__link"
+                  [routerLink]="item.link"
+                  [attr.data-testid]="'booklet-' + item.id"
+                >
+                  <div class="booklet-list__header">
+                    <span class="booklet-list__name">
+                      {{ item.studentName }}
+                    </span>
+                    <span
+                      class="state-badge"
+                      [class.state-badge--progress]="item.statusTone === 'progress'"
+                      [class.state-badge--ok]="item.statusTone === 'ok'"
+                      [class.state-badge--warning]="item.statusTone === 'warning'"
+                      [class.state-badge--error]="item.statusTone === 'error'"
+                    >
+                      {{ item.statusLabel }}
+                    </span>
+                  </div>
+                  <span class="booklet-list__meta">
+                    {{ item.versionText }}
+                    @if (item.studentEmail) {
+                      · {{ item.studentEmail }}
+                    }
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  }
+</section>
