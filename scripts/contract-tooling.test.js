@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { renderOpenApiTypes } from './generate-openapi-types.js';
-import { validarContratoOpenApi } from './openapi-contract-rules.js';
+import { validateOpenApiContract } from './openapi-contract-rules.js';
 
 const FRONTEND_ROOT = process.cwd();
 const OPENAPI_PATH = resolve(
@@ -21,7 +21,7 @@ const OPENAPI_PATH = resolve(
   '../openspec/changes/corregir-cuadernillos-fase-1/contratos/openapi.candidato.json',
 );
 const TSC_ENTRYPOINT = resolve(FRONTEND_ROOT, 'node_modules/typescript/bin/tsc');
-const RUTA_INFORME = '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/informe';
+const REPORT_ROUTE = '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/informe';
 
 function loadFrozenContract() {
   return JSON.parse(readFileSync(OPENAPI_PATH, 'utf8'));
@@ -57,7 +57,7 @@ function copyFrontendWorkspace(targetDir) {
   );
 }
 
-test('P2-1: campo obligatorio nullable (aula) se emite como string | null y tsc exige tratar el null', async () => {
+test('P2-1: emits the required nullable aula field and requires consumers to handle null', async () => {
   const doc = loadFrozenContract();
   doc.components.schemas.ParaleloResumenDto.properties.aula = {
     type: 'string',
@@ -74,7 +74,7 @@ test('P2-1: campo obligatorio nullable (aula) se emite como string | null y tsc 
     writeFileSync(
       join(tempDir, 'consumer.ts'),
       `import type { ParaleloResumenDto } from './openapi.generated';
-export function leerAulaSinTratarNull(p: ParaleloResumenDto): string {
+export function readRoomWithoutNullCheck(p: ParaleloResumenDto): string {
   return p.aula.toUpperCase();
 }
 `,
@@ -98,7 +98,7 @@ export function leerAulaSinTratarNull(p: ParaleloResumenDto): string {
     assert.notEqual(
       res.status,
       0,
-      'tsc debe rechazar p.aula.toUpperCase() cuando aula admite null',
+      'tsc must reject p.aula.toUpperCase() when aula is nullable',
     );
     assert.match(`${res.stdout}\n${res.stderr}`, /TS18047|possibly 'null'|null/i);
   } finally {
@@ -106,7 +106,7 @@ export function leerAulaSinTratarNull(p: ParaleloResumenDto): string {
   }
 });
 
-test('P2-2: agregar enum EstadoExamen, regenerar tipos y compilar el cliente Angular completo pasa sin errores', () => {
+test('P2-2: adds the EstadoExamen enum, regenerates types and compiles the Angular client', () => {
   const tempRoot = mkdtempSync(join(tmpdir(), 'magnalia-p2-enum-'));
   const workDir = join(tempRoot, 'frontend');
   try {
@@ -117,10 +117,10 @@ test('P2-2: agregar enum EstadoExamen, regenerar tipos y compilar el cliente Ang
       type: 'string',
       enum: ['BORRADOR', 'PUBLICADO', 'CERRADO'],
     };
-    const mutatedOpenApiPath = join(tempRoot, 'openapi-con-enum.json');
+    const mutatedOpenApiPath = join(tempRoot, 'openapi-with-enum.json');
     writeFileSync(mutatedOpenApiPath, JSON.stringify(doc, null, 2), 'utf8');
 
-    // 1. Regenerar los tipos del cliente desde el contrato con el nuevo enum
+    // Regenerate client types from the contract with the new enum.
     const genOut = execFileSync(
       process.execPath,
       [join(workDir, 'scripts/generate-openapi-types.js'), mutatedOpenApiPath],
@@ -137,7 +137,7 @@ test('P2-2: agregar enum EstadoExamen, regenerar tipos y compilar el cliente Ang
       /export type EstadoExamen\s*=\s*'BORRADOR'\s*\|\s*'PUBLICADO'\s*\|\s*'CERRADO'/,
     );
 
-    // 2. Verificar el contrato y compilar todo el cliente (tsconfig.app.json)
+    // Verify the contract and type-check the entire client.
     const checkOut = execFileSync(
       process.execPath,
       [join(workDir, 'scripts/verify-openapi-contract.js'), mutatedOpenApiPath],
@@ -149,13 +149,13 @@ test('P2-2: agregar enum EstadoExamen, regenerar tipos y compilar el cliente Ang
   }
 });
 
-test('P2-3: contract:check pasa desde una carpeta llamada "Proyecto de Grado" y rechaza campo ausente en el cliente', () => {
+test('P2-3: checks the contract from a path with spaces and rejects a field missing from the contract', () => {
   const tempRoot = mkdtempSync(join(tmpdir(), 'magnalia-p2-space-'));
   const spacedDir = join(tempRoot, 'Proyecto de Grado');
   try {
     copyFrontendWorkspace(spacedDir);
 
-    // Regeneración aislada para verificar las 23 operaciones del congelado.
+    // Regenerate types in isolation to verify all 23 frozen operations.
     execFileSync(
       process.execPath,
       [join(spacedDir, 'scripts/generate-openapi-types.js'), OPENAPI_PATH],
@@ -168,17 +168,17 @@ test('P2-3: contract:check pasa desde una carpeta llamada "Proyecto de Grado" y 
     );
     assert.match(okOutput, /\[contract:check\] OK/);
 
-    // 2. Exigir campo ausente (aula: string) en el modelo cliente debe fallar (exit 1)
+    // Requiring the missing aula field in the client model must exit with status 1.
     const modelPath = join(
       spacedDir,
-      'src/app/features/paralelos/data-access/paralelo-resumen.model.ts',
+      'src/app/features/sections/data-access/section-summary.model.ts',
     );
     const originalModel = readFileSync(modelPath, 'utf8');
     writeFileSync(
       modelPath,
       originalModel.replace(
-        'export type ParaleloResumen = ParaleloResumenDto;',
-        'export interface ParaleloResumen extends ParaleloResumenDto { readonly aula: string; }',
+        'export type SectionSummary = SectionSummaryDto;',
+        'export interface SectionSummary extends SectionSummaryDto { readonly aula: string; }',
       ),
       'utf8',
     );
@@ -195,7 +195,7 @@ test('P2-3: contract:check pasa desde una carpeta llamada "Proyecto de Grado" y 
   }
 });
 
-test('P2-4: renombrar el campo multipart de archivo a documento en OpenAPI hace fallar contract:check', () => {
+test('P2-4: rejects a change of the multipart field from archivo to documento', () => {
   const tempRoot = mkdtempSync(join(tmpdir(), 'magnalia-p2-multipart-'));
   const workDir = join(tempRoot, 'frontend');
   try {
@@ -227,23 +227,23 @@ test('P2-4: renombrar el campo multipart de archivo a documento en OpenAPI hace 
   }
 });
 
-test('P2-5: quitar cabecera Location del 202 de alta de examen hace fallar la validacion estructural', () => {
+test('P2-5: rejects a missing Location header on the exam registration response', () => {
   const doc = loadFrozenContract();
   delete doc.paths['/api/paralelos/{id}/examenes'].post.responses['202'].headers.Location;
 
   assert.throws(
-    () => validarContratoOpenApi(doc),
-    /POST \/api\/paralelos\/\{id\}\/examenes \[202\]: falta la cabecera de respuesta 'Location'/,
+    () => validateOpenApiContract(doc),
+    /POST \/api\/paralelos\/\{id\}\/examenes \[202\]: missing response header 'Location'/,
   );
 });
 
-test('P2-6: alterar patrones cerrados de codigo/designacion o quitar DELETE de elemento hace fallar la validacion estructural', () => {
-  const docPatrones = loadFrozenContract();
-  docPatrones.components.schemas.AltaMateriaParaleloDto.properties.codigo.pattern = '^[A-Z]+$';
-  docPatrones.components.schemas.AltaParalelo.properties.designacion.pattern = '^Paralelo [A-Z]$';
+test('P2-6: rejects changes to code and designation patterns and removal of the element DELETE operation', () => {
+  const patternsDoc = loadFrozenContract();
+  patternsDoc.components.schemas.AltaMateriaParaleloDto.properties.codigo.pattern = '^[A-Z]+$';
+  patternsDoc.components.schemas.AltaParalelo.properties.designacion.pattern = '^Paralelo [A-Z]$';
 
   assert.throws(
-    () => validarContratoOpenApi(docPatrones),
+    () => validateOpenApiContract(patternsDoc),
     (err) => {
       assert.match(err.message, /AltaMateriaParaleloDto\.codigo/);
       assert.match(err.message, /AltaParalelo\.designacion/);
@@ -251,28 +251,28 @@ test('P2-6: alterar patrones cerrados de codigo/designacion o quitar DELETE de e
     },
   );
 
-  const docSinDelete = loadFrozenContract();
-  delete docSinDelete.paths['/api/paralelos/{id}/elementos/{elementoId}'];
+  const docWithoutDelete = loadFrozenContract();
+  delete docWithoutDelete.paths['/api/paralelos/{id}/elementos/{elementoId}'];
   assert.throws(
-    () => validarContratoOpenApi(docSinDelete),
-    /Falta la operación DELETE \/api\/paralelos\/\{id\}\/elementos\/\{elementoId\}/,
+    () => validateOpenApiContract(docWithoutDelete),
+    /Missing operation DELETE \/api\/paralelos\/\{id\}\/elementos\/\{elementoId\}/,
   );
 });
 
-test('P2-7: romper el contrato 3.2 de cuadernillos (Location, maxItems o campo de CuadernilloFase1) hace fallar la verificacion', () => {
-  const docSinLocation = loadFrozenContract();
-  delete docSinLocation.paths['/api/paralelos/{id}/examenes/{examenId}/cuadernillos'].post
+test('P2-7: rejects changes to booklet Location, page limits or the CuadernilloFase1 response', () => {
+  const docWithoutLocation = loadFrozenContract();
+  delete docWithoutLocation.paths['/api/paralelos/{id}/examenes/{examenId}/cuadernillos'].post
     .responses['202'].headers.Location;
-  docSinLocation.components.schemas.CargaCuadernillo.properties.paginas.maxItems = 5;
+  docWithoutLocation.components.schemas.CargaCuadernillo.properties.paginas.maxItems = 5;
 
-  assert.throws(() => validarContratoOpenApi(docSinLocation), (err) => {
+  assert.throws(() => validateOpenApiContract(docWithoutLocation), (err) => {
     assert.match(
       err.message,
-      /POST \/api\/paralelos\/\{id\}\/examenes\/\{examenId\}\/cuadernillos \[202\]: falta la cabecera de respuesta 'Location'/,
+      /POST \/api\/paralelos\/\{id\}\/examenes\/\{examenId\}\/cuadernillos \[202\]: missing response header 'Location'/,
     );
     assert.match(
       err.message,
-      /CargaCuadernillo\.paginas: debe exigir minItems 1 y maxItems 10/,
+      /CargaCuadernillo\.paginas: must require minItems 1 and maxItems 10/,
     );
     return true;
   });
@@ -311,45 +311,45 @@ test('P2-7: romper el contrato 3.2 de cuadernillos (Location, maxItems o campo d
   }
 });
 
-test('4.3B: exige las 23 operaciones del congelado y la descarga autenticada', () => {
+test('4.3B: checks all 23 frozen operations and authenticated downloads', () => {
   const doc = loadFrozenContract();
-  const metodos = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
-  const operaciones = Object.values(doc.paths).flatMap((ruta) =>
-    Object.keys(ruta).filter((metodo) => metodos.includes(metodo)),
+  const methods = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+  const operations = Object.values(doc.paths).flatMap((route) =>
+    Object.keys(route).filter((method) => methods.includes(method)),
   );
-  assert.equal(operaciones.length, 23);
-  assert.deepEqual(validarContratoOpenApi(doc), { ok: true });
+  assert.equal(operations.length, 23);
+  assert.deepEqual(validateOpenApiContract(doc), { ok: true });
 
-  const operacion = doc.paths[RUTA_INFORME].get;
-  operacion.operationId = 'obtenerInforme';
-  operacion.security = [];
-  operacion.parameters.find((param) => param.name === 'cuadernilloId').required = false;
-  delete operacion.responses['503'];
-  operacion.responses['409'].content['application/json'].schema = {
+  const operation = doc.paths[REPORT_ROUTE].get;
+  operation.operationId = 'obtenerInforme';
+  operation.security = [];
+  operation.parameters.find((param) => param.name === 'cuadernilloId').required = false;
+  delete operation.responses['503'];
+  operation.responses['409'].content['application/json'].schema = {
     $ref: '#/components/schemas/ApiErrorDto',
   };
-  assert.throws(() => validarContratoOpenApi(doc), {
+  assert.throws(() => validateOpenApiContract(doc), {
     message:
-      /(?=.*cookie 'sesion_docente')(?=.*operationId 'descargarInformeFase1')(?=.*parámetro 'cuadernilloId')(?=.*\[409\].*ErrorFase1)(?=.*falta la respuesta HTTP 503)/s,
+      /(?=.*cookie 'sesion_docente')(?=.*operationId 'descargarInformeFase1')(?=.*parameter 'cuadernilloId')(?=.*\[409\].*ErrorFase1)(?=.*missing HTTP response 503)/s,
   });
 
-  delete doc.paths[RUTA_INFORME];
+  delete doc.paths[REPORT_ROUTE];
   assert.throws(
-    () => validarContratoOpenApi(doc),
-    (error) => error.message.includes(`Falta la operación GET ${RUTA_INFORME}`),
+    () => validateOpenApiContract(doc),
+    (error) => error.message.includes(`Missing operation GET ${REPORT_ROUTE}`),
   );
 });
 
-test('4.3B: verifica el binario PDF y las tres cabeceras de descarga', () => {
+test('4.3B: validates the PDF binary response and all three download headers', () => {
   const doc = loadFrozenContract();
-  const respuesta = doc.paths[RUTA_INFORME].get.responses['200'];
-  respuesta.content['application/pdf'].schema.format = 'byte';
-  respuesta.headers['Cache-Control'].schema.example = 'public';
-  respuesta.headers['X-Content-Type-Options'].schema.example = 'sniff';
-  delete respuesta.headers['Content-Disposition'];
+  const response = doc.paths[REPORT_ROUTE].get.responses['200'];
+  response.content['application/pdf'].schema.format = 'byte';
+  response.headers['Cache-Control'].schema.example = 'public';
+  response.headers['X-Content-Type-Options'].schema.example = 'sniff';
+  delete response.headers['Content-Disposition'];
 
-  assert.throws(() => validarContratoOpenApi(doc), {
+  assert.throws(() => validateOpenApiContract(doc), {
     message:
-      /(?=.*esquema binario.*application\/pdf)(?=.*falta la cabecera.*Content-Disposition)(?=.*esquema o ejemplo incorrecto.*Cache-Control)(?=.*esquema o ejemplo incorrecto.*X-Content-Type-Options)/s,
+      /(?=.*binary schema.*application\/pdf)(?=.*missing response header.*Content-Disposition)(?=.*invalid schema or example.*Cache-Control)(?=.*invalid schema or example.*X-Content-Type-Options)/s,
   });
 });
