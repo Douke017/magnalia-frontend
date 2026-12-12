@@ -123,30 +123,26 @@ export type ResultadoImportacion = {
     existentes: number;
 };
 
-export type EstadoReferencia = 'EN_COLA' | 'PROCESANDO' | 'LISTA' | 'REQUIERE_REVISION' | 'FALLIDA';
-
-export type ExamenFase1 = {
-    id: string;
-    elementoId: string;
-    titulo: string;
-    puntajeMaximo: number | null;
-    estadoReferencia: EstadoReferencia;
-    actualizadoEn: string;
-};
-
-export type CargaEnunciado = {
-    elementoId: string;
-    titulo: string;
-    archivo: Blob | File;
-    puntajeMaximo?: number;
-};
-
 export type PasoReferencia = {
     numero: number;
     latex: string;
 };
 
+export type ConfirmacionReferencia = {
+    ejercicioId: string;
+    referenciaVersionBase: string;
+    /**
+     * Pasos consecutivos desde 1, en orden de envío, con hasta 32000 caracteres en total.
+     */
+    pasos: Array<PasoReferencia>;
+};
+
+export type EstadoReferencia = 'EN_COLA' | 'PROCESANDO' | 'LISTA' | 'REQUIERE_REVISION' | 'FALLIDA';
+
 export type EjercicioReferencia = {
+    ejercicioId: string;
+    claveEjercicio: string;
+    clavePadre: string | null;
     ejercicio: string;
     pasos: Array<PasoReferencia>;
 };
@@ -167,6 +163,49 @@ export type DetalleExamenFase1 = {
     referenciaVersion: string | null;
     referencia: Array<EjercicioReferencia>;
     incidencia: Array<IncidenciaProceso>;
+};
+
+export type ErrorValidacionReferencia = {
+    statusCode: 400;
+    message: string;
+    codigo: 'SOLICITUD_INVALIDA';
+    paso?: number;
+};
+
+export type ConflictoConfirmacionReferencia = {
+    statusCode: 409;
+    message: string;
+    codigo: 'REFERENCIA_VERSION_OBSOLETA' | 'REFERENCIA_NO_DISPONIBLE' | 'CLAVE_REUTILIZADA';
+    referenciaVersion?: string;
+};
+
+export type ExamenFase1 = {
+    id: string;
+    elementoId: string;
+    titulo: string;
+    puntajeMaximo: number | null;
+    estadoReferencia: EstadoReferencia;
+    actualizadoEn: string;
+};
+
+export type CargaEnunciado = {
+    elementoId: string;
+    titulo: string;
+    archivo: Blob | File;
+    puntajeMaximo?: number;
+};
+
+export type EventoReferenciaExamen = {
+    tipo: 'referencia';
+    examenId: string;
+    cambio: 'estado' | 'version';
+};
+
+export type EventoCuadernilloExamen = {
+    tipo: 'cuadernillo';
+    examenId: string;
+    cuadernilloId: string;
+    cambio: 'recepcion' | 'avance' | 'estado' | 'informe';
 };
 
 export type EstadoCuadernillo = 'EN_COLA' | 'TRANSCRIBIENDO' | 'ESPERA_REFERENCIA' | 'REQUIERE_REVISION' | 'COMPARANDO' | 'GENERANDO_PDF' | 'LISTO' | 'FALLIDO';
@@ -214,6 +253,11 @@ export type DetalleCuadernilloFase1 = {
     paginas: Array<PaginaRecibida>;
     transcripcion: Array<PasoTranscrito>;
     observaciones: Array<ObservacionFase1>;
+    referenciaComparada: {
+        referenciaVersion: string;
+        cuadernilloVersion: number;
+        ejercicios: Array<EjercicioReferencia>;
+    } | null;
     puntajeEstimado: number | null;
     puntajeMaximo: number | null;
     incidencia: Array<IncidenciaProceso>;
@@ -606,6 +650,39 @@ export type ImportarNominaFase1Responses = {
 
 export type ImportarNominaFase1Response = ImportarNominaFase1Responses[keyof ImportarNominaFase1Responses];
 
+export type ConfirmarReferenciaFase1Data = {
+    body: ConfirmacionReferencia;
+    headers: {
+        /**
+         * Repita esta clave y el mismo contenido si se pierde la respuesta. Alcance por docente y examen.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/referencia/confirmaciones';
+};
+
+export type ConfirmarReferenciaFase1Errors = {
+    400: ErrorValidacionReferencia;
+    401: ErrorFase1;
+    404: ErrorFase1;
+    409: ConflictoConfirmacionReferencia;
+    413: ErrorFase1;
+    503: ErrorFase1;
+};
+
+export type ConfirmarReferenciaFase1Error = ConfirmarReferenciaFase1Errors[keyof ConfirmarReferenciaFase1Errors];
+
+export type ConfirmarReferenciaFase1Responses = {
+    201: DetalleExamenFase1;
+};
+
+export type ConfirmarReferenciaFase1Response = ConfirmarReferenciaFase1Responses[keyof ConfirmarReferenciaFase1Responses];
+
 export type ListarExamenesFase1Data = {
     body?: never;
     path: {
@@ -817,6 +894,33 @@ export type ReintentarReferenciaFase1Responses = {
 };
 
 export type ReintentarReferenciaFase1Response = ReintentarReferenciaFase1Responses[keyof ReintentarReferenciaFase1Responses];
+
+export type SeguirExamenFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/eventos';
+};
+
+export type SeguirExamenFase1Errors = {
+    400: ErrorFase1;
+    401: ErrorFase1;
+    404: ErrorFase1;
+};
+
+export type SeguirExamenFase1Error = SeguirExamenFase1Errors[keyof SeguirExamenFase1Errors];
+
+export type SeguirExamenFase1Responses = {
+    /**
+     * Flujo privado autenticado por cookie.
+     */
+    200: string;
+};
+
+export type SeguirExamenFase1Response = SeguirExamenFase1Responses[keyof SeguirExamenFase1Responses];
 
 export type DescargarInformeFase1Data = {
     body?: never;

@@ -31,12 +31,14 @@ h3 {
 }
 
 .exercise,
-.observations-list {
+.observations-list,
+.observation__findings {
   display: grid;
   gap: 8px;
 }
 
-.observations-list {
+.observations-list,
+.observation__findings {
   padding: 0;
   list-style: none;
 }
@@ -51,15 +53,26 @@ h3 {
   border-radius: var(--radius-sm);
 }
 
-.observation-meta {
+.exercise__header,
+.exercise__pages {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
 }
 
-.observation-meta .state-badge {
+.exercise__header {
+  justify-content: space-between;
+}
+
+.observation .state-badge {
+  justify-self: start;
   white-space: normal;
+}
+
+.observation__finding + .observation__finding {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--rule);
 }
 
 button,
@@ -103,8 +116,18 @@ details {
 code {
   font: 0.9rem/1.5 var(--font-mono);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
+.comparison-source,
 .missing-reference {
   color: var(--text-muted);
+}
+
+.panel-title {
+  scroll-margin-top: 6rem;
+}
+.panel-title:focus-visible {
+  outline: 2px solid var(--burgundy-pro);
+  outline-offset: 3px;
 }

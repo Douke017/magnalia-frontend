@@ -228,3 +228,5 @@
     align-self: flex-end;
   }
 }
+
+.capture-panel__thumbnail { width: 4rem; height: 3rem; object-fit: contain; border-radius: .25rem; background: var(--surface-subtle); }

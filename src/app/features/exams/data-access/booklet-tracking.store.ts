@@ -6,6 +6,7 @@ import {
   catchError,
   exhaustMap,
   filter,
+  forkJoin,
   finalize,
   from,
   fromEvent,
@@ -17,19 +18,18 @@ import {
   timer,
 } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
-import type { InscripcionFase1 as Phase1Enrollment } from '../../../core/contracts/openapi.generated';
-import {
-  readHttpError,
-  readHttpErrorAsync,
-} from '../../../core/http/http-error.util';
+import type {
+  ElementoFase1,
+  InscripcionFase1 as Phase1Enrollment,
+} from '../../../core/contracts/openapi.generated';
+import { readHttpError, readHttpErrorAsync } from '../../../core/http/http-error.util';
 import { SectionsApiService } from '../../sections/data-access/sections-api.service';
+import type { SectionSummary } from '../../sections/data-access/section-summary.model';
 import { ExamsApiService } from './exams-api.service';
-import {
-  type Phase1BookletDetail,
-  type Phase1ExamDetail,
-  BOOKLET_STATUS_DISPLAY,
-} from './exams-contract.types';
+import type { ExamStatementPreviewState } from './exam-detail.store';
+import { type Phase1BookletDetail, type Phase1ExamDetail } from './exams-contract.types';
 import { POLLING_INTERVAL_MS } from './polling-interval.token';
+import { EXAM_UPDATES } from './reference-iteration.ports';
 
 export type BookletDetailState =
   | { readonly type: 'loading' }
@@ -80,7 +80,10 @@ export class BookletTrackingStore {
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly pollingIntervalMs = inject(POLLING_INTERVAL_MS);
-  private readonly cancelarContext$ = new Subject<void>();
+  private readonly updates = inject(EXAM_UPDATES, { optional: true });
+  private readonly scope$ = new Subject<BookletContext | null>();
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
+  private readonly cancelContext$ = new Subject<void>();
 
   private readonly loadDetail$ = new Subject<{
     readonly context: BookletContext;
@@ -92,6 +95,8 @@ export class BookletTrackingStore {
     readonly examId: string;
   }>();
   private readonly loadRoster$ = new Subject<string>();
+  private readonly loadAcademicContext$ = new Subject<string>();
+  private readonly loadStatement$ = new Subject<BookletContext | null>();
   private readonly loadPage$ = new Subject<{
     readonly context: BookletContext;
     readonly number: number;
@@ -103,10 +108,11 @@ export class BookletTrackingStore {
     type: 'loading',
   });
   private readonly _exam = signal<Phase1ExamDetail | null>(null);
+  private readonly _section = signal<SectionSummary | null>(null);
+  private readonly elements = signal<readonly ElementoFase1[]>([]);
+  private readonly _statement = signal<ExamStatementPreviewState>({ type: 'idle' });
   private readonly _roster = signal<readonly Phase1Enrollment[]>([]);
-  private readonly _pagesPreview = signal<
-    Readonly<Record<number, PagePreviewState>>
-  >({});
+  private readonly _pagesPreview = signal<Readonly<Record<number, PagePreviewState>>>({});
   private readonly _retry = signal<BookletRetryState>({
     type: 'idle',
   });
@@ -119,6 +125,11 @@ export class BookletTrackingStore {
 
   readonly detail = this._detail.asReadonly();
   readonly exam = this._exam.asReadonly();
+  readonly section = this._section.asReadonly();
+  readonly nameElement = computed(
+    () => this.elements().find(({ id }) => id === this._exam()?.elementoId)?.nombre,
+  );
+  readonly statement = this._statement.asReadonly();
   readonly pagesPreview = this._pagesPreview.asReadonly();
   readonly retry = this._retry.asReadonly();
   readonly downloadReport = this._downloadReport.asReadonly();
@@ -130,19 +141,7 @@ export class BookletTrackingStore {
     if (state.type !== 'loaded') {
       return null;
     }
-    return (
-      this._roster().find(
-        (item) => item.id === state.booklet.inscripcionId,
-      ) ?? null
-    );
-  });
-
-  readonly activeProcess = computed(() => {
-    const state = this._detail();
-    if (state.type !== 'loaded') {
-      return false;
-    }
-    return BOOKLET_STATUS_DISPLAY[state.booklet.estado].active;
+    return this._roster().find((item) => item.id === state.booklet.inscripcionId) ?? null;
   });
 
   readonly canRetry = computed(() => {
@@ -180,15 +179,17 @@ export class BookletTrackingStore {
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.revokeUrls();
+      this.clearStatement();
     });
 
     toObservable(this.authStore.hideAcademicContent)
       .pipe(filter(Boolean), takeUntilDestroyed())
       .subscribe(() => {
-        this.cancelarContext$.next();
+        this.cancelContext$.next();
         this.revokeUrls();
         this._pagesPreview.set({});
         this._downloadReport.set({ type: 'idle' });
+        this.closeStatement();
       });
 
     this.loadDetail$
@@ -199,11 +200,10 @@ export class BookletTrackingStore {
           }
           const currentState = this._detail();
           const sameBookletLoaded =
-            currentState.type === 'loaded' &&
-            currentState.booklet.id === context.bookletId;
+            currentState.type === 'loaded' && currentState.booklet.id === context.bookletId;
 
+          this._refreshingDetail.set(true);
           if (manual) {
-            this._refreshingDetail.set(true);
             this._refreshError.set(null);
           } else if (!silent && !sameBookletLoaded) {
             this._detail.set({ type: 'loading' });
@@ -211,11 +211,7 @@ export class BookletTrackingStore {
           }
 
           return this.examsApi
-            .getBooklet(
-              context.sectionId,
-              context.examId,
-              context.bookletId,
-            )
+            .getBooklet(context.sectionId, context.examId, context.bookletId)
             .pipe(
               tap((booklet) => {
                 const wasInitial = !silent && !sameBookletLoaded;
@@ -230,8 +226,7 @@ export class BookletTrackingStore {
                   this._downloadReport.set({ type: 'idle' });
                 }
                 const stageChange =
-                  currentState.type === 'loaded' &&
-                  currentState.booklet.estado !== booklet.estado;
+                  currentState.type === 'loaded' && currentState.booklet.estado !== booklet.estado;
                 const needsReference =
                   booklet.estado === 'COMPARANDO' ||
                   booklet.estado === 'GENERANDO_PDF' ||
@@ -250,6 +245,8 @@ export class BookletTrackingStore {
                 }
                 if (wasInitial) {
                   this.loadRoster$.next(context.sectionId);
+                  this.loadAcademicContext$.next(context.sectionId);
+                  if (!this.authStore.hideAcademicContent()) this.scope$.next(context);
                 }
               }),
               catchError((err: unknown) => {
@@ -278,13 +275,11 @@ export class BookletTrackingStore {
                 }
                 this._detail.set({
                   type: 'error',
-                  message:
-                    errorHttp.message ??
-                    'No se pudo consultar el estado del cuadernillo.',
+                  message: errorHttp.message ?? 'No se pudo consultar el estado del cuadernillo.',
                 });
                 return EMPTY;
               }),
-              takeUntil(this.cancelarContext$),
+              takeUntil(this.cancelContext$),
             );
         }),
         takeUntilDestroyed(),
@@ -305,7 +300,7 @@ export class BookletTrackingStore {
               }
               return EMPTY;
             }),
-            takeUntil(this.cancelarContext$),
+            takeUntil(this.cancelContext$),
           );
         }),
         takeUntilDestroyed(),
@@ -326,7 +321,61 @@ export class BookletTrackingStore {
               }
               return EMPTY;
             }),
-            takeUntil(this.cancelarContext$),
+            takeUntil(this.cancelContext$),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+
+    this.loadAcademicContext$
+      .pipe(
+        switchMap((id) => {
+          const recover = (error: unknown) => {
+            if (readHttpError(error).status === 401) this.authStore.redirectOnUnauthorized();
+            return [null];
+          };
+          return forkJoin({
+            section: this.sectionsApi.getSection(id).pipe(catchError(recover)),
+            elements: this.sectionsApi.listElements(id).pipe(catchError(recover)),
+          }).pipe(takeUntil(this.cancelContext$));
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ section, elements }) => {
+        if (this.authStore.hideAcademicContent()) return;
+        this._section.set(section);
+        this.elements.set(elements ?? []);
+      });
+
+    this.loadStatement$
+      .pipe(
+        switchMap((context) => {
+          this.clearStatement();
+          if (!context || this.authStore.hideAcademicContent()) return EMPTY;
+          this._statement.set({ type: 'loading' });
+          return this.examsApi.getExamStatement(context.sectionId, context.examId).pipe(
+            tap((blob) =>
+              this._statement.set({
+                type: 'ready',
+                url: URL.createObjectURL(blob),
+                mime: blob.type,
+                isPdf: blob.type === 'application/pdf',
+              }),
+            ),
+            catchError((error: unknown) =>
+              from(readHttpErrorAsync(error)).pipe(
+                tap(({ status, message }) => {
+                  if (status === 401) this.authStore.redirectOnUnauthorized();
+                  else
+                    this._statement.set({
+                      type: 'error',
+                      message: message ?? 'No se pudo abrir el enunciado original.',
+                    });
+                }),
+              ),
+            ),
+            takeUntil(this.cancelContext$),
           );
         }),
         takeUntilDestroyed(),
@@ -344,12 +393,7 @@ export class BookletTrackingStore {
             [number]: { type: 'loading' },
           }));
           return this.examsApi
-            .getBookletPage(
-              context.sectionId,
-              context.examId,
-              context.bookletId,
-              number,
-            )
+            .getBookletPage(context.sectionId, context.examId, context.bookletId, number)
             .pipe(
               tap((blob) => {
                 if (this.authStore.hideAcademicContent()) {
@@ -376,16 +420,14 @@ export class BookletTrackingStore {
                       ...prev,
                       [number]: {
                         type: 'error',
-                        message:
-                          errorHttp.message ??
-                          'No se pudo cargar la fotografía original.',
+                        message: errorHttp.message ?? 'No se pudo cargar la fotografía original.',
                       },
                     }));
                     return EMPTY;
                   }),
                 ),
               ),
-              takeUntil(this.cancelarContext$),
+              takeUntil(this.cancelContext$),
             );
         }),
         takeUntilDestroyed(),
@@ -400,18 +442,11 @@ export class BookletTrackingStore {
           }
           this._retry.set({ type: 'submitting' });
           return this.examsApi
-            .retryBooklet(
-              context.sectionId,
-              context.examId,
-              context.bookletId,
-            )
+            .retryBooklet(context.sectionId, context.examId, context.bookletId)
             .pipe(
               tap((updated) => {
                 const currentState = this._detail();
-                if (
-                  currentState.type === 'loaded' &&
-                  currentState.booklet.id === updated.id
-                ) {
+                if (currentState.type === 'loaded' && currentState.booklet.id === updated.id) {
                   this._detail.set({
                     type: 'loaded',
                     booklet: {
@@ -431,10 +466,7 @@ export class BookletTrackingStore {
                   this.authStore.redirectOnUnauthorized();
                   return EMPTY;
                 }
-                if (
-                  errorHttp.status === 409 &&
-                  errorHttp.code === 'REINTENTO_NO_DISPONIBLE'
-                ) {
+                if (errorHttp.status === 409 && errorHttp.code === 'REINTENTO_NO_DISPONIBLE') {
                   this._retry.set({ type: 'idle' });
                   this.loadDetail$.next({ context, silent: true });
                   return EMPTY;
@@ -442,12 +474,11 @@ export class BookletTrackingStore {
                 this._retry.set({
                   type: 'error',
                   message:
-                    errorHttp.message ??
-                    'No se pudo solicitar el reintento del cuadernillo.',
+                    errorHttp.message ?? 'No se pudo solicitar el reintento del cuadernillo.',
                 });
                 return EMPTY;
               }),
-              takeUntil(this.cancelarContext$),
+              takeUntil(this.cancelContext$),
             );
         }),
         takeUntilDestroyed(),
@@ -505,7 +536,7 @@ export class BookletTrackingStore {
                   }),
                 ),
               ),
-              takeUntil(this.cancelarContext$),
+              takeUntil(this.cancelContext$),
               finalize(() => {
                 if (this._downloadReport().type === 'downloading') {
                   this._downloadReport.set({ type: 'idle' });
@@ -519,26 +550,50 @@ export class BookletTrackingStore {
 
     const ticks$ =
       typeof window !== 'undefined'
-        ? merge(
-            timer(this.pollingIntervalMs, this.pollingIntervalMs),
-            fromEvent(window, 'focus'),
-          )
+        ? merge(timer(this.pollingIntervalMs, this.pollingIntervalMs), fromEvent(window, 'online'))
         : timer(this.pollingIntervalMs, this.pollingIntervalMs);
 
-    ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (
-        !this.currentContext ||
-        !this.activeProcess() ||
-        this._refreshingDetail() ||
-        this.authStore.hideAcademicContent()
-      ) {
-        return;
-      }
-      this.loadDetail$.next({
-        context: this.currentContext,
-        silent: true,
+    this.scope$
+      .pipe(
+        switchMap((context) =>
+          context && this.updates
+            ? this.updates.watch(context).pipe(
+                takeUntil(this.logout$),
+                catchError(() => EMPTY),
+              )
+            : EMPTY,
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => {
+        const context = this.currentContext;
+        if (!context || this.authStore.hideAcademicContent() || this._detail().type !== 'loaded')
+          return;
+        if (
+          event.type === 'reconnected' ||
+          (event.type === 'booklet' && event.bookletId === context.bookletId)
+        ) {
+          this.loadDetail$.next({ context, silent: true });
+        }
+        if (event.type !== 'booklet' && this._exam()?.estadoReferencia !== 'LISTA')
+          this.loadExam$.next(context);
       });
-    });
+
+    if (!this.updates)
+      ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+        if (
+          !this.currentContext ||
+          this._detail().type !== 'loaded' ||
+          this._refreshingDetail() ||
+          this.authStore.hideAcademicContent()
+        ) {
+          return;
+        }
+        this.loadDetail$.next({
+          context: this.currentContext,
+          silent: true,
+        });
+      });
   }
 
   load(sectionId: string, examId: string, bookletId: string): void {
@@ -552,7 +607,8 @@ export class BookletTrackingStore {
       this.currentContext.bookletId !== cId;
 
     if (change) {
-      this.cancelarContext$.next();
+      this.scope$.next(null);
+      this.cancelContext$.next();
       this.revokeUrls();
       this._pagesPreview.set({});
       this._retry.set({ type: 'idle' });
@@ -560,6 +616,9 @@ export class BookletTrackingStore {
       this._refreshingDetail.set(false);
       this._refreshError.set(null);
       this._exam.set(null);
+      this._section.set(null);
+      this.elements.set([]);
+      this.closeStatement();
       this._roster.set([]);
       this._detail.set({ type: 'loading' });
     }
@@ -577,6 +636,21 @@ export class BookletTrackingStore {
     };
     this.currentContext = context;
     this.loadDetail$.next({ context, silent: false });
+  }
+
+  openStatement(): void {
+    if (this.currentContext && this._statement().type !== 'loading')
+      this.loadStatement$.next(this.currentContext);
+  }
+
+  closeStatement(): void {
+    this.loadStatement$.next(null);
+  }
+
+  private clearStatement(): void {
+    const statement = this._statement();
+    if (statement.type === 'ready') URL.revokeObjectURL(statement.url);
+    this._statement.set({ type: 'idle' });
   }
 
   refreshState(): void {

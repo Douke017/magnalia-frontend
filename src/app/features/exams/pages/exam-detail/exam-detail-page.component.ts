@@ -3,6 +3,8 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  ElementRef,
+  viewChild,
   computed,
   inject,
   signal,
@@ -11,12 +13,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
+import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
 import {
   type BookletUploadPayload,
   BOOKLET_STATUS_DISPLAY,
   REFERENCE_STATUS_DISPLAY,
 } from '../../data-access/exams-contract.types';
 import { ExamDetailStore } from '../../data-access/exam-detail.store';
+import { ReferencePanelComponent } from '../../ui/reference-panel/reference-panel.component';
+import { ExamStatementDialogComponent } from '../../ui/exam-statement-dialog.component';
 import { BookletCapturePanelComponent } from '../../ui/booklet-capture-panel/booklet-capture-panel.component';
 
 interface BookletListItem {
@@ -35,6 +40,9 @@ interface BookletListItem {
     RouterLink,
     QueryStateComponent,
     BookletCapturePanelComponent,
+    ReferencePanelComponent,
+    ExamStatementDialogComponent,
+    SectionNavigationDirective,
   ],
   providers: [ExamDetailStore],
   templateUrl: './exam-detail-page.component.html',
@@ -45,6 +53,20 @@ export class ExamDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ExamDetailStore);
+  private readonly statementButton = viewChild<ElementRef<HTMLButtonElement>>('statementButton');
+
+  protected readonly sections = [
+    { id: 'solucion-referencia', label: 'Solución de referencia' },
+    { id: 'capturar-cuadernillo', label: 'Capturar cuadernillo' },
+    { id: 'cuadernillos-recibidos', label: 'Cuadernillos recibidos' },
+  ] as const;
+  protected readonly sectionIds = this.sections.map(({ id }) => id);
+
+  protected readonly scope = computed(() => ({ sectionId: this.sectionId(), examId: this.examId() }));
+  protected closeStatement(): void {
+    this.store.closeExamStatement();
+    this.statementButton()?.nativeElement.focus({ preventScroll: true });
+  }
 
   protected readonly sectionId = signal('');
   protected readonly examId = signal('');

@@ -10,9 +10,10 @@ import {
   convertToParamMap,
   provideRouter,
 } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import type { Phase1ExamDetail } from '../../data-access/exams-contract.types';
+import { EXAM_UPDATES, type ExamUpdate } from '../../data-access/reference-iteration.ports';
 import { POLLING_INTERVAL_MS } from '../../data-access/polling-interval.token';
 import { ExamDetailPageComponent } from './exam-detail-page.component';
 
@@ -64,11 +65,13 @@ async function awaitSignatureRead(): Promise<void> {
 
 describe('ExamDetailPageComponent', () => {
   let httpTesting: HttpTestingController;
+  let updates$: Subject<ExamUpdate>;
   let router: Router;
   let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let queryParamMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   beforeEach(() => {
+    updates$ = new Subject();
     paramMap$ = new BehaviorSubject(
       convertToParamMap({ id: SECTION_ID, examenId: EXAM_ID }),
     );
@@ -80,6 +83,7 @@ describe('ExamDetailPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: EXAM_UPDATES, useValue: { watch: () => updates$ } },
         { provide: POLLING_INTERVAL_MS, useValue: 600_000 },
         {
           provide: ActivatedRoute,
@@ -99,6 +103,54 @@ describe('ExamDetailPageComponent', () => {
     httpTesting.verify();
   });
 
+  function flushSection(): void {
+    httpTesting.expectOne('/api/paralelos/' + SECTION_ID).flush({
+      id: SECTION_ID,
+      materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
+      designacion: 'Paralelo 1',
+      semestre: { periodo: '1-2026' },
+    });
+  }
+
+  it('loads a booklet into an initially empty list and reconciles after reconnecting', () => {
+    const fixture = TestBed.createComponent(ExamDetailPageComponent);
+    fixture.detectChanges();
+    const examUrl = '/api/paralelos/' + SECTION_ID + '/examenes/' + EXAM_ID;
+    httpTesting.expectOne(examUrl).flush(QUEUED_DETAIL);
+    flushSection();
+    httpTesting.expectOne('/api/paralelos/' + SECTION_ID + '/elementos').flush([]);
+    httpTesting.expectOne('/api/paralelos/' + SECTION_ID + '/nomina').flush([]);
+    httpTesting.expectOne(examUrl + '/cuadernillos').flush([]);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[data-testid="booklets-empty"]')).not.toBeNull();
+    const navigation = page.querySelector('[aria-label="Secciones del examen"]')!;
+    const capture = navigation.querySelector<HTMLButtonElement>('[aria-controls="capturar-cuadernillo"]')!;
+    expect(navigation.querySelector('[aria-current="location"]')?.textContent).toContain('Solución');
+    capture.click();
+    fixture.detectChanges();
+    expect(navigation.querySelectorAll('[aria-current="location"]')).toHaveLength(1);
+    expect(navigation.querySelector('[aria-current="location"]')).toBe(capture);
+
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
+    const booklet = {
+      id: BOOKLET_ID, inscripcionId: ENROLLMENT_ID, version: 1,
+      estado: 'EN_COLA', actualizadoEn: QUEUED_DETAIL.actualizadoEn,
+    };
+    httpTesting.expectOne(examUrl + '/cuadernillos').flush([booklet]);
+    fixture.detectChanges();
+    expect(page.querySelector('[data-testid="list-booklets"]')?.textContent).toContain('Recibido en cola');
+
+    updates$.next({ type: 'reconnected' });
+    httpTesting.expectOne(examUrl).flush({ ...QUEUED_DETAIL, estadoReferencia: 'LISTA' });
+    httpTesting.expectOne(examUrl + '/cuadernillos').flush([{ ...booklet, estado: 'LISTO' }]);
+    fixture.detectChanges();
+    expect(page.querySelector('[data-testid="state-reference-badge"]')?.textContent).toContain('Referencia lista');
+    expect(page.querySelector('[data-testid="list-booklets"]')?.textContent).toContain('Listo');
+    fixture.destroy();
+    expect(updates$.observed).toBe(false);
+  });
+
   it('allows page capture and reordering while the reference is queued, reuses the idempotency key and navigates on 202', async () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
@@ -107,6 +159,7 @@ describe('ExamDetailPageComponent', () => {
     httpTesting
       .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
       .flush(QUEUED_DETAIL);
+    flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([
       { id: ELEMENT_ID, nombre: 'Límites y continuidad' },
     ]);
@@ -252,6 +305,7 @@ describe('ExamDetailPageComponent', () => {
           },
         ],
       });
+    flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
     httpTesting
@@ -327,6 +381,7 @@ describe('ExamDetailPageComponent', () => {
       httpTesting
         .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
         .flush(QUEUED_DETAIL);
+      flushSection();
       httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
       httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
         {
@@ -386,13 +441,14 @@ describe('ExamDetailPageComponent', () => {
       fixture.detectChanges();
 
       expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:enunciado-privado');
+      expect(document.activeElement?.getAttribute('data-testid')).toBe('btn-view-exam-statement');
     } finally {
       createObjectUrlSpy.mockRestore();
       revokeObjectUrlSpy.mockRestore();
     }
   });
 
-  it('keeps capture mounted and retains the manually selected student and photos during a status refresh', async () => {
+  it('keeps capture and the selected student through reference events and a transient error', async () => {
     const otherId = '10000000-0000-4000-8000-000000000002';
     queryParamMap$.next(convertToParamMap({ inscripcionId: ENROLLMENT_ID }));
 
@@ -402,6 +458,7 @@ describe('ExamDetailPageComponent', () => {
     httpTesting
       .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
       .flush(QUEUED_DETAIL);
+    flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
       {
@@ -442,17 +499,13 @@ describe('ExamDetailPageComponent', () => {
         ?.textContent,
     ).toContain('hoja-luis.png');
 
-    const btnRefresh = fixture.nativeElement.querySelector(
-      '[data-testid="btn-refresh-exam"]',
-    ) as HTMLButtonElement;
-    btnRefresh.click();
+    updates$.next({ type: 'reference' });
     fixture.detectChanges();
 
     // The panel keeps the draft and manually selected student while the GET is pending.
     const refreshGet = httpTesting.expectOne(
       `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`,
     );
-    expect(btnRefresh.disabled).toBe(true);
     expect(
       (
         fixture.nativeElement.querySelector(
@@ -472,7 +525,6 @@ describe('ExamDetailPageComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(btnRefresh.disabled).toBe(false);
     expect(
       (
         fixture.nativeElement.querySelector(
@@ -485,7 +537,7 @@ describe('ExamDetailPageComponent', () => {
         ?.textContent,
     ).toContain('hoja-luis.png');
 
-    btnRefresh.click();
+    updates$.next({ type: 'reference' });
     fixture.detectChanges();
 
     const manualGet = httpTesting.expectOne(
@@ -512,7 +564,7 @@ describe('ExamDetailPageComponent', () => {
       fixture.nativeElement.querySelector(
         '[data-testid="error-refresh-exam"]',
       )?.textContent,
-    ).toContain('indisponible');
+    ).toBeUndefined();
     expect(
       (
         fixture.nativeElement.querySelector(
@@ -533,6 +585,7 @@ describe('ExamDetailPageComponent', () => {
     httpTesting
       .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
       .flush(QUEUED_DETAIL);
+    flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
     httpTesting
@@ -624,6 +677,7 @@ describe('ExamDetailPageComponent', () => {
     httpTesting
       .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
       .flush(QUEUED_DETAIL);
+    flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
       {

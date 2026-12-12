@@ -1,0 +1,45 @@
+<div class="preview" aria-label="Vista previa del paso">
+  <app-math-expression [nodes]="preview()" [selected]="active()?.node" />
+</div>
+@if (active(); as fragment) {
+  <label class="field">
+    {{ fragment.label }} · {{ position() + 1 }} de {{ fragments().length }}
+    <input
+      #editorInput
+      type="text"
+      [value]="fragment.node.value"
+      [disabled]="disabled()"
+      (input)="edit($event)"
+      (keydown)="navigate($event)"
+    />
+  </label>
+  <div class="controls">
+    <button type="button" [disabled]="disabled() || position() === 0" (click)="move(-1)">
+      Fragmento anterior
+    </button>
+    <button
+      type="button"
+      [disabled]="disabled() || position() + 1 === fragments().length"
+      (click)="move(1)"
+    >
+      Siguiente fragmento
+    </button>
+    <button type="button" [disabled]="disabled()" (click)="remove()">Borrar fragmento</button>
+    @if (fragment.structure) {
+      <button type="button" [disabled]="disabled()" (click)="remove(true)">
+        Quitar estructura
+      </button>
+    }
+  </div>
+}
+<div class="controls">
+  <label class="field">
+    Tipo de contenido
+    <select [value]="insertion()" [disabled]="disabled()" (change)="selectInsertion($event)">
+      @for (tool of tools; track tool.kind) {
+        <option [value]="tool.kind">{{ tool.label }}</option>
+      }
+    </select>
+  </label>
+  <button #insertButton type="button" [disabled]="disabled()" (click)="insert()">Insertar</button>
+</div>

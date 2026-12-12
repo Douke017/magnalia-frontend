@@ -1,0 +1,210 @@
+<section aria-labelledby="solucion-referencia" data-testid="block-reference">
+  <header>
+    <h2 id="solucion-referencia" tabindex="-1">Solución de referencia</h2>
+    <p>{{ entries().length }} {{ entries().length === 1 ? 'entrada' : 'entradas' }}</p>
+    @if (exam().referenciaVersion; as version) {
+      <p class="version">
+        Versión vigente <span data-testid="reference-version">{{ version }}</span>
+      </p>
+    }
+    @if (confirmed()) {
+      <p role="status">Edición confirmada. La nueva versión está vigente.</p>
+    }
+  </header>
+
+  @if (entries().length) {
+    <nav
+      class="index"
+      aria-label="Índice de ejercicios"
+      [appSectionNavigation]="indexTargets()"
+      #navigation="sectionNavigation"
+    >
+      @for (group of index(); track group.entries[0].anchor) {
+        <div class="index-group">
+          @if (group.headingAnchor; as headingAnchor) {
+            <button
+              type="button"
+              class="section-nav__button"
+              [attr.aria-controls]="headingAnchor"
+              [attr.aria-current]="navigation.current() === headingAnchor ? 'location' : null"
+              (click)="navigation.goTo(headingAnchor)"
+            >
+              Ejercicio {{ group.parent }}
+            </button>
+          }
+          @for (entry of group.entries; track entry.anchor) {
+            <button
+              type="button"
+              class="section-nav__button"
+              [attr.aria-controls]="entry.anchor"
+              [attr.aria-current]="navigation.current() === entry.anchor ? 'location' : null"
+              (click)="navigation.goTo(entry.anchor)"
+            >
+              @if (group.hasSubparts && !entry.exercise.clavePadre) {
+                Ejercicio {{ group.parent }}
+              } @else {
+                {{ entry.exercise.ejercicio }}
+              }
+            </button>
+          }
+        </div>
+      }
+    </nav>
+    <div class="exercises">
+      @for (group of index(); track group.entries[0].anchor) {
+        <section class="exercise-group">
+          @if (group.headingAnchor; as headingAnchor) {
+            <h3 [id]="headingAnchor" tabindex="-1">Ejercicio {{ group.parent }}</h3>
+          }
+          @for (entry of group.entries; track entry.anchor) {
+            <article class="exercise" tabindex="-1" [id]="entry.anchor">
+              <header class="exercise-header">
+                <h3>{{ entry.exercise.ejercicio }}</h3>
+                @if (!readingEntry(entry) && exam().referenciaVersion) {
+                  <button
+                    type="button"
+                    [disabled]="!!draft()"
+                    [attr.aria-label]="'Modificar ' + entry.exercise.ejercicio"
+                    (click)="modify(entry)"
+                  >
+                    Modificar
+                  </button>
+                }
+              </header>
+              <div class="exercise-content" [class.editing]="readingEntry(entry)">
+                <section class="current" aria-label="Solución vigente">
+                  @if (readingEntry(entry)) {
+                    <h4>Solución vigente</h4>
+                  }
+                  <ol>
+                    @for (step of entry.exercise.pasos; track step.numero) {
+                      <li>
+                        <strong>Paso {{ step.numero }}</strong>
+                        <app-math-expression
+                          [expression]="step.latex"
+                          originalLabel="Ver enunciado original"
+                          (showOriginal)="openStatement.emit()"
+                        />
+                      </li>
+                    }
+                  </ol>
+                </section>
+                @if (readingEntry(entry)) {
+                  <ng-container [ngTemplateOutlet]="editor" />
+                }
+              </div>
+            </article>
+          }
+        </section>
+      }
+    </div>
+  } @else {
+    <p>La solución aparecerá aquí cuando esté disponible.</p>
+  }
+
+  @if (conflicting() && !latestEntry()) {
+    <ng-container [ngTemplateOutlet]="editor" />
+  }
+</section>
+
+<ng-template #editor>
+  @if (draft(); as editing) {
+    <section class="editor" [attr.aria-label]="'Edición de ' + editing.entry.exercise.ejercicio">
+      <h4 #editorHeading tabindex="-1">Borrador · {{ editing.entry.exercise.ejercicio }}</h4>
+      @if (!available) {
+        <p role="status">
+          La confirmación aún no está disponible. Puedes editar el borrador en esta pantalla.
+        </p>
+      }
+      @if (conflicting()) {
+        <p role="alert">
+          Hay una versión más reciente. Revisa la solución vigente antes de aplicar tu borrador.
+        </p>
+        @if (latestEntry()) {
+          <button type="button" [disabled]="saving()" (click)="keepDraftOnLatest()">
+            Aplicar borrador a la versión vigente
+          </button>
+        }
+      }
+      <label class="step-picker">
+        Paso a editar
+        <select [value]="activeStep()" [disabled]="saving()" (change)="selectStep($event)">
+          @for (step of editing.steps; track step.original.numero) {
+            <option [value]="step.original.numero">
+              Paso {{ step.original.numero }}{{ step.collision ? ' · conflicto' : '' }}
+            </option>
+          }
+        </select>
+      </label>
+      @for (step of editing.steps; track step.original.numero) {
+        @if (activeStep() === step.original.numero) {
+          @if (step.nodes; as nodes) {
+            <app-equation-editor
+              [nodes]="nodes"
+              [disabled]="saving()"
+              (edited)="step.edited = true"
+            />
+          } @else {
+            <app-math-expression
+              [expression]="step.original.latex"
+              originalLabel="Ver enunciado original"
+              (showOriginal)="openStatement.emit()"
+            />
+            <button type="button" [disabled]="saving()" (click)="replaceStep(step)">
+              Reemplazar paso
+            </button>
+          }
+        }
+        @if (step.collision) {
+          <div class="step-conflict">
+            <p role="alert">
+              El paso {{ step.original.numero }} cambió en ambas sesiones. Elige qué contenido
+              conservar.
+            </p>
+            <p>Vigente <app-math-expression [expression]="step.original.latex" /></p>
+            @if (step.nodes; as nodes) {
+              <p>Tu borrador <app-math-expression [nodes]="nodes" /></p>
+            }
+            <div class="actions">
+              <button type="button" [disabled]="saving()" (click)="resolveStep(step, false)">
+                Conservar vigente
+              </button>
+              <button type="button" [disabled]="saving()" (click)="resolveStep(step, true)">
+                Conservar mi edición
+              </button>
+            </div>
+          </div>
+        }
+      }
+      @for (step of unresolved(); track step.original.numero) {
+        <div class="step-conflict">
+          <p role="alert">
+            El paso {{ step.original.numero }} de tu borrador ya no existe en la versión vigente.
+          </p>
+          @if (step.nodes; as nodes) {
+            <app-math-expression [nodes]="nodes" />
+          }
+          <button type="button" (click)="discardRemovedStep(step)">
+            Descartar edición de ese paso
+          </button>
+        </div>
+      }
+      @if (message()) {
+        <p role="alert">{{ message() }}</p>
+      }
+      <div class="actions">
+        <button
+          type="button"
+          class="primary"
+          [disabled]="
+            !available || saving() || conflicting() || unresolved().length > 0 || hasCollisions()
+          "
+          (click)="confirm()"
+        >
+          {{ saving() ? 'Confirmando…' : 'Confirmar' }}
+        </button>
+        <button type="button" [disabled]="saving()" (click)="cancel()">Cancelar</button>
+      </div>
+    </section>
+  }
+</ng-template>

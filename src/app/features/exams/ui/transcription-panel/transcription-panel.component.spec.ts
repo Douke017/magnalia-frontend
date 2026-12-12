@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import type { TranscribedStep } from '../../data-access/exams-contract.types';
 import { TranscriptionPanelComponent } from './transcription-panel.component';
 
@@ -16,20 +17,17 @@ describe('TranscriptionPanelComponent', () => {
 
     const panel: HTMLElement = fixture.nativeElement;
     const exercises = Array.from(panel.querySelectorAll('.exercise'));
-    expect(
-      exercises.map((exercise) => exercise.querySelector('h3')?.textContent?.trim()),
-    ).toEqual(['Ejercicio A', 'Ejercicio B']);
-    const rows = Array.from(exercises[0].querySelectorAll('li'));
-    expect(rows.map((row) => row.querySelector('strong')?.textContent?.trim())).toEqual([
-      'Paso 1',
-      'Paso 2',
-      'Paso 3',
+    expect(exercises.map((exercise) => exercise.querySelector('h3')?.textContent?.trim())).toEqual([
+      'Ejercicio A',
+      'Ejercicio B',
     ]);
-    expect(rows[0].textContent).toContain('Lectura legible');
+    const rows = Array.from(exercises[0].querySelectorAll('li'));
+    expect(rows[0].querySelector('math')?.textContent).toBe('2x=4');
+    expect(exercises[0].textContent).not.toMatch(/Paso\s+\d+/u);
     expect(rows[1].textContent).toContain('Lectura dudosa');
-    expect(rows[1].querySelector('code')?.textContent).toBe('x=2');
+    expect(rows[1].querySelector('math')?.textContent).toBe('x=2');
     expect(rows[2].textContent).toContain('Fragmento ilegible / no transcrito');
-    expect(rows[2].querySelector('code')).toBeNull();
+    expect(rows[2].querySelector('math')).toBeNull();
   });
 
   it('emits the manuscript page and highlights the page selected by the parent', () => {
@@ -44,9 +42,11 @@ describe('TranscriptionPanelComponent', () => {
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    const buttons = Array.from(panel.querySelectorAll('button'));
-    expect(buttons[1].getAttribute('aria-label')).toBe('Ver página 2, paso 2, Ejercicio A');
-    expect(panel.querySelector('[aria-current]')).toBeNull();
+    const buttons = Array.from(
+      panel.querySelectorAll<HTMLButtonElement>('.exercise__pages button'),
+    );
+    expect(buttons[1].getAttribute('aria-label')).toBe('Ver página 2 · Ejercicio A');
+    expect(panel.querySelector('[aria-current="page"]')).toBeNull();
     buttons[1].click();
     expect(pages).toEqual([2]);
 
@@ -57,5 +57,125 @@ describe('TranscriptionPanelComponent', () => {
     fixture.componentRef.setInput('activePage', 2);
     fixture.detectChanges();
     expect(panel.querySelector('[aria-current="page"]')).toBe(buttons[1]);
+  });
+
+  it('renders formulas and keeps the original page available at the exercise header', () => {
+    const formulas = [
+      String.raw`\lim_{x \to \infty} \left(\frac{3x^2 + x - 1}{3x^2 - 2}\right)^{2x+1} \longrightarrow \left(1 + \frac{1}{n}\right)^n`,
+      String.raw`\begin{array}{l|l} 3x^2 + x - 1 & 3x^2 + 0 - 2 \\ -3x^2 \; 0 + 2 & 1 \\ \hline x + 1 & \end{array}`,
+      String.raw`\lim_{x \to 0} \frac{\sqrt{1+x} - \sqrt{1-x}}{x} = \lim_{x \to 0} \frac{\sqrt{1+0} - \sqrt{1-0}}{0} = \frac{0}{0} \to \text{indeterminacion\text{}}`,
+      String.raw`f(t) = \begin{cases} \frac{3t+10}{t} & \text{si } 0 < t \le 20 \\ at - \frac{193}{2} & \text{si } t > 20 \end{cases}\text{}`,
+      String.raw`F(x) = \begin{cases} 2x - a & x < -3 \\ ax + b & -3 \le x \le 3 \\ b - 5x & x > 3 \end{cases}, \text{ hallar } a \text{ y } b`,
+      '\\text{El valor de \\',
+    ];
+    const fixture = TestBed.createComponent(TranscriptionPanelComponent);
+    fixture.componentRef.setInput(
+      'steps',
+      formulas.map((latex, index): TranscribedStep => ({
+        ejercicio: 'Ejercicio',
+        paso: index + 1,
+        pagina: 2,
+        latex,
+        lectura: 'LEGIBLE',
+      })),
+    );
+    const selected = vi.fn();
+    fixture.componentInstance.selectPage.subscribe(selected);
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    const rows = Array.from(panel.querySelectorAll('.exercise li'));
+    expect(rows[0].querySelector('munder')).not.toBeNull();
+    expect(rows[0].textContent).toContain('⟶');
+    expect(rows[1].querySelectorAll('mtr')).toHaveLength(3);
+    expect(rows[1].querySelectorAll('mtd')).toHaveLength(6);
+    expect(rows[1].querySelector('mtr:last-child mtd')?.getAttribute('style')).toContain(
+      'border-block-start',
+    );
+    expect(rows[2].querySelectorAll('msqrt')).toHaveLength(4);
+    expect(rows[2].textContent).toContain('indeterminacion');
+    expect(rows[3].querySelectorAll('mtable mtr')).toHaveLength(2);
+    expect(rows[3].textContent).toContain('{');
+    expect(rows[4].querySelectorAll('mtable mtr')).toHaveLength(3);
+    expect(panel.textContent).not.toContain('\\');
+    expect(panel.textContent?.match(/No se pudo mostrar esta fórmula/g)).toHaveLength(1);
+    expect(rows[5].querySelector('button')).toBeNull();
+    const original = panel.querySelector<HTMLButtonElement>('.exercise__pages button');
+    expect(original?.getAttribute('aria-label')).toContain('Ver página 2');
+    original?.click();
+    expect(selected).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  it('labels numbered exercises and shares sorted page links across their subparts', () => {
+    const fixture = TestBed.createComponent(TranscriptionPanelComponent);
+    const labels = ['1', '2', 'Ejercicio 3.a', '3a', '3b', '5', '4', '5a', '5.1', '5.2'];
+    fixture.componentRef.setInput(
+      'steps',
+      labels.map((ejercicio, index): TranscribedStep => ({
+        ejercicio,
+        paso: index + 1,
+        pagina: [1, 1, 3, 3, 2, 2, 2, 2, 3, 3][index],
+        latex: 'x=' + (index + 1),
+        lectura: 'LEGIBLE',
+      })),
+    );
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement;
+    const buttons = [...panel.querySelectorAll<HTMLButtonElement>('nav button')];
+    expect(buttons.map((button) => button.textContent.trim())).toEqual([
+      'Ejercicio 1',
+      'Ejercicio 2',
+      'Ejercicio 3',
+      'Ejercicio 3a',
+      'Ejercicio 3b',
+      'Ejercicio 4',
+      'Ejercicio 5',
+      'Ejercicio 5.1',
+      'Ejercicio 5.2',
+      'Ejercicio 5a',
+    ]);
+    expect(new Set(buttons.map((button) => button.getAttribute('aria-controls'))).size).toBe(
+      buttons.length,
+    );
+    const exercise = panel.querySelector('#cuadernillo-ejercicio-3')!.closest('section')!;
+    expect(
+      [...exercise.querySelectorAll('.exercise__pages button')].map((button) =>
+        button.textContent.trim(),
+      ),
+    ).toEqual(['Página 2', 'Página 3']);
+    expect(
+      exercise.querySelectorAll('.transcription-line button, .exercise__subpart button'),
+    ).toHaveLength(0);
+    expect(exercise.querySelector('ul math')?.textContent).toBe('x=3');
+    buttons[3].click();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a');
+    expect(panel.querySelectorAll('nav [aria-current]')).toHaveLength(1);
+    expect(exercise.querySelector('.exercise__subpart math')?.textContent).toBe('x=4');
+  });
+
+  it('groups orphan labels and unidentified fragments under one notice', () => {
+    const fixture = TestBed.createComponent(TranscriptionPanelComponent);
+    fixture.componentRef.setInput(
+      'steps',
+      ['a', 'Sin identificar', 'B)', ''].map((ejercicio, index): TranscribedStep => ({
+        ejercicio,
+        paso: index + 1,
+        pagina: 3,
+        latex: null,
+        lectura: 'DUDOSA',
+      })),
+    );
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement;
+    expect(
+      [...panel.querySelectorAll('nav button')].map((button) => button.textContent.trim()),
+    ).toEqual(['Sin identificar']);
+    expect(panel.querySelectorAll('.exercise__notice')).toHaveLength(1);
+    expect(panel.querySelector('.exercise__notice')?.textContent).toContain(
+      'No se pudo identificar',
+    );
+    expect(panel.querySelectorAll('.exercise__pages button')).toHaveLength(1);
+    expect(panel.querySelectorAll('.transcription-line')).toHaveLength(4);
   });
 });

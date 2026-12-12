@@ -1,0 +1,95 @@
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import { BookletCameraComponent } from './booklet-camera.component';
+
+function mediaDevices(getUserMedia: () => Promise<MediaStream>): void {
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+}
+
+describe('BookletCameraComponent', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+
+  afterEach(() => {
+    if (descriptor) Object.defineProperty(navigator, 'mediaDevices', descriptor);
+    else Reflect.deleteProperty(navigator, 'mediaDevices');
+    vi.restoreAllMocks();
+  });
+
+  it('repeats a photo, accepts the replacement and releases the stream on close', async () => {
+    const stop = vi.fn();
+    const track = Object.assign(new EventTarget(), { stop });
+    const stream = {
+      getTracks: () => [track],
+      getVideoTracks: () => [track],
+    } as unknown as MediaStream;
+    const request = vi.fn().mockResolvedValue(stream);
+    mediaDevices(request);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as never);
+    const captured = [
+      new Blob(['first'], { type: 'image/jpeg' }),
+      new Blob(['replacement'], { type: 'image/jpeg' }),
+    ];
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
+      callback(captured.shift()!),
+    );
+    const fixture = TestBed.createComponent(BookletCameraComponent);
+    const received = vi.fn();
+    fixture.componentInstance.photo.subscribe(received);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    const video = element.querySelector('video')!;
+    Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 480 } });
+    video.dispatchEvent(new Event('playing'));
+    fixture.detectChanges();
+    const click = (label: string) => {
+      [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!.click();
+      fixture.detectChanges();
+    };
+    click('Tomar');
+    expect(element.querySelector('img')).not.toBeNull();
+    click('Repetir');
+    click('Tomar');
+    click('Usar foto');
+    expect(await received.mock.calls[0][0].text()).toBe('replacement');
+    expect(request).toHaveBeenCalledWith({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } },
+    });
+    fixture.destroy();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a stream that resolves after the camera was cancelled', async () => {
+    const stop = vi.fn();
+    let resolve!: (stream: MediaStream) => void;
+    mediaDevices(
+      () =>
+        new Promise((result) => {
+          resolve = result;
+        }),
+    );
+    const fixture = TestBed.createComponent(BookletCameraComponent);
+    fixture.detectChanges();
+    fixture.destroy();
+    resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+    await Promise.resolve();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers attachment when permission is denied', async () => {
+    mediaDevices(() => Promise.reject(new DOMException('', 'NotAllowedError')));
+    const fixture = TestBed.createComponent(BookletCameraComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain(
+      'permiso de cámara fue denegado',
+    );
+    expect(element.textContent).toContain('Adjuntar fotos');
+  });
+});

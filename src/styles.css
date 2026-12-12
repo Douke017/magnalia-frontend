@@ -97,6 +97,33 @@ a {
   color: inherit;
 }
 
+.section-nav__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.section-nav__button:hover {
+  border-color: var(--burgundy-pro);
+}
+
+.section-nav__button[aria-current='location'] {
+  border-color: var(--burgundy-pro);
+  background: var(--burgundy-pro);
+  color: #fff;
+}
+
 :focus-visible {
   outline: 3px solid var(--focus-ring-color);
   outline-offset: 2px;

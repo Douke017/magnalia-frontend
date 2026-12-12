@@ -66,10 +66,14 @@
 
     <article class="exam-summary" data-testid="summary-exam">
       <header class="exam-summary__header">
+        @if (store.section(); as section) {
+          <p class="exam-summary__context">{{ section.materia.nombre }} · {{ section.designacion }}</p>
+        }
+        <h1 class="exam-summary__title" data-testid="exam-title">{{ exam.titulo }}</h1>
         <div class="exam-summary__chips">
           @if (store.nameElement(); as element) {
             <span class="exam-summary__element" data-testid="exam-element">
-              {{ element }}
+              Elemento de competencia · {{ element }}
             </span>
           }
           @if (meta) {
@@ -86,9 +90,6 @@
           }
         </div>
 
-        <h1 class="exam-summary__title" data-testid="exam-title">
-          {{ exam.titulo }}
-        </h1>
 
         <p class="exam-summary__scale" data-testid="exam-scale">
           @if (exam.puntajeMaximo !== null) {
@@ -108,6 +109,7 @@
           type="button"
           class="btn-secondary"
           [disabled]="examStatement.type === 'loading'"
+          #statementButton
           data-testid="btn-view-exam-statement"
           (click)="store.openExamStatement()"
         >
@@ -118,19 +120,6 @@
           }
         </button>
 
-        <button
-          type="button"
-          class="btn-secondary"
-          [disabled]="store.refreshingExam()"
-          data-testid="btn-refresh-exam"
-          (click)="store.retryExam()"
-        >
-          @if (store.refreshingExam()) {
-            Actualizando…
-          } @else {
-            Actualizar estado
-          }
-        </button>
 
         @if (store.canRetryReference()) {
           <button
@@ -191,76 +180,35 @@
           {{ examStatement.message }}
         </div>
       } @else if (examStatement.type === 'ready') {
-        <div class="exam-statement-viewer" data-testid="viewer-exam-statement">
-          <div class="exam-statement-viewer__bar">
-            <span class="exam-statement-viewer__title">Enunciado original</span>
-            <div class="exam-statement-viewer__controls">
-              <a
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn-mini"
-                [href]="examStatement.url"
-                data-testid="link-exam-statement-nueva-tab"
-              >
-                Abrir en pestaña
-              </a>
-              <button
-                type="button"
-                class="btn-mini"
-                data-testid="btn-close-exam-statement"
-                (click)="store.closeExamStatement()"
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-          @if (examStatement.isPdf) {
-            <p class="exam-statement-viewer__pdf-score">
-              Documento PDF cargado de forma privada. Usa «Abrir en pestaña» para
-              revisarlo a pantalla completa.
-            </p>
-          } @else {
-            <img
-              alt="Enunciado original del examen"
-              class="exam-statement-viewer__image"
-              [src]="examStatement.url"
-              data-testid="image-exam-statement"
-            />
-          }
-        </div>
+        <app-exam-statement-dialog [url]="examStatement.url" [isPdf]="examStatement.isPdf" (dismissed)="closeStatement()" />
       }
 
-      @if (exam.referencia.length > 0) {
-        <section
-          class="reference-block"
-          aria-labelledby="title-reference-exercises"
-          data-testid="block-reference"
-        >
-          <h2 id="title-reference-exercises" class="reference-block__title">
-            Solución de referencia ({{ exam.referencia.length }}
-            {{ exam.referencia.length === 1 ? 'exercise' : 'ejercicios' }})
-          </h2>
-          <ol class="reference-list">
-            @for (ej of exam.referencia; track ej.ejercicio) {
-              <li class="reference-list__item">
-                <p class="reference-list__exercise">{{ ej.ejercicio }}</p>
-                <ol class="reference-steps">
-                  @for (step of ej.pasos; track step.numero) {
-                    <li class="reference-steps__item">
-                      <span class="reference-steps__num">Paso {{ step.numero }}:</span>
-                      <code class="reference-steps__latex">{{ step.latex }}</code>
-                    </li>
-                  }
-                </ol>
-              </li>
-            }
-          </ol>
-        </section>
-      }
     </article>
 
+    <nav
+      class="exam-shortcuts"
+      aria-label="Secciones del examen"
+      [appSectionNavigation]="sectionIds"
+      #navigation="sectionNavigation"
+    >
+      @for (section of sections; track section.id) {
+        <button
+          type="button"
+          class="section-nav__button"
+          [attr.aria-controls]="section.id"
+          [attr.aria-current]="navigation.current() === section.id ? 'location' : null"
+          (click)="navigation.goTo(section.id)"
+        >
+          {{ section.label }}
+        </button>
+      }
+    </nav>
+
+    <app-reference-panel [exam]="exam" [scope]="scope()"
+      (openStatement)="store.openExamStatement()" (currentExam)="store.applyReferenceVersion($event)" />
+
     <div class="exam-detail__grid">
-      <app-booklet-capture-panel
+      <app-booklet-capture-panel id="capturar-cuadernillo" tabindex="-1"
         [sectionId]="sectionId()"
         [roster]="store.roster()"
         [submissionState]="store.submissionBooklet()"
@@ -272,7 +220,7 @@
       />
 
       <section
-        class="booklets-panel"
+        class="booklets-panel" id="cuadernillos-recibidos" tabindex="-1"
         aria-labelledby="title-booklets-received"
         data-testid="panel-booklets-received"
       >
@@ -286,19 +234,6 @@
               Cuadernillos recibidos
             </h2>
           </div>
-          <button
-            type="button"
-            class="btn-mini"
-            [disabled]="store.refreshingBooklets()"
-            data-testid="btn-refresh-booklets"
-            (click)="store.retryBooklets()"
-          >
-            @if (store.refreshingBooklets()) {
-              Actualizando…
-            } @else {
-              Actualizar
-            }
-          </button>
         </header>
 
         @if (store.bookletRefreshError(); as errList) {

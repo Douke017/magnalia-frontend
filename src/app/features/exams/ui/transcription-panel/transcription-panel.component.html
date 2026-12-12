@@ -1,44 +1,104 @@
-<section class="panel-card" aria-label="Transcripción del cuadernillo">
+<section class="panel-card" aria-labelledby="cuadernillo-transcripcion">
   <header class="panel-header">
-    <h2 class="panel-title">Transcripción del cuadernillo</h2>
+    <h2 class="panel-title" id="cuadernillo-transcripcion" tabindex="-1">
+      Transcripción del cuadernillo
+    </h2>
   </header>
 
-  @for (group of exercises(); track group.exercise) {
-    <section class="exercise">
-      <h3>{{ group.exercise }}</h3>
-      <ul>
-        @for (step of group.steps; track step.pagina + ':' + step.paso) {
-          <li class="step">
-            <div class="step-meta">
-              <strong>Paso {{ step.paso }}</strong>
-              <span
-                class="state-badge"
-                [class.state-badge--warning]="step.lectura === 'DUDOSA'"
-                [class.state-badge--ok]="step.lectura === 'LEGIBLE'"
-              >
-                {{ step.lectura === 'DUDOSA' ? 'Lectura dudosa' : 'Lectura legible' }}
-              </span>
-              <button
-                type="button"
-                [attr.aria-current]="step.pagina === activePage() ? 'page' : null"
-                [attr.aria-label]="
-                  'Ver página ' + step.pagina + ', paso ' + step.paso + ', ' + group.exercise
-                "
-                (click)="selectPage.emit(step.pagina)"
-              >
-                Página {{ step.pagina }}
-              </button>
-            </div>
-            @if (step.latex === null) {
-              <p>Fragmento ilegible / no transcrito</p>
-            } @else {
-              <code>{{ step.latex }}</code>
-            }
-          </li>
-        }
-      </ul>
+  @if (destinations().length) {
+    <nav
+      class="exercise-index"
+      aria-label="Índice de ejercicios"
+      [appSectionNavigation]="destinations()"
+      #navigation="sectionNavigation"
+    >
+      @for (group of exercises(); track group.key) {
+        <div class="exercise-index__group">
+          <button
+            type="button"
+            class="section-nav__button"
+            [attr.aria-controls]="group.headingId"
+            [attr.aria-current]="navigation.current() === group.headingId ? 'location' : null"
+            (click)="navigation.goTo(group.headingId)"
+          >
+            {{ group.label }}
+          </button>
+          @for (subpart of group.subparts; track subpart.id) {
+            <button
+              type="button"
+              class="section-nav__button"
+              [attr.aria-controls]="subpart.id"
+              [attr.aria-current]="navigation.current() === subpart.id ? 'location' : null"
+              (click)="navigation.goTo(subpart.id)"
+            >
+              {{ subpart.label }}
+            </button>
+          }
+        </div>
+      }
+    </nav>
+  }
+
+  @for (group of exercises(); track group.key) {
+    <section class="exercise" [attr.aria-labelledby]="group.headingId">
+      <header class="exercise__header">
+        <h3 [id]="group.headingId" tabindex="-1">{{ group.label }}</h3>
+        <div
+          class="exercise__pages"
+          role="group"
+          [attr.aria-label]="'Páginas originales · ' + group.label"
+        >
+          @for (page of group.pages; track page) {
+            <button
+              type="button"
+              [attr.aria-current]="page === activePage() ? 'page' : null"
+              [attr.aria-label]="'Ver página ' + page + ' · ' + group.label"
+              (click)="openPage(page, $event)"
+            >
+              Página {{ page }}
+            </button>
+          }
+        </div>
+      </header>
+      @if (group.unidentified) {
+        <p class="exercise__notice">
+          No se pudo identificar a qué ejercicio pertenecen estos fragmentos.
+        </p>
+      }
+      @if (group.main; as exercise) {
+        <ng-container
+          [ngTemplateOutlet]="transcription"
+          [ngTemplateOutletContext]="{ $implicit: exercise.steps }"
+        />
+      }
+      @for (subpart of group.subparts; track subpart.id) {
+        <div class="exercise__subpart">
+          <h4 [id]="subpart.id" tabindex="-1">{{ subpart.label }}</h4>
+          <ng-container
+            [ngTemplateOutlet]="transcription"
+            [ngTemplateOutletContext]="{ $implicit: subpart.steps }"
+          />
+        </div>
+      }
     </section>
   } @empty {
-    <p>Todavía no hay pasos transcritos disponibles.</p>
+    <p>Todavía no hay una transcripción disponible.</p>
   }
 </section>
+
+<ng-template #transcription let-steps>
+  <ul>
+    @for (step of steps; track step.pagina + ':' + step.paso) {
+      <li class="transcription-line">
+        @if (step.lectura === 'DUDOSA') {
+          <span class="state-badge state-badge--warning">Lectura dudosa</span>
+        }
+        @if (step.latex === null || !step.latex.trim()) {
+          <p>Fragmento ilegible / no transcrito</p>
+        } @else {
+          <app-math-expression [expression]="step.latex" />
+        }
+      </li>
+    }
+  </ul>
+</ng-template>

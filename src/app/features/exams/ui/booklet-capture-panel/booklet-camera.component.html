@@ -1,0 +1,38 @@
+<section class="camera" aria-labelledby="titulo-camara">
+  <h3 #heading id="titulo-camara" tabindex="-1">Cámara del cuadernillo</h3>
+  <video
+    #video
+    autoplay
+    muted
+    playsinline
+    aria-label="Vista previa de la cámara"
+    [hidden]="state() === 'review' || state() === 'failed'"
+    (loadedmetadata)="ready()"
+    (playing)="ready()"
+    (error)="previewFailed()"
+  ></video>
+  @if (state() === 'opening' || state() === 'taking') {
+    <p role="status">{{ state() === 'opening' ? 'Abriendo cámara…' : 'Preparando foto…' }}</p>
+  }
+  @if (state() === 'review') {
+    <img [src]="previewUrl()" alt="Vista previa de la foto tomada" />
+  }
+  @if (state() === 'failed') {
+    <p role="alert">{{ message() }} Puedes adjuntar fotos desde el dispositivo.</p>
+  }
+  <div class="actions">
+    @switch (state()) {
+      @case ('live') {
+        <button type="button" (click)="takePhoto()">Tomar</button>
+      }
+      @case ('review') {
+        <button type="button" (click)="usePhoto()">Usar foto</button>
+        <button type="button" (click)="retake()">Repetir</button>
+      }
+      @case ('failed') {
+        <button type="button" (click)="attach.emit()">Adjuntar fotos</button>
+      }
+    }
+    <button type="button" (click)="close.emit()">Cancelar</button>
+  </div>
+</section>

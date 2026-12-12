@@ -96,16 +96,6 @@
         </p>
 
         <input
-          #cameraInput
-          id="input-camera-pages"
-          type="file"
-          accept="image/jpeg,image/png"
-          capture="environment"
-          class="sr-only"
-          data-testid="input-camera-booklet"
-          (change)="onPhotoSelection($event)"
-        />
-        <input
           #galleryInput
           id="input-gallery-pages"
           type="file"
@@ -120,7 +110,8 @@
           <button
             type="button"
             class="capture-panel__btn-secondary"
-            [disabled]="submitting() || pageLimitReached()"
+            [disabled]="submitting() || pageLimitReached() || validatingPhotos()"
+            #cameraButton
             data-testid="btn-take-photo"
             (click)="openCamera()"
           >
@@ -129,13 +120,16 @@
           <button
             type="button"
             class="capture-panel__btn-secondary"
-            [disabled]="submitting() || pageLimitReached()"
+            [disabled]="submitting() || pageLimitReached() || validatingPhotos()"
             data-testid="btn-attach-photos"
             (click)="openGallery()"
           >
             Adjuntar fotos
           </button>
         </div>
+        @if (cameraOpen()) {
+          <app-booklet-camera (photo)="onCameraPhoto($event)" (close)="closeCamera()" (attach)="openGallery()" />
+        }
       </div>
 
       @if (noticeSelection(); as notice) {
@@ -158,12 +152,16 @@
             page of pageList;
             track page.key;
             let idx = $index;
-            let primero = $first;
+            let first = $first;
             let last = $last
           ) {
             <li class="capture-panel__item" [attr.data-testid]="'draft-page-' + (idx + 1)">
               <span class="capture-panel__order">{{ idx + 1 }}</span>
               <div class="capture-panel__info">
+                @if (page.previewUrl) {
+                  <img class="capture-panel__thumbnail" [src]="page.previewUrl"
+                    [alt]="'Vista previa de la página ' + (idx + 1)" />
+                }
                 <span class="capture-panel__name">{{ page.file.name }}</span>
                 <span class="capture-panel__size">{{ page.sizeText }}</span>
               </div>
@@ -171,7 +169,7 @@
                 <button
                   type="button"
                   class="capture-panel__btn-mini"
-                  [disabled]="submitting() || primero"
+                  [disabled]="submitting() || first"
                   [attr.aria-label]="'Subir página ' + (idx + 1)"
                   [attr.data-testid]="'btn-move-page-up-' + (idx + 1)"
                   (click)="movePage(idx, -1)"

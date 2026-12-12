@@ -43,8 +43,6 @@
 
 .exam-summary__chips,
 .exam-summary__actions,
-.exam-statement-viewer__bar,
-.exam-statement-viewer__controls,
 .booklets-panel__header,
 .booklet-list__header {
   display: flex;
@@ -73,8 +71,7 @@
 }
 
 .exam-summary__scale,
-.exam-summary__state-desc,
-.exam-statement-viewer__pdf-score {
+.exam-summary__state-desc {
   margin: 0;
   font-size: 0.9rem;
   color: var(--text-muted);
@@ -131,43 +128,6 @@
   margin: 0;
 }
 
-.exam-statement-viewer,
-.reference-block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.exam-statement-viewer {
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
-  border: 1px solid var(--rule);
-}
-
-.exam-statement-viewer__title {
-  font-weight: 700;
-}
-
-.exam-statement-viewer__image {
-  max-width: 100%;
-  height: auto;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--rule);
-}
-
-.reference-block {
-  padding-top: 12px;
-  border-top: 1px solid var(--rule);
-}
-
-.reference-block__title {
-  margin: 0;
-  font: 700 1.1rem/1.3 var(--font-serif);
-}
-
-.reference-list,
-.reference-steps,
 .booklet-list {
   list-style: none;
   margin: 0;
@@ -177,32 +137,11 @@
   gap: 8px;
 }
 
-.reference-list__item,
 .booklet-list__link {
   padding: 12px 14px;
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
   border: 1px solid var(--rule);
-}
-
-.reference-list__exercise {
-  margin: 0 0 6px;
-  font-weight: 700;
-}
-
-.reference-steps__item {
-  font-size: 0.86rem;
-  overflow-wrap: anywhere;
-}
-
-.reference-steps__num {
-  font-weight: 600;
-  margin-right: 6px;
-}
-
-.reference-steps__latex {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
 }
 
 .exam-detail__grid {
@@ -247,9 +186,6 @@
   overflow-wrap: anywhere;
 }
 
-@media (min-width: 1024px) {
-  .exam-detail__grid {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-    gap: 24px;
-  }
-}
+.exam-summary__context { margin: 0; font-weight: 650; color: var(--ink-secondary); }
+.exam-shortcuts { display: flex; flex-wrap: wrap; gap: .5rem; }
+#capturar-cuadernillo, #cuadernillos-recibidos { scroll-margin-top: 6rem; }

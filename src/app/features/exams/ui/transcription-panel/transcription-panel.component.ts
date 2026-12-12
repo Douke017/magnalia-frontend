@@ -1,9 +1,45 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
+import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
 import type { TranscribedStep } from '../../data-access/exams-contract.types';
+import {
+  compareExerciseLabels,
+  exerciseDisplayLabel,
+  exerciseKey,
+  exerciseParent,
+  isUnidentifiedExercise,
+} from '../exercise-key';
+
+interface Exercise {
+  readonly key: string;
+  readonly id: string;
+  readonly label: string;
+  readonly parent?: string;
+  readonly steps: TranscribedStep[];
+}
+
+interface ExerciseGroup {
+  readonly key: string;
+  readonly headingId: string;
+  readonly label: string;
+  readonly unidentified: boolean;
+  readonly main?: Exercise;
+  readonly subparts: Exercise[];
+  readonly pages: Set<number>;
+}
+
+const exerciseId = (key: string) => 'cuadernillo-ejercicio-' + encodeURIComponent(key);
+const UNIDENTIFIED = 'sin identificar';
+
+function transcriptionKey(label: string): string {
+  return isUnidentifiedExercise(label) ? UNIDENTIFIED : exerciseKey(label);
+}
 
 @Component({
   selector: 'app-transcription-panel',
   standalone: true,
+  imports: [NgTemplateOutlet, MathExpressionComponent, SectionNavigationDirective],
   templateUrl: './transcription-panel.component.html',
   styleUrl: './transcription-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -14,15 +50,64 @@ export class TranscriptionPanelComponent {
   readonly selectPage = output<number>();
 
   protected readonly exercises = computed(() => {
-    const byExercise = new Map<string, TranscribedStep[]>();
-    for (const step of this.steps()) {
-      const group = byExercise.get(step.ejercicio) ?? [];
-      group.push(step);
-      byExercise.set(step.ejercicio, group);
+    const entries = new Map<string, Exercise>();
+    function entry(key: string, label: string): Exercise {
+      let exercise = entries.get(key);
+      if (!exercise) {
+        exercise = {
+          key,
+          label: exerciseDisplayLabel(label),
+          id: exerciseId(key),
+          parent: exerciseParent(key),
+          steps: [],
+        };
+        entries.set(key, exercise);
+      }
+      return exercise;
     }
-    return Array.from(byExercise, ([exercise, steps]) => ({
-      exercise,
-      steps: steps.sort((a, b) => a.pagina - b.pagina || a.paso - b.paso),
-    }));
+
+    for (const step of this.steps()) {
+      entry(transcriptionKey(step.ejercicio), step.ejercicio).steps.push(step);
+    }
+
+    const groups = new Map<string, ExerciseGroup>();
+    for (const exercise of entries.values()) {
+      exercise.steps.sort((a, b) => a.pagina - b.pagina || a.paso - b.paso);
+      const groupKey = exercise.parent ?? exercise.key;
+      const unidentified = groupKey === UNIDENTIFIED;
+      const group = groups.get(groupKey) ?? {
+        key: groupKey,
+        headingId: exerciseId(groupKey),
+        label: /^\d+$/u.test(groupKey) ? exerciseDisplayLabel(groupKey) : exercise.label,
+        unidentified,
+        main: entries.get(groupKey),
+        subparts: [],
+        pages: new Set<number>(),
+      };
+      if (exercise.parent) group.subparts.push(exercise);
+      for (const { pagina: page } of exercise.steps) group.pages.add(page);
+      groups.set(groupKey, group);
+    }
+    return [...groups.values()]
+      .sort((a, b) => compareExerciseLabels(a.label, b.label))
+      .map((group) => ({
+        ...group,
+        subparts: group.subparts.sort((a, b) => compareExerciseLabels(a.label, b.label)),
+        pages: [...group.pages].sort((a, b) => a - b),
+      }));
   });
+
+  protected readonly destinations = computed(() =>
+    this.exercises().flatMap(({ headingId, subparts }) => [
+      headingId,
+      ...subparts.map(({ id }) => id),
+    ]),
+  );
+
+  protected openPage(page: number, event: Event): void {
+    if (event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+    this.selectPage.emit(page);
+  }
 }

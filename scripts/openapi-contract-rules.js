@@ -384,6 +384,34 @@ export function validateOpenApiContract(doc) {
       requiredResponseHeaders: { 202: ['Location'] },
     },
     {
+      method: 'post',
+      route: '/api/paralelos/{id}/examenes/{examenId}/referencia/confirmaciones',
+      operationId: 'confirmarReferenciaFase1',
+      uuidParams: ['id', 'examenId'],
+      statuses: ['201', '400', '401', '404', '409', '413', '503'],
+      requiredHeaderParams: [{ name: 'Idempotency-Key', format: 'uuid' }],
+      requiredResponseHeaders: { 201: ['Location'] },
+      requestSchema: '#/components/schemas/ConfirmacionReferencia',
+      jsonSchemas: {
+        201: '#/components/schemas/DetalleExamenFase1',
+        400: '#/components/schemas/ErrorValidacionReferencia',
+        409: '#/components/schemas/ConflictoConfirmacionReferencia',
+      },
+      errorSchema: '#/components/schemas/ErrorFase1',
+    },
+    {
+      method: 'get',
+      route: '/api/paralelos/{id}/examenes/{examenId}/eventos',
+      operationId: 'seguirExamenFase1',
+      uuidParams: ['id', 'examenId'],
+      statuses: ['200', '400', '401', '404'],
+      eventSchemas: [
+        '#/components/schemas/EventoReferenciaExamen',
+        '#/components/schemas/EventoCuadernilloExamen',
+      ],
+      errorSchema: '#/components/schemas/ErrorFase1',
+    },
+    {
       method: 'get',
       route: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos',
       statuses: ['200', '400', '401', '404'],
@@ -451,6 +479,12 @@ export function validateOpenApiContract(doc) {
     }
     if (spec.operationId && op.operationId !== spec.operationId) {
       errors.push(`${label}: must declare operationId '${spec.operationId}'`);
+    }
+
+    if (spec.requestSchema &&
+        (op.requestBody?.required !== true ||
+         op.requestBody?.content?.['application/json']?.schema?.$ref !== spec.requestSchema)) {
+      errors.push(`${label}: must require the JSON request ${spec.requestSchema}`);
     }
 
     for (const name of spec.uuidParams ?? []) {
@@ -535,11 +569,25 @@ export function validateOpenApiContract(doc) {
         continue;
       }
 
-      const jsonSchema = response.content?.['application/json']?.schema;
-      if (!jsonSchema) {
-        errors.push(`${label} [${status}]: missing JSON response body`);
-      } else if (spec.errorSchema && jsonSchema.$ref !== spec.errorSchema) {
-        errors.push(`${label} [${status}]: must return ${spec.errorSchema}`);
+      const isEventStream = spec.eventSchemas && status === '200';
+      const mime = isEventStream ? 'text/event-stream' : 'application/json';
+      const schema = response.content?.[mime]?.schema;
+      if (!schema) {
+        const responseType = isEventStream ? mime : 'JSON';
+        errors.push(`${label} [${status}]: missing ${responseType} response body`);
+      } else if (isEventStream) {
+        const variants = schema['x-event-data']?.oneOf;
+        if (schema.type !== 'string' || !Array.isArray(variants) ||
+            variants.length !== spec.eventSchemas.length ||
+            !spec.eventSchemas.every((ref) =>
+              variants.some((variant) => variant?.$ref === ref && resolveSchema(doc, variant)))) {
+          errors.push(`${label} [200]: must describe both exam event schemas`);
+        }
+      } else {
+        const expectedSchema = spec.jsonSchemas?.[status] ?? spec.errorSchema;
+        if (expectedSchema && schema.$ref !== expectedSchema) {
+          errors.push(`${label} [${status}]: must return ${expectedSchema}`);
+        }
       }
     }
   }
@@ -616,6 +664,50 @@ export function validateOpenApiContract(doc) {
     errors.push(
       'components.schemas.CargaCuadernillo.paginas: must require minItems 1 and maxItems 10',
     );
+  }
+
+  const confirmation = assertObjectWithFields(
+    doc,
+    doc?.components?.schemas?.ConfirmacionReferencia,
+    'components.schemas.ConfirmacionReferencia',
+    {
+      ejercicioId: { type: 'string', format: 'uuid' },
+      referenciaVersionBase: { type: 'string', format: 'uuid' },
+      pasos: { type: 'array' },
+    },
+    errors,
+  );
+  const steps = resolveSchema(doc, confirmation?.properties?.pasos);
+  if (steps?.minItems !== 1 || steps.maxItems !== 100 ||
+      steps.items?.$ref !== '#/components/schemas/PasoReferencia') {
+    errors.push('components.schemas.ConfirmacionReferencia.pasos: must require 1–100 PasoReferencia items');
+  }
+
+  // The frozen 0.3.0 contract precedes the comparison link.
+  if (doc?.info?.version !== '0.3.0') {
+    const detail = doc?.components?.schemas?.DetalleCuadernilloFase1;
+    const comparison = resolveSchema(doc, detail?.properties?.referenciaComparada);
+    if (!detail?.required?.includes('referenciaComparada') || !isNullableSchema(comparison)) {
+      errors.push('DetalleCuadernilloFase1.referenciaComparada: must be required and nullable');
+    }
+    const context = 'DetalleCuadernilloFase1.referenciaComparada';
+    const reference = assertObjectWithFields(
+      doc,
+      comparison && { ...comparison, nullable: false },
+      context,
+      {
+        referenciaVersion: { type: 'string', format: 'uuid' },
+        cuadernilloVersion: { type: 'integer' },
+        ejercicios: { type: 'array' },
+      },
+      errors,
+    );
+    if (
+      reference?.properties?.cuadernilloVersion?.minimum !== 1 ||
+      reference?.properties?.ejercicios?.items?.$ref !== '#/components/schemas/EjercicioReferencia'
+    ) {
+      errors.push(context + ': must describe the booklet version and the compared exercises');
+    }
   }
 
   const uniqueErrors = Array.from(new Set(errors));

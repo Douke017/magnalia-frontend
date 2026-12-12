@@ -1,86 +1,113 @@
-<section class="panel-card" aria-label="Observaciones de revisión">
+<section class="panel-card" aria-labelledby="cuadernillo-observaciones">
   <header class="panel-header">
-    <h2 class="panel-title">Observaciones de revisión</h2>
+    <h2 class="panel-title" id="cuadernillo-observaciones" tabindex="-1">
+      Observaciones de revisión
+    </h2>
   </header>
 
-  <div class="estimate">
-    <h3>Estimación orientativa (no oficial)</h3>
-    @let estimated = estimatedScore();
-    @let maximum = maximumScore();
-    @let uncertainReading = uncertainReadingWithoutEstimate();
-    @if (estimated !== null && maximum !== null) {
-      <p>
-        <strong>{{ estimated }} de {{ maximum }} puntos</strong>
-      </p>
-    } @else if (maximum === null) {
-      <p>El examen no tiene una escala de puntuación configurada.</p>
-    } @else if (!uncertainReading) {
-      <p>Estimación sin emitir.</p>
-    }
-    <div role="status">
-      @if (uncertainReading) {
-        <p class="uncertain-reading">
-          Estimación sin emitir por lectura dudosa. Revisa los fragmentos señalados en la página
-          original.
-        </p>
+  @if (!contextInHeader() || uncertainReadingWithoutEstimate()) {
+    <div class="estimate">
+      @if (!contextInHeader()) {
+        <h3>Estimación orientativa (no oficial)</h3>
       }
+      @let estimated = estimatedScore();
+      @let maximum = maximumScore();
+      @let uncertainReading = uncertainReadingWithoutEstimate();
+      @if (!contextInHeader() && estimated !== null && maximum !== null) {
+        <p>
+          <strong>{{ estimated }} de {{ maximum }} puntos</strong>
+        </p>
+      } @else if (!contextInHeader() && maximum === null) {
+        <p>El examen no tiene una escala de puntuación configurada.</p>
+      } @else if (!contextInHeader() && !uncertainReading) {
+        <p>Estimación sin emitir.</p>
+      }
+      <div role="status">
+        @if (uncertainReading) {
+          <p class="uncertain-reading">
+            Estimación sin emitir por lectura dudosa. Revisa los fragmentos señalados en la página
+            original.
+          </p>
+        }
+      </div>
     </div>
-  </div>
+  }
+
+  @let comparison = comparedReference();
+  @if (!contextInHeader() && comparison) {
+    <p class="comparison-source">
+      Referencia comparada
+      <code data-testid="compared-reference-version">{{ comparison.referenciaVersion }}</code> ·
+      Versión del cuadernillo {{ comparison.cuadernilloVersion }}
+    </p>
+  } @else if (!contextInHeader() && (state() === 'LISTO' || observations().length > 0)) {
+    <p class="missing-reference">Referencia comparada no disponible</p>
+  }
 
   @for (group of exercises(); track group.exercise) {
     <section class="exercise">
-      <h3>{{ group.exercise }}</h3>
-      <ul class="observations-list">
-        @for (
-          observation of group.observations;
-          track observation.pagina +
-            ':' +
-            observation.paso +
-            ':' +
-            observation.categoria +
-            ':' +
-            observation.detalle
-        ) {
-          @let category = categories[observation.categoria];
-          <li class="observation">
-            <div class="observation-meta">
-              <span class="state-badge" [class]="category.cssClass">{{ category.text }}</span>
-              <span>Página {{ observation.pagina }} · Paso {{ observation.paso }}</span>
-            </div>
-            <p>{{ observation.detalle }}</p>
+      <header class="exercise__header">
+        <h3>{{ group.label }}</h3>
+        <div
+          class="exercise__pages"
+          role="group"
+          [attr.aria-label]="'Páginas originales · ' + group.label"
+        >
+          @for (page of group.pages; track page) {
             <button
               type="button"
-              [attr.aria-label]="
-                'Ver página ' +
-                observation.pagina +
-                ', paso ' +
-                observation.paso +
-                ', ' +
-                group.exercise +
-                ' (' +
-                category.text +
-                ')'
-              "
-              (click)="selectPage.emit(observation.pagina)"
+              [attr.aria-label]="'Ver página ' + page + ' · ' + group.label"
+              (click)="openPage(page, $event)"
             >
-              Ver página {{ observation.pagina }}
+              Ver página {{ page }}
             </button>
+          }
+        </div>
+      </header>
+      <ul class="observations-list">
+        @for (entry of group.categories; track entry.category) {
+          @let category = categories[entry.category];
+          <li class="observation">
+            <span class="state-badge" [class]="category.cssClass">{{ category.text }}</span>
+            <ul class="observation__findings">
+              @for (finding of entry.findings; track finding) {
+                <li class="observation__finding">
+                  <app-math-expression [expression]="finding" />
+                </li>
+              }
+            </ul>
           </li>
         }
       </ul>
-      @for (reference of group.references; track reference) {
-        <details>
-          <summary>Solución de referencia · {{ reference.ejercicio }}</summary>
-          <ol class="steps-reference">
-            @for (step of reference.pasos; track step.numero) {
-              <li>
-                <strong>Paso {{ step.numero }}</strong> <code>{{ step.latex }}</code>
-              </li>
-            }
-          </ol>
-        </details>
-      } @empty {
-        <p class="missing-reference">Solución de referencia del ejercicio no disponible.</p>
+      @if (!contextInHeader()) {
+        @for (
+          reference of group.references.length === 1 ? group.references : [];
+          track reference.ejercicioId
+        ) {
+          <details>
+            <summary>Solución de referencia · {{ reference.ejercicio }}</summary>
+            <ol class="steps-reference">
+              @for (step of reference.pasos; track step.numero) {
+                <li>
+                  <strong>Paso {{ step.numero }}</strong>
+                  <app-math-expression
+                    [expression]="step.latex"
+                    originalLabel="Ver página original"
+                    (showOriginal)="selectPage.emit(observationPage(group.observations))"
+                  />
+                </li>
+              }
+            </ol>
+          </details>
+        } @empty {
+          @if (group.references.length > 1) {
+            <p class="missing-reference">
+              Hay más de un ejercicio de referencia que coincide con esta etiqueta.
+            </p>
+          } @else if (comparison) {
+            <p class="missing-reference">Solución de referencia del ejercicio no disponible.</p>
+          }
+        }
       }
     </section>
   } @empty {

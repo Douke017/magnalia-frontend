@@ -1,10 +1,31 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import type {
   ReferenceExercise,
   ProcessingIssue,
   Phase1Observation,
 } from '../../data-access/exams-contract.types';
 import { ReviewObservationsPanelComponent } from './review-observations-panel.component';
+
+function exercise(id: string, label: string, latex: string, number = 1): ReferenceExercise {
+  return {
+    ejercicioId: id,
+    claveEjercicio: id,
+    clavePadre: null,
+    ejercicio: label,
+    pasos: [{ numero: number, latex }],
+  };
+}
+
+function setComparedReference(
+  fixture: ComponentFixture<ReviewObservationsPanelComponent>,
+  exercises: ReferenceExercise[],
+): void {
+  fixture.componentRef.setInput('comparedReference', {
+    referenciaVersion: '7dbc837b-cdc5-412e-84b7-a69174f236ab',
+    cuadernilloVersion: 1,
+    ejercicios: exercises,
+  });
+}
 
 describe('ReviewObservationsPanelComponent', () => {
   function createPanel() {
@@ -41,14 +62,14 @@ describe('ReviewObservationsPanelComponent', () => {
         detalle: 'Se usó un método alternativo.',
       },
     ];
-    const reference: readonly ReferenceExercise[] = [
-      { ejercicio: 'Ejercicio B', pasos: [{ numero: 1, latex: 'y=3' }] },
-      { ejercicio: 'Ejercicio 1', pasos: [{ numero: 2, latex: 'x=-1' }] },
+    const reference = [
+      exercise('b', 'Ejercicio B', 'y=3'),
+      exercise('1', 'Ejercicio 1', 'x=−1', 2),
     ];
     const pages: number[] = [];
     fixture.componentInstance.selectPage.subscribe((page) => pages.push(page));
     fixture.componentRef.setInput('observations', observations);
-    fixture.componentRef.setInput('reference', reference);
+    setComparedReference(fixture, reference);
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
@@ -61,69 +82,105 @@ describe('ReviewObservationsPanelComponent', () => {
       'Procedimiento por revisar',
     ]);
     const exercises = Array.from(panel.querySelectorAll('.exercise'));
-    expect(exercises[0].textContent).toContain('Página 3 · Paso 4');
+    expect(exercises[0].textContent).not.toMatch(/\bpasos? \d/u);
     expect(exercises[0].textContent).toContain('El exponente no se distingue.');
-    expect(exercises[0].querySelector('details code')?.textContent).toBe('x=-1');
-    expect(exercises[1].querySelector('details code')?.textContent).toBe('y=3');
+    expect(exercises[0].querySelector('details math')?.textContent).toBe('x=−1');
+    expect(exercises[1].querySelector('details math')?.textContent).toBe('y=3');
     const action = exercises[0].querySelectorAll('button')[1];
-    expect(action.getAttribute('aria-label')).toBe(
-      'Ver página 3, paso 4, 1 (Duda de lectura)',
-    );
+    expect(action.getAttribute('aria-label')).toBe('Ver página 3 · Ejercicio 1');
     action.click();
     expect(pages).toEqual([3]);
   });
 
-  it('shows each equivalent reference with its label and step numbers', () => {
+  it('renders repeated findings once and deduplicates page buttons for each exercise', () => {
     const fixture = createPanel();
-    const reference: readonly ReferenceExercise[] = [
-      { ejercicio: 'Ejercicio 1', pasos: [{ numero: 1, latex: 'x=2' }] },
-      { ejercicio: 'Problema 1', pasos: [{ numero: 1, latex: 'x=3' }] },
-      { ejercicio: 'Ejercicio 2', pasos: [{ numero: 1, latex: 'y=2' }] },
-    ];
+    const reading = 'No se distingue con certeza el desarrollo de este paso en la página indicada.';
+    const method = 'Este paso requiere contrastar el método escrito con la solución de referencia.';
+    const closing = 'En la rama x=-3, revisa el cierre numérico.';
+    const row = (
+      ejercicio: string,
+      pagina: number,
+      paso: number,
+      categoria: Phase1Observation['categoria'],
+      detalle: string,
+    ): Phase1Observation => ({ ejercicio, pagina, paso, categoria, detalle });
+    fixture.componentRef.setInput('contextInHeader', true);
     fixture.componentRef.setInput('observations', [
-      {
-        ejercicio: '1',
-        pagina: 2,
-        paso: 1,
-        categoria: 'ERROR_SUSTENTADO',
-        detalle: 'Se perdió el signo menos al dividir.',
-      },
-    ] satisfies Phase1Observation[]);
-    fixture.componentRef.setInput('reference', reference);
+      row('Sin identificar', 2, 2, 'DUDA_DE_LECTURA', reading),
+      row('a', 2, 1, 'DUDA_DE_LECTURA', reading),
+      row('a', 2, 1, 'DUDA_DE_LECTURA', reading),
+      row('5', 3, 29, 'DUDA_DE_LECTURA', reading),
+      row('5', 3, 1, 'PROCEDIMIENTO_POR_REVISAR', method),
+      row('5', 3, 2, 'PROCEDIMIENTO_POR_REVISAR', method),
+      row('5', 3, 3, 'PROCEDIMIENTO_POR_REVISAR', closing),
+      row('5', 2, 4, 'PROCEDIMIENTO_POR_REVISAR', method),
+      row('4', 2, 1, 'PROCEDIMIENTO_POR_REVISAR', method),
+      row('1', 1, 1, 'PROCEDIMIENTO_POR_REVISAR', method),
+      row('2', 1, 1, 'PROCEDIMIENTO_POR_REVISAR', method),
+    ]);
+    const pages: number[] = [];
+    fixture.componentInstance.selectPage.subscribe((page) => pages.push(page));
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    expect(panel.querySelector('.exercise h3')?.textContent?.trim()).toBe('1');
-    expect(panel.querySelector('.missing-reference')).toBeNull();
-
-    const readSolutions = () =>
-      Array.from(panel.querySelectorAll('details'), (solution) => {
-        if (!solution.open) solution.querySelector('summary')?.click();
-        expect(solution.open).toBe(true);
-        return {
-          title: solution.querySelector('summary')?.textContent?.trim(),
-          steps: Array.from(solution.querySelectorAll('li'), (step) => [
-            step.querySelector('strong')?.textContent?.trim(),
-            step.querySelector('code')?.textContent?.trim(),
-          ]),
-        };
-      });
-    const expected = [
-      { title: 'Solución de referencia · Ejercicio 1', steps: [['Paso 1', 'x=2']] },
-      { title: 'Solución de referencia · Problema 1', steps: [['Paso 1', 'x=3']] },
-    ];
-    expect(readSolutions()).toEqual(expected);
-
-    fixture.componentRef.setInput('reference', [
-      ...reference,
-      { ejercicio: '1', pasos: [{ numero: 3, latex: 'x=-1' }] },
+    const [, , , fifth, unidentified] = [...panel.querySelectorAll('.exercise')];
+    expect(
+      [...panel.querySelectorAll('.exercise h3')].map((heading) => heading.textContent.trim()),
+    ).toEqual(['Ejercicio 1', 'Ejercicio 2', 'Ejercicio 4', 'Ejercicio 5', 'Sin identificar']);
+    expect(unidentified.querySelectorAll('app-math-expression')).toHaveLength(1);
+    expect(panel.textContent).not.toMatch(/\bpasos?\b/u);
+    expect(unidentified.querySelectorAll('button')).toHaveLength(1);
+    expect(
+      [...fifth.querySelectorAll('app-math-expression')].map((message) =>
+        message.textContent.trim(),
+      ),
+    ).toEqual([
+      'El desarrollo no se distingue con claridad.',
+      'Conviene contrastar el método escrito con la solución de referencia.',
+      closing,
     ]);
+    expect(fifth.querySelectorAll('.state-badge')).toHaveLength(2);
+    const originals = [...fifth.querySelectorAll<HTMLButtonElement>('button')];
+    expect(originals.map((button) => button.textContent.trim())).toEqual([
+      'Ver página 2',
+      'Ver página 3',
+    ]);
+    originals[1].click();
+    expect(pages).toEqual([3]);
+    expect(document.activeElement).toBe(originals[1]);
+  });
+
+  it('uses the comparator key for dotted aliases and withholds ambiguous comparisons', () => {
+    const fixture = createPanel();
+    const main = exercise('main-3', '3', 'x=30');
+    const dotted = exercise('dotted-3a', 'Ejercicio 3.a', 'x=31');
+    const subpart = exercise('subpart-3a', '3a', 'x=32');
+    fixture.componentRef.setInput(
+      'observations',
+      ['3', 'Ejercicio 3.a', '3a'].map((ejercicio, index): Phase1Observation => ({
+        ejercicio,
+        pagina: 3,
+        paso: index + 1,
+        categoria: 'PROCEDIMIENTO_POR_REVISAR',
+        detalle: 'Revisar el resultado.',
+      })),
+    );
+    setComparedReference(fixture, [main, subpart]);
     fixture.detectChanges();
 
-    expect(readSolutions()).toEqual([
-      ...expected,
-      { title: 'Solución de referencia · 1', steps: [['Paso 3', 'x=-1']] },
-    ]);
+    const panel: HTMLElement = fixture.nativeElement;
+    const groups = () => [...panel.querySelectorAll('.exercise')];
+    const formulas = () =>
+      groups().map((group) => group.querySelector('details math')?.textContent);
+    expect(formulas()).toEqual(['x=30', 'x=30', 'x=32']);
+
+    setComparedReference(fixture, [main, dotted, subpart]);
+    fixture.detectChanges();
+    expect(formulas()).toEqual([undefined, undefined, 'x=32']);
+    for (const group of groups().slice(0, 2)) {
+      expect(group.textContent).toContain('Hay más de un ejercicio de referencia');
+    }
+    expect(panel.textContent).not.toContain('x=31');
   });
 
   it('opens the reference under a descriptive title and preserves subpart identity', () => {
@@ -137,34 +194,31 @@ describe('ReviewObservationsPanelComponent', () => {
         detalle: 'La evaluación de referencia da f(3) = -31.',
       },
     ] satisfies Phase1Observation[]);
-    fixture.componentRef.setInput('reference', [
-      {
-        ejercicio: 'Ejercicio 5: Continuidad de función a trozos en todo R',
-        pasos: [{ numero: 3, latex: 'f(3)=-31' }],
-      },
-      { ejercicio: 'Inciso 5a. Límites laterales', pasos: [{ numero: 1, latex: 'x=2' }] },
-    ] satisfies ReferenceExercise[]);
+    setComparedReference(fixture, [
+      exercise('5', 'Ejercicio 5: Continuidad de función a trozos en todo R', 'f(3)=−31', 3),
+      exercise('5a', 'Inciso 5a. Límites laterales', 'x=2'),
+    ]);
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
     const [solution] = panel.querySelectorAll('details');
     expect(panel.querySelectorAll('details')).toHaveLength(1);
-    expect(panel.querySelector('.exercise h3')?.textContent?.trim()).toBe('5');
+    expect(panel.querySelector('.exercise h3')?.textContent?.trim()).toBe('Ejercicio 5');
     expect(solution.querySelector('summary')?.textContent?.trim()).toBe(
       'Solución de referencia · Ejercicio 5: Continuidad de función a trozos en todo R',
     );
     solution.querySelector('summary')!.click();
     expect(solution.open).toBe(true);
-    expect(solution.querySelector('code')?.textContent).toBe('f(3)=-31');
+    expect(solution.querySelector('math')?.textContent).toBe('f(3)=−31');
   });
 
   it('shows one reference per exercise and numeric subpart', () => {
     const fixture = createPanel();
     const cases = [
       { exercise: '5', label: '5. Continuidad', latex: 'f(3)=10' },
-      { exercise: '5a', label: 'Inciso 5a. Límites laterales', latex: 'f(3)=20' },
       { exercise: '5.1', label: 'Ejercicio 5.1: Rama izquierda', latex: 'f(3)=30' },
       { exercise: '5.2', label: 'Problema 5.2. Rama derecha', latex: 'f(3)=40' },
+      { exercise: '5a', label: 'Inciso 5a. Límites laterales', latex: 'f(3)=20' },
     ];
     fixture.componentRef.setInput(
       'observations',
@@ -176,12 +230,9 @@ describe('ReviewObservationsPanelComponent', () => {
         detalle: 'Revisar el resultado.',
       })),
     );
-    fixture.componentRef.setInput(
-      'reference',
-      cases.map(({ label, latex }): ReferenceExercise => ({
-        ejercicio: label,
-        pasos: [{ numero: 1, latex }],
-      })),
+    setComparedReference(
+      fixture,
+      cases.map(({ exercise: key, label, latex }) => exercise(key, label, latex)),
     );
     fixture.detectChanges();
 
@@ -190,27 +241,21 @@ describe('ReviewObservationsPanelComponent', () => {
       exercise: group.querySelector('h3')?.textContent?.trim(),
       solutions: Array.from(group.querySelectorAll('details'), (solution) => ({
         label: solution.querySelector('summary')?.textContent?.trim(),
-        latex: solution.querySelector('code')?.textContent?.trim(),
+        latex: solution.querySelector('math')?.textContent?.trim(),
       })),
     }));
     expect(groups).toEqual(
       cases.map(({ exercise, label, latex }) => ({
-        exercise,
+        exercise: `Ejercicio ${exercise}`,
         solutions: [{ label: `Solución de referencia · ${label}`, latex }],
       })),
     );
   });
 
-  it('keeps the second disclosure closed when a reference with the same label is removed', () => {
+  it('resets an open disclosure when the reference identity changes', () => {
     const fixture = createPanel();
-    const first: ReferenceExercise = {
-      ejercicio: 'Ejercicio 1',
-      pasos: [{ numero: 1, latex: 'x=-1' }],
-    };
-    const second: ReferenceExercise = {
-      ejercicio: 'Ejercicio 1',
-      pasos: [{ numero: 1, latex: 'x=3' }],
-    };
+    const first = exercise('1', 'Ejercicio 1', 'x=−1');
+    const second = exercise('1-replacement', 'Ejercicio 1', 'x=3');
     fixture.componentRef.setInput('observations', [
       {
         ejercicio: '1',
@@ -220,22 +265,21 @@ describe('ReviewObservationsPanelComponent', () => {
         detalle: 'Revisar el signo.',
       },
     ] satisfies Phase1Observation[]);
-    fixture.componentRef.setInput('reference', [first, second]);
+    setComparedReference(fixture, [first]);
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    const [firstDetail, secondDetail] = panel.querySelectorAll('details');
+    const firstDetail = panel.querySelector('details')!;
     firstDetail.querySelector('summary')!.click();
     expect(firstDetail.open).toBe(true);
-    expect(secondDetail.open).toBe(false);
 
-    fixture.componentRef.setInput('reference', [second]);
+    setComparedReference(fixture, [second]);
     fixture.detectChanges();
 
-    const [remaining] = panel.querySelectorAll('details');
-    expect(remaining.querySelector('code')?.textContent).toBe('x=3');
+    const remaining = panel.querySelector('details')!;
+    expect(remaining.querySelector('math')?.textContent).toBe('x=3');
     expect(remaining.open).toBe(false);
-    expect(remaining).toBe(secondDetail);
+    expect(remaining).not.toBe(firstDetail);
   });
 
   it('shows the score and maximum under the advisory label, including a zero score', () => {

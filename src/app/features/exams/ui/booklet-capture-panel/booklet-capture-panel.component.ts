@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  inject,
   computed,
   effect,
   input,
@@ -10,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { BookletCameraComponent } from './booklet-camera.component';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
 import {
   type BookletUploadPayload,
@@ -25,6 +28,7 @@ interface DraftPage {
   readonly key: string;
   readonly file: File;
   readonly sizeText: string;
+  readonly previewUrl: string | null;
 }
 
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff] as const;
@@ -56,7 +60,7 @@ async function isValidJpegOrPng(file: File): Promise<boolean> {
 
 @Component({
   selector: 'app-booklet-capture-panel',
-  imports: [ReactiveFormsModule, QueryStateComponent],
+  imports: [ReactiveFormsModule, QueryStateComponent, BookletCameraComponent],
   templateUrl: './booklet-capture-panel.component.html',
   styleUrl: './booklet-capture-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,8 +76,10 @@ export class BookletCapturePanelComponent {
   readonly checkBooklets = output<void>();
   readonly draftChange = output<void>();
 
-  private readonly cameraInput =
-    viewChild<ElementRef<HTMLInputElement>>('cameraInput');
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly cameraButton = viewChild<ElementRef<HTMLButtonElement>>('cameraButton');
+  protected readonly cameraOpen = signal(false);
+  protected readonly validatingPhotos = signal(false);
   private readonly galleryInput =
     viewChild<ElementRef<HTMLInputElement>>('galleryInput');
 
@@ -111,6 +117,9 @@ export class BookletCapturePanelComponent {
   ]);
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.pages().forEach((page) => this.revokePreview(page));
+    });
     effect(() => {
       const state = this.roster();
       const preselected = this.preselectedEnrollment().trim();
@@ -152,13 +161,23 @@ export class BookletCapturePanelComponent {
   }
 
   protected openCamera(): void {
-    const inputEl = this.cameraInput()?.nativeElement;
-    if (inputEl && !this.submitting() && !this.pageLimitReached()) {
-      inputEl.click();
+    if (!this.submitting() && !this.pageLimitReached() && !this.validatingPhotos()) {
+      this.cameraOpen.set(true);
     }
   }
 
+  protected closeCamera(): void {
+    this.cameraOpen.set(false);
+    this.cameraButton()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  protected onCameraPhoto(photo: File): void {
+    this.closeCamera();
+    void this.addPhotos([new File([photo], `pagina-${this.sequencePage + 1}.jpg`, { type: photo.type })]);
+  }
+
   protected openGallery(): void {
+    if (this.cameraOpen()) this.closeCamera();
     const inputEl = this.galleryInput()?.nativeElement;
     if (inputEl && !this.submitting() && !this.pageLimitReached()) {
       inputEl.click();
@@ -171,10 +190,15 @@ export class BookletCapturePanelComponent {
     if (inputEl) {
       inputEl.value = '';
     }
-    if (files.length === 0 || this.submitting()) {
+    await this.addPhotos(files);
+  }
+
+  private async addPhotos(files: readonly File[]): Promise<void> {
+    if (files.length === 0 || this.submitting() || this.validatingPhotos()) {
       return;
     }
 
+    this.validatingPhotos.set(true);
     const current = [...this.pages()];
     let accumulatedBytes = this.totalBytes();
     const errors: string[] = [];
@@ -212,21 +236,24 @@ export class BookletCapturePanelComponent {
         continue;
       }
 
+      if (this.destroyRef.destroyed) return;
       this.sequencePage += 1;
       current.push({
         key: `pag-${this.sequencePage}`,
         file,
         sizeText: formatBinarySize(file.size),
+        previewUrl: null,
       });
       accumulatedBytes += file.size;
       added += 1;
     }
 
-    if (this.submitting()) {
-      return;
-    }
+    this.validatingPhotos.set(false);
+    if (this.destroyRef.destroyed || this.submitting()) return;
     if (added > 0) {
-      this.pages.set(current);
+      this.pages.set(current.map((page) => page.previewUrl || typeof URL.createObjectURL !== 'function'
+        ? page
+        : { ...page, previewUrl: URL.createObjectURL(page.file) }));
       this.draftChange.emit();
     }
     this.noticeSelection.set(errors.length > 0 ? errors.join(' ') : null);
@@ -236,7 +263,7 @@ export class BookletCapturePanelComponent {
     const destination = index + offset;
     const list = [...this.pages()];
     if (
-      this.submitting() ||
+      this.submitting() || this.validatingPhotos() ||
       index < 0 ||
       destination < 0 ||
       destination >= list.length
@@ -251,9 +278,11 @@ export class BookletCapturePanelComponent {
   }
 
   protected removePage(index: number): void {
-    if (this.submitting()) {
+    if (this.submitting() || this.validatingPhotos()) {
       return;
     }
+    const page = this.pages()[index];
+    if (page) this.revokePreview(page);
     const list = this.pages().filter((_, idx) => idx !== index);
     this.pages.set(list);
     this.noticeSelection.set(null);
@@ -262,7 +291,7 @@ export class BookletCapturePanelComponent {
 
   protected submitBooklet(event?: Event): void {
     event?.preventDefault();
-    if (this.submitting()) {
+    if (this.submitting() || this.validatingPhotos() || this.cameraOpen()) {
       return;
     }
 
@@ -292,6 +321,10 @@ export class BookletCapturePanelComponent {
       enrollmentId,
       pages: pageList.map((item) => item.file),
     });
+  }
+
+  private revokePreview(page: DraftPage): void {
+    if (page.previewUrl) URL.revokeObjectURL(page.previewUrl);
   }
 
   protected showErrorStudent(): boolean {

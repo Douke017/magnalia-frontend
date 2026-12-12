@@ -1,15 +1,17 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import {
   EMPTY,
   Subject,
   catchError,
   exhaustMap,
+  filter,
   from,
   fromEvent,
   merge,
   switchMap,
+  takeUntil,
   tap,
   timer,
 } from 'rxjs';
@@ -22,17 +24,17 @@ import {
   readHttpError,
   readHttpErrorAsync,
 } from '../../../core/http/http-error.util';
+import type { SectionSummary } from '../../sections/data-access/section-summary.model';
 import { SectionsApiService } from '../../sections/data-access/sections-api.service';
 import { ExamsApiService } from './exams-api.service';
 import {
   type BookletUploadPayload,
   type Phase1Booklet,
   type Phase1ExamDetail,
-  BOOKLET_STATUS_DISPLAY,
-  REFERENCE_STATUS_DISPLAY,
   generateIdempotencyKey,
 } from './exams-contract.types';
 import { POLLING_INTERVAL_MS } from './polling-interval.token';
+import { EXAM_UPDATES } from './reference-iteration.ports';
 
 export type ExamDetailState =
   | { readonly type: 'loading' }
@@ -106,6 +108,14 @@ export class ExamDetailStore {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly pollingIntervalMs = inject(POLLING_INTERVAL_MS);
+  private readonly updates = inject(EXAM_UPDATES, { optional: true });
+  private readonly scope$ = new Subject<ExamContext | null>();
+  private readonly cancelContext$ = new Subject<void>();
+  private readonly stopExamRead$ = new Subject<void>();
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
+  private readonly loadSection$ = new Subject<string>();
+  private readonly _section = signal<SectionSummary | null>(null);
+  readonly section = this._section.asReadonly();
 
   private readonly loadExam$ = new Subject<{
     readonly context: ExamContext;
@@ -200,28 +210,22 @@ export class ExamDetailStore {
     );
   });
 
-  readonly activeReference = computed(() => {
-    const state = this._exam();
-    if (state.type !== 'loaded') {
-      return false;
-    }
-    return REFERENCE_STATUS_DISPLAY[state.exam.estadoReferencia].active;
-  });
-
-  readonly hasActiveBooklets = computed(() => {
-    const state = this._booklets();
-    if (state.type !== 'loaded') {
-      return false;
-    }
-    return state.booklets.some(
-      (item) => BOOKLET_STATUS_DISPLAY[item.estado].active,
-    );
-  });
-
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.revokeUrlExamStatement();
     });
+
+    this.loadSection$.pipe(
+      switchMap((sectionId) => this.sectionsApi.getSection(sectionId).pipe(
+        takeUntil(this.cancelContext$),
+        takeUntil(this.logout$),
+        catchError((error: unknown) => {
+          if (readHttpError(error).status === 401) this.authStore.redirectOnUnauthorized();
+          return EMPTY;
+        }),
+      )),
+      takeUntilDestroyed(),
+    ).subscribe((section) => this._section.set(section));
 
     this.loadExam$
       .pipe(
@@ -234,8 +238,8 @@ export class ExamDetailStore {
             (this._exam() as { readonly type: 'loaded'; readonly exam: Phase1ExamDetail })
               .exam.id === context.examId;
 
+          this._refreshingExam.set(true);
           if (manual) {
-            this._refreshingExam.set(true);
             this._examRefreshError.set(null);
           } else if (!silent && !sameExamLoaded) {
             this._exam.set({ type: 'loading' });
@@ -245,15 +249,19 @@ export class ExamDetailStore {
           return this.examsApi
             .getExam(context.sectionId, context.examId)
             .pipe(
+              takeUntil(this.stopExamRead$),
+              takeUntil(this.logout$),
               tap((detail) => {
                 const wasInitial = !silent && !sameExamLoaded;
                 this._refreshingExam.set(false);
                 this._examRefreshError.set(null);
                 this._exam.set({ type: 'loaded', exam: detail });
                 if (wasInitial) {
+                  this.loadSection$.next(context.sectionId);
                   this.loadElements$.next(context.sectionId);
                   this.loadRoster$.next(context.sectionId);
                   this.loadBooklets$.next({ context, silent: false });
+                  if (!this.authStore.hideAcademicContent()) this.scope$.next(context);
                 }
               }),
               catchError((err: unknown) => {
@@ -301,6 +309,8 @@ export class ExamDetailStore {
             return EMPTY;
           }
           return this.sectionsApi.listElements(sectionId).pipe(
+            takeUntil(this.cancelContext$),
+            takeUntil(this.logout$),
             tap((list) => this._elements.set(list)),
             catchError((err: unknown) => {
               if (readHttpError(err).status === 401) {
@@ -322,6 +332,8 @@ export class ExamDetailStore {
           }
           this._roster.set({ type: 'loading' });
           return this.sectionsApi.listRoster(sectionId).pipe(
+            takeUntil(this.cancelContext$),
+            takeUntil(this.logout$),
             tap((enrollments) => {
               if (enrollments.length === 0) {
                 this._roster.set({ type: 'empty' });
@@ -355,9 +367,10 @@ export class ExamDetailStore {
           if (this.authStore.hideAcademicContent()) {
             return EMPTY;
           }
-          const alreadyLoaded = this._booklets().type === 'loaded';
+          const previous = this._booklets();
+          const alreadyLoaded = previous.type === 'loaded' || previous.type === 'empty';
+          this._refreshingBooklets.set(true);
           if (manual) {
-            this._refreshingBooklets.set(true);
             this._bookletRefreshError.set(null);
           } else if (!silent && !alreadyLoaded) {
             this._booklets.set({ type: 'loading' });
@@ -366,6 +379,8 @@ export class ExamDetailStore {
           return this.examsApi
             .listBooklets(context.sectionId, context.examId)
             .pipe(
+              takeUntil(this.cancelContext$),
+              takeUntil(this.logout$),
               tap((booklets) => {
                 this._refreshingBooklets.set(false);
                 this._bookletRefreshError.set(null);
@@ -599,28 +614,35 @@ export class ExamDetailStore {
       )
       .subscribe();
 
-    const ticks$ =
-      typeof window !== 'undefined'
-        ? merge(
-            timer(this.pollingIntervalMs, this.pollingIntervalMs),
-            fromEvent(window, 'focus'),
-          )
-        : timer(this.pollingIntervalMs, this.pollingIntervalMs);
+    const fallbackTicks$ = typeof window !== 'undefined'
+      ? merge(timer(this.pollingIntervalMs, this.pollingIntervalMs), fromEvent(window, 'online'))
+      : timer(this.pollingIntervalMs, this.pollingIntervalMs);
 
-    ticks$.pipe(takeUntilDestroyed()).subscribe(() => {
+    this.scope$.pipe(
+      switchMap((context) => context && this.updates ? this.updates.watch(context).pipe(
+        takeUntil(this.logout$),
+        catchError(() => EMPTY),
+      ) : EMPTY),
+      takeUntilDestroyed(),
+    ).subscribe((event) => {
+      const context = this.currentContext;
+      if (!context || this.authStore.hideAcademicContent()) return;
+      if (this._exam().type !== 'loaded') return;
+      if (event.type !== 'booklet') this.loadExam$.next({ context, silent: true });
+      if (event.type !== 'reference') this.loadBooklets$.next({ context, silent: true });
+    });
+
+    if (!this.updates) fallbackTicks$.pipe(takeUntilDestroyed()).subscribe(() => {
       if (!this.currentContext || this.authStore.hideAcademicContent()) {
         return;
       }
-      if (this.activeReference() && !this._refreshingExam()) {
+      if (this._exam().type === 'loaded' && !this._refreshingExam()) {
         this.loadExam$.next({
           context: this.currentContext,
           silent: true,
         });
       }
-      if (
-        this.hasActiveBooklets() &&
-        !this._refreshingBooklets()
-      ) {
+      if (this._exam().type === 'loaded' && !this._refreshingBooklets()) {
         this.loadBooklets$.next({
           context: this.currentContext,
           silent: true,
@@ -638,6 +660,10 @@ export class ExamDetailStore {
       this.currentContext.examId !== eId;
 
     if (change) {
+      this.scope$.next(null);
+      this.cancelContext$.next();
+      this.stopExamRead$.next();
+      this._section.set(null);
       this.revokeUrlExamStatement();
       this._examStatement.set({ type: 'idle' });
       this._submissionBooklet.set({ type: 'idle' });
@@ -658,6 +684,18 @@ export class ExamDetailStore {
     const context: ExamContext = { sectionId: pId, examId: eId };
     this.currentContext = context;
     this.loadExam$.next({ context, silent: false });
+  }
+
+  applyReferenceVersion(detail: Phase1ExamDetail): void {
+    const context = this.currentContext;
+    if (context?.examId !== detail.id || this.authStore.hideAcademicContent()) return;
+    const current = this._exam();
+    if (current.type === 'loaded' && Date.parse(current.exam.actualizadoEn) > Date.parse(detail.actualizadoEn)) return;
+    const hadPendingRead = this._refreshingExam();
+    this.stopExamRead$.next();
+    this._refreshingExam.set(false);
+    this._exam.set({ type: 'loaded', exam: detail });
+    if (hadPendingRead) this.loadExam$.next({ context, silent: true });
   }
 
   retryExam(): void {

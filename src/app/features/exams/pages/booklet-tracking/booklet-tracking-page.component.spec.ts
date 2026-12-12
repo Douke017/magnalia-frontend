@@ -1,22 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-} from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import {
-  ActivatedRoute,
-  convertToParamMap,
-  provideRouter,
-} from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthSessionStore } from '../../../../core/auth/auth-session.store';
 import { LOGOUT_PENDING_STORAGE_KEY } from '../../../../core/auth/logout-pending-storage.token';
-import type {
-  Phase1BookletDetail,
-  Phase1ExamDetail,
-} from '../../data-access/exams-contract.types';
+import type { Phase1BookletDetail, Phase1ExamDetail } from '../../data-access/exams-contract.types';
+import { EXAM_UPDATES, type ExamUpdate } from '../../data-access/reference-iteration.ports';
 import { POLLING_INTERVAL_MS } from '../../data-access/polling-interval.token';
 import { BookletTrackingPageComponent } from './booklet-tracking-page.component';
 
@@ -46,6 +37,7 @@ const WAITING_DETAIL: Phase1BookletDetail = {
   ],
   transcripcion: [],
   observaciones: [],
+  referenciaComparada: null,
   puntajeEstimado: null,
   puntajeMaximo: 100,
   incidencia: [],
@@ -78,16 +70,26 @@ const EXAM: Phase1ExamDetail = {
   puntajeMaximo: 100,
   estadoReferencia: 'LISTA',
   actualizadoEn: WAITING_DETAIL.actualizadoEn,
-  referenciaVersion: 'referencia-ficticia',
-  referencia: [{ ejercicio: 'Ejercicio A', pasos: [{ numero: 1, latex: 'x=-1' }] }],
+  referenciaVersion: '205acfdc-0cda-4eb1-855d-d1dfacf43af1',
+  referencia: [
+    {
+      ejercicioId: 'exercise-a',
+      claveEjercicio: 'a',
+      clavePadre: null,
+      ejercicio: 'Ejercicio A',
+      pasos: [{ numero: 1, latex: 'x=−1' }],
+    },
+  ],
   incidencia: [],
 };
 
 describe('BookletTrackingPageComponent', () => {
   let httpTesting: HttpTestingController;
+  let updates$: Subject<ExamUpdate>;
   let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   beforeEach(() => {
+    updates$ = new Subject();
     paramMap$ = new BehaviorSubject(
       convertToParamMap({
         id: SECTION_ID,
@@ -102,6 +104,7 @@ describe('BookletTrackingPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: EXAM_UPDATES, useValue: { watch: () => updates$ } },
         { provide: POLLING_INTERVAL_MS, useValue: 5000 },
         {
           provide: ActivatedRoute,
@@ -124,9 +127,22 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
     httpTesting.expectOne(BOOKLET_URL).flush(booklet);
     httpTesting.expectOne(EXAM_URL).flush(exam);
+    flushAcademicContext();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
     fixture.detectChanges();
     return fixture;
+  }
+
+  function flushAcademicContext(): void {
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}`).flush({
+      id: SECTION_ID,
+      designacion: 'Paralelo 1',
+      materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
+      semestre: { periodo: '2-2026' },
+    });
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/elementos`)
+      .flush([{ id: EXAM.elementoId, nombre: 'Límites y continuidad' }]);
   }
 
   function downloadButton(page: HTMLElement): HTMLButtonElement | null {
@@ -144,17 +160,13 @@ describe('BookletTrackingPageComponent', () => {
     const createUrlSpy = vi
       .spyOn(URL, 'createObjectURL')
       .mockImplementation(() => `blob:pagina-${++urlIdx}`);
-    const revokeUrlSpy = vi
-      .spyOn(URL, 'revokeObjectURL')
-      .mockImplementation(() => undefined);
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 
     const fixture = TestBed.createComponent(BookletTrackingPageComponent);
     fixture.detectChanges();
 
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`)
       .flush({
         ...WAITING_DETAIL,
         paginas: [
@@ -162,19 +174,18 @@ describe('BookletTrackingPageComponent', () => {
           { numero: 1, tipo: 'image/jpeg' },
         ],
       });
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush({
-        id: EXAM_ID,
-        elementoId: 'e1111111-1111-4111-8111-111111111111',
-        titulo: 'Primer Parcial',
-        puntajeMaximo: 100,
-        estadoReferencia: 'PROCESANDO',
-        actualizadoEn: '2026-12-07T16:55:00Z',
-        referenciaVersion: null,
-        referencia: [],
-        incidencia: [],
-      });
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush({
+      id: EXAM_ID,
+      elementoId: 'e1111111-1111-4111-8111-111111111111',
+      titulo: 'Primer Parcial',
+      puntajeMaximo: 100,
+      estadoReferencia: 'PROCESANDO',
+      actualizadoEn: '2026-12-07T16:55:00Z',
+      referenciaVersion: null,
+      referencia: [],
+      incidencia: [],
+    });
+    flushAcademicContext();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
       {
         id: ENROLLMENT_ID,
@@ -185,25 +196,21 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="booklet-student"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="booklet-student"]')?.textContent,
     ).toContain('Ana Pérez');
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="booklet-receipt"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="booklet-receipt"]')?.textContent,
     ).toContain('2 páginas guardadas');
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="notice-waiting-reference"]',
-      ),
+      fixture.nativeElement.querySelector('[data-testid="notice-waiting-reference"]'),
     ).not.toBeNull();
-    expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-retry-booklet"]',
-      ),
-    ).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-booklet"]')).toBeNull();
+    const nav: HTMLElement = fixture.nativeElement.querySelector(
+      'nav[aria-label="Secciones del cuadernillo"]',
+    );
+    expect([...nav.querySelectorAll('button')].map((button) => button.textContent.trim())).toEqual([
+      'Páginas originales',
+    ]);
 
     // Check ascending page order and distinct accessible names.
     const pageItems = Array.from(
@@ -248,6 +255,24 @@ describe('BookletTrackingPageComponent', () => {
     expect(img1.getAttribute('src')).toBe('blob:pagina-1');
     expect(img2.getAttribute('src')).toBe('blob:pagina-2');
 
+    const closePhoto = pageItems[0].querySelector<HTMLButtonElement>('button')!;
+    expect(closePhoto.textContent.trim()).toBe('Cerrar fotografía');
+    expect(closePhoto.getAttribute('aria-expanded')).toBe('true');
+    closePhoto.focus();
+    closePhoto.click();
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(closePhoto);
+    expect(closePhoto.textContent.trim()).toBe('Ver fotografía');
+    expect(closePhoto.getAttribute('aria-expanded')).toBe('false');
+    expect(pageItems[0].querySelector('img')).toBeNull();
+    expect(pageItems[1].querySelector('img')).toBe(img2);
+
+    closePhoto.click();
+    fixture.detectChanges();
+    expect(pageItems[0].querySelector('img')?.getAttribute('src')).toBe('blob:pagina-1');
+    expect(createUrlSpy).toHaveBeenCalledTimes(2);
+
     fixture.destroy();
     expect(revokeUrlSpy).toHaveBeenCalledWith('blob:pagina-1');
     expect(revokeUrlSpy).toHaveBeenCalledWith('blob:pagina-2');
@@ -260,9 +285,7 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
 
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`)
       .flush({
         ...WAITING_DETAIL,
         estado: 'FALLIDO',
@@ -274,19 +297,18 @@ describe('BookletTrackingPageComponent', () => {
           },
         ],
       });
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush({
-        id: EXAM_ID,
-        elementoId: 'e1111111-1111-4111-8111-111111111111',
-        titulo: 'Primer Parcial',
-        puntajeMaximo: 100,
-        estadoReferencia: 'LISTA',
-        actualizadoEn: '2026-12-07T16:55:00Z',
-        referenciaVersion: null,
-        referencia: [],
-        incidencia: [],
-      });
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush({
+      id: EXAM_ID,
+      elementoId: 'e1111111-1111-4111-8111-111111111111',
+      titulo: 'Primer Parcial',
+      puntajeMaximo: 100,
+      estadoReferencia: 'LISTA',
+      actualizadoEn: '2026-12-07T16:55:00Z',
+      referenciaVersion: null,
+      referencia: [],
+      incidencia: [],
+    });
+    flushAcademicContext();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
     fixture.detectChanges();
 
@@ -314,16 +336,16 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
 
     // The 202 hides the retry button and shows the queued state before reconciliation.
-    expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-retry-booklet"]',
-      ),
-    ).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-booklet"]')).toBeNull();
+    const nav: HTMLElement = fixture.nativeElement.querySelector(
+      'nav[aria-label="Secciones del cuadernillo"]',
+    );
+    expect([...nav.querySelectorAll('button')].map((button) => button.textContent.trim())).toEqual([
+      'Páginas originales',
+    ]);
 
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`)
       .flush({
         ...WAITING_DETAIL,
         estado: 'LISTO',
@@ -339,44 +361,33 @@ describe('BookletTrackingPageComponent', () => {
       });
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-booklet"]')).toBeNull();
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-retry-booklet"]',
-      ),
-    ).toBeNull();
-    expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="issue-booklet"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="issue-booklet"]')?.textContent,
     ).toContain('LECTURA_DUDOSA');
   });
 
   it('requires a retryable issue for FALLIDO retry and stops polling on logout', () => {
     vi.useFakeTimers();
     try {
-      const fixture = TestBed.createComponent(
-        BookletTrackingPageComponent,
-      );
+      const fixture = TestBed.createComponent(BookletTrackingPageComponent);
       fixture.detectChanges();
 
       httpTesting
-        .expectOne(
-          `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
-        )
+        .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`)
         .flush(WAITING_DETAIL);
-      httpTesting
-        .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-        .flush({
-          id: EXAM_ID,
-          elementoId: 'e1111111-1111-4111-8111-111111111111',
-          titulo: 'Primer Parcial',
-          puntajeMaximo: 100,
-          estadoReferencia: 'LISTA',
-          actualizadoEn: '2026-12-07T16:55:00Z',
-          referenciaVersion: null,
-          referencia: [],
-          incidencia: [],
-        });
+      httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush({
+        id: EXAM_ID,
+        elementoId: 'e1111111-1111-4111-8111-111111111111',
+        titulo: 'Primer Parcial',
+        puntajeMaximo: 100,
+        estadoReferencia: 'LISTA',
+        actualizadoEn: '2026-12-07T16:55:00Z',
+        referenciaVersion: null,
+        referencia: [],
+        incidencia: [],
+      });
+      flushAcademicContext();
       httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
       fixture.detectChanges();
 
@@ -401,44 +412,35 @@ describe('BookletTrackingPageComponent', () => {
     }
   });
 
-  it('keeps manual refresh on window focus, retains the view on 503 and cancels requests on exit', () => {
+  it('retains the view on a transient event refresh failure and cancels requests on exit', () => {
     const fixture = TestBed.createComponent(BookletTrackingPageComponent);
     fixture.detectChanges();
 
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`)
       .flush(WAITING_DETAIL);
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush({
-        id: EXAM_ID,
-        elementoId: 'e1111111-1111-4111-8111-111111111111',
-        titulo: 'Primer Parcial',
-        puntajeMaximo: 100,
-        estadoReferencia: 'LISTA',
-        actualizadoEn: '2026-12-07T16:55:00Z',
-        referenciaVersion: null,
-        referencia: [],
-        incidencia: [],
-      });
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush({
+      id: EXAM_ID,
+      elementoId: 'e1111111-1111-4111-8111-111111111111',
+      titulo: 'Primer Parcial',
+      puntajeMaximo: 100,
+      estadoReferencia: 'LISTA',
+      actualizadoEn: '2026-12-07T16:55:00Z',
+      referenciaVersion: null,
+      referencia: [],
+      incidencia: [],
+    });
+    flushAcademicContext();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
     fixture.detectChanges();
 
-    const btnRefresh = fixture.nativeElement.querySelector(
-      '[data-testid="btn-refresh-booklet"]',
-    ) as HTMLButtonElement;
-    btnRefresh.click();
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     fixture.detectChanges();
 
     const manualGet = httpTesting.expectOne(
       `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
     );
-    expect(btnRefresh.disabled).toBe(true);
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="summary-booklet"]'),
-    ).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="summary-booklet"]')).not.toBeNull();
 
     window.dispatchEvent(new Event('focus'));
     fixture.detectChanges();
@@ -458,16 +460,12 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="error-refresh-booklet"]',
-      )?.textContent,
-    ).toContain('indisponible');
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="summary-booklet"]'),
-    ).not.toBeNull();
+      fixture.nativeElement.querySelector('[data-testid="error-refresh-booklet"]')?.textContent,
+    ).toBeUndefined();
+    expect(fixture.nativeElement.querySelector('[data-testid="summary-booklet"]')).not.toBeNull();
 
     // Leaving the page cancels in-flight requests.
-    btnRefresh.click();
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     fixture.detectChanges();
     const inFlightGet = httpTesting.expectOne(
       `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`,
@@ -504,9 +502,7 @@ describe('BookletTrackingPageComponent', () => {
         });
         const page: HTMLElement = fixture.nativeElement;
         const download = downloadButton(page)!;
-        expect(page.querySelector('app-review-observations-panel')?.textContent).toContain(
-          text,
-        );
+        expect(page.textContent).toContain(text);
         const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
           this: HTMLAnchorElement,
         ) {
@@ -568,7 +564,7 @@ describe('BookletTrackingPageComponent', () => {
     expect(page.querySelector('[data-testid="booklet-processing"]')?.textContent).toContain(
       'Generando informe PDF',
     );
-    page.querySelector<HTMLButtonElement>('[data-testid="btn-refresh-booklet"]')!.click();
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
     expect(downloadButton(page)?.disabled).toBe(false);
@@ -590,10 +586,12 @@ describe('BookletTrackingPageComponent', () => {
         'aún no está disponible',
       );
     });
-    httpTesting.expectOne(BOOKLET_URL).flush(
-      { statusCode: 503, codigo: 'DEPENDENCIA_NO_DISPONIBLE', message: 'Intenta nuevamente.' },
-      { status: 503, statusText: 'Service Unavailable' },
-    );
+    httpTesting
+      .expectOne(BOOKLET_URL)
+      .flush(
+        { statusCode: 503, codigo: 'DEPENDENCIA_NO_DISPONIBLE', message: 'Intenta nuevamente.' },
+        { status: 503, statusText: 'Service Unavailable' },
+      );
     fixture.detectChanges();
     expect(downloadButton(page)?.disabled).toBe(true);
     expect(page.querySelector('[data-testid="error-download-report"]')?.textContent).toContain(
@@ -603,7 +601,7 @@ describe('BookletTrackingPageComponent', () => {
     downloadButton(page)!.click();
     httpTesting.expectNone(REPORT_URL);
 
-    page.querySelector<HTMLButtonElement>('[data-testid="btn-refresh-booklet"]')!.click();
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
     expect(downloadButton(page)?.disabled).toBe(false);
@@ -674,29 +672,25 @@ describe('BookletTrackingPageComponent', () => {
     };
     const fixture = mount(failure);
     const page: HTMLElement = fixture.nativeElement;
-    const retry = page.querySelector<HTMLButtonElement>(
-      '[data-testid="btn-retry-booklet"]',
-    )!;
+    const retry = page.querySelector<HTMLButtonElement>('[data-testid="btn-retry-booklet"]')!;
     expect(retry.textContent).toContain('Reintentar generación del PDF');
     expect(page.querySelector('[data-testid="failure-compilation-report"]')?.textContent).toContain(
       'La transcripción y el análisis se conservan.',
     );
     expect(downloadButton(page)).toBeNull();
     retry.click();
-    httpTesting
-      .expectOne({ method: 'POST', url: `${BOOKLET_URL}/reintentos` })
-      .flush(
-        {
-          id: BOOKLET_ID,
-          inscripcionId: ENROLLMENT_ID,
-          version: 2,
-          estado: 'GENERANDO_PDF',
-          actualizadoEn: failure.actualizadoEn,
-        },
-        { status: 202, statusText: 'Accepted', headers: { Location: BOOKLET_URL } },
-      );
+    httpTesting.expectOne({ method: 'POST', url: `${BOOKLET_URL}/reintentos` }).flush(
+      {
+        id: BOOKLET_ID,
+        inscripcionId: ENROLLMENT_ID,
+        version: 2,
+        estado: 'GENERANDO_PDF',
+        actualizadoEn: failure.actualizadoEn,
+      },
+      { status: 202, statusText: 'Accepted', headers: { Location: BOOKLET_URL } },
+    );
     fixture.detectChanges();
-    expect(page.querySelector('app-transcription-panel code')?.textContent).toBe('x=1');
+    expect(page.querySelector('app-transcription-panel math')?.textContent).toBe('x=1');
     expect(page.querySelector('app-review-observations-panel')?.textContent).toContain(
       'Se perdió el signo menos.',
     );
@@ -707,14 +701,14 @@ describe('BookletTrackingPageComponent', () => {
     expect(downloadButton(page)).not.toBeNull();
   });
 
-  it('refreshes the reference after waiting and focuses the original from either panel', () => {
+  it('refreshes the exam after waiting and focuses the original from either panel', () => {
     const fixture = mount(WAITING_DETAIL, {
       ...EXAM,
       estadoReferencia: 'PROCESANDO',
       referencia: [],
     });
     const page: HTMLElement = fixture.nativeElement;
-    page.querySelector<HTMLButtonElement>('[data-testid="btn-refresh-booklet"]')!.click();
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     httpTesting.expectOne(BOOKLET_URL).flush({
       ...READY_DETAIL,
       estado: 'COMPARANDO',
@@ -725,13 +719,13 @@ describe('BookletTrackingPageComponent', () => {
     expect(page.querySelector('[data-testid="booklet-processing"]')?.textContent).toContain(
       'Comparando',
     );
-    expect(page.querySelector('app-review-observations-panel details code')?.textContent).toBe(
-      'x=-1',
-    );
-
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:original');
     const photo = page.querySelector('[data-testid="page-received-2"]');
-    page.querySelector<HTMLButtonElement>('app-review-observations-panel button')!.click();
+    const observation = page.querySelector<HTMLButtonElement>(
+      'app-review-observations-panel button',
+    )!;
+    observation.focus();
+    observation.click();
     expect(document.activeElement).toBe(photo);
     httpTesting
       .expectOne(`${BOOKLET_URL}/paginas/2`)
@@ -741,8 +735,152 @@ describe('BookletTrackingPageComponent', () => {
       page.querySelector('app-transcription-panel [aria-current="page"]')?.textContent,
     ).toContain('Página 2');
     expect(photo?.querySelector('img')?.getAttribute('src')).toBe('blob:original');
-    page.querySelector<HTMLButtonElement>('app-transcription-panel button')!.click();
+    photo?.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    expect(document.activeElement).toBe(observation);
+    const exercisePage = page.querySelector<HTMLButtonElement>(
+      'app-transcription-panel .exercise__pages button',
+    )!;
+    exercisePage.click();
     httpTesting.expectNone(`${BOOKLET_URL}/paginas/2`);
+    fixture.detectChanges();
+    photo?.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    expect(document.activeElement).toBe(exercisePage);
+  });
+
+  it('keeps historical observations without attributing them to the current exam reference', () => {
+    const newerExam: Phase1ExamDetail = {
+      ...EXAM,
+      referenciaVersion: 'new-reference',
+      referencia: EXAM.referencia.map((exercise) => ({
+        ...exercise,
+        pasos: [{ numero: 1, latex: 'x=99' }],
+      })),
+    };
+    const page: HTMLElement = mount(READY_DETAIL, newerExam).nativeElement;
+    const observations = page.querySelector('app-review-observations-panel');
+    expect(observations?.textContent).toContain('Se perdió el signo menos.');
+    expect(page.textContent).not.toContain('Referencia comparada');
+    expect(page.textContent).not.toContain('x=99');
+    expect(downloadButton(page)).not.toBeNull();
+  });
+
+  it.each([
+    { version: 1, referenceVersion: EXAM.referenciaVersion!, latex: 'x=−1' },
+    { version: 2, referenceVersion: '205acfdc-0cda-4eb1-855d-d1dfacf43af2', latex: 'x=99' },
+  ])(
+    'shows only transcription and preserves report download for booklet version $version',
+    ({ version, referenceVersion, latex }) => {
+      const currentExam: Phase1ExamDetail = {
+        ...EXAM,
+        referenciaVersion: '205acfdc-0cda-4eb1-855d-d1dfacf43af2',
+        referencia: EXAM.referencia.map((exercise) => ({
+          ...exercise,
+          pasos: [{ numero: 1, latex: 'x=99' }],
+        })),
+      };
+      const page: HTMLElement = mount(
+        {
+          ...READY_DETAIL,
+          version,
+          referenciaComparada: {
+            referenciaVersion: referenceVersion,
+            cuadernilloVersion: version,
+            ejercicios: EXAM.referencia.map((exercise) => ({
+              ...exercise,
+              pasos: [{ numero: 1, latex }],
+            })),
+          },
+        },
+        currentExam,
+      ).nativeElement;
+      expect(page.querySelector('[data-testid="booklet-version"]')?.textContent).toContain(
+        'Versión ' + version,
+      );
+      expect(page.querySelector('app-transcription-panel math')?.textContent).toBe('x=1');
+      expect(page.textContent).not.toContain(latex);
+      expect(page.textContent).not.toContain(referenceVersion);
+      expect(page.textContent).not.toContain('Referencia comparada');
+      expect(downloadButton(page)).not.toBeNull();
+    },
+  );
+
+  it('shows the available section shortcuts, focuses their headings and restores the statement trigger', () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:enunciado-prueba');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const fixture = mount(READY_DETAIL);
+    const page: HTMLElement = fixture.nativeElement;
+    const navigation = page.querySelector('nav[aria-label="Secciones del cuadernillo"]')!;
+    const shortcuts = [...navigation.querySelectorAll('button')];
+    expect(shortcuts.map((button) => button.textContent.trim())).toEqual([
+      'Transcripción',
+      'Observaciones',
+      'Páginas originales',
+    ]);
+    expect(page.textContent).toContain('Cálculo I · Paralelo 1');
+    expect(page.textContent).toContain('Límites y continuidad');
+    expect(page.textContent).toContain('Escala del examen · 100 puntos');
+    shortcuts[1].click();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('cuadernillo-observaciones');
+    expect([...navigation.querySelectorAll('[aria-current]')]).toEqual([shortcuts[1]]);
+
+    const trigger = page.querySelector<HTMLButtonElement>('#booklet-view-statement')!;
+    trigger.focus();
+    trigger.click();
+    const original = httpTesting.expectOne(EXAM_URL + '/enunciado');
+    expect(original.request.withCredentials).toBe(true);
+    original.flush(new Blob(['pdf'], { type: 'application/pdf' }));
+    fixture.detectChanges();
+    expect(page.querySelector('dialog a')?.getAttribute('target')).toBe('_blank');
+    expect(page.querySelector('dialog iframe')?.getAttribute('src')).toBe('blob:enunciado-prueba');
+    page.querySelector<HTMLButtonElement>('dialog button')!.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+    expect([...navigation.querySelectorAll('[aria-current]')]).toEqual([shortcuts[1]]);
+    expect(revoke).toHaveBeenCalledWith('blob:enunciado-prueba');
+  });
+
+  it('tracks manual scrolling and preserves the explicit shortcut at a shared scroll position', async () => {
+    const fixture = mount(READY_DETAIL);
+    const page: HTMLElement = fixture.nativeElement;
+    const navigation = page.querySelector('nav[aria-label="Secciones del cuadernillo"]')!;
+    const shortcuts = [...navigation.querySelectorAll('button')];
+    const headings = shortcuts.map((button) =>
+      page.querySelector<HTMLElement>('#' + button.getAttribute('aria-controls'))!,
+    );
+    let scrollTop = 250;
+    const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!;
+    const scrollingElement = Object.getOwnPropertyDescriptor(document, 'scrollingElement');
+    try {
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollTop });
+      Object.defineProperty(document, 'scrollingElement', {
+        configurable: true,
+        get: () => ({ scrollTop, scrollHeight: 1400, clientHeight: 500 }),
+      });
+      headings.forEach((heading, index) => {
+        vi.spyOn(heading, 'getBoundingClientRect').mockImplementation(
+          () => new DOMRect(0, [100, 500, 1000][index] - scrollTop, 300, 20),
+        );
+      });
+      const scroll = async (top: number) => {
+        scrollTop = top;
+        window.dispatchEvent(new Event('scroll'));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        fixture.detectChanges();
+      };
+      await scroll(520);
+      expect(navigation.querySelector('[aria-current]')).toBe(shortcuts[1]);
+      await scroll(900);
+      expect(navigation.querySelector('[aria-current]')).toBe(shortcuts[2]);
+      shortcuts[1].click();
+      await scroll(900);
+      expect(navigation.querySelector('[aria-current]')).toBe(shortcuts[1]);
+      expect(document.activeElement).toBe(headings[1]);
+    } finally {
+      Object.defineProperty(window, 'scrollY', scrollY);
+      if (scrollingElement) Object.defineProperty(document, 'scrollingElement', scrollingElement);
+      else Reflect.deleteProperty(document, 'scrollingElement');
+    }
   });
 
   it('cancels download when the page is reused for another booklet', () => {
