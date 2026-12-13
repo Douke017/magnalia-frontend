@@ -1,0 +1,9 @@
+{
+  "name": "magnalia-frontend",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run config:runtime && npm run build",
+    "output_directory": "dist/frontend/browser"
+  },
+  "spa_fallback": "/index.html"
+}
