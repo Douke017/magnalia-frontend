@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
-import type { Phase1ExamDetail, ResultCriterion } from '../../data-access/exams-contract.types';
+import type { Phase1ExamDetail } from '../../data-access/exams-contract.types';
 import {
   REFERENCE_CONFIRMATION,
   type ReferenceConfirmation,
@@ -92,8 +92,8 @@ describe('ReferencePanelComponent', () => {
     const fixture = TestBed.createComponent(ReferencePanelComponent);
     fixture.componentRef.setInput('exam', exam);
     fixture.componentRef.setInput('scope', SCOPE);
-    fixture.componentInstance.currentExam.subscribe((exam) => {
-      fixture.componentRef.setInput('exam', exam);
+    fixture.componentInstance.currentExam.subscribe((updated) => {
+      fixture.componentRef.setInput('exam', updated);
     });
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
@@ -278,10 +278,7 @@ describe('ReferencePanelComponent', () => {
   it('requires a choice before publishing a criterion changed by both sessions', () => {
     const { element, click, confirm, fixture } = mount();
     click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    const target = element.querySelector<HTMLSelectElement>('.criterion-fields select')!;
-    target.value = 'VALOR';
-    target.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    expect(element.querySelector('.criterion-fields select')).toBeNull();
     const [expected, maximum] =
       element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
     expected.value = '3/4';
@@ -291,7 +288,6 @@ describe('ReferencePanelComponent', () => {
     const latest = structuredClone(EXAM);
     latest.referenciaVersion = NEXT_VERSION;
     latest.referencia[0].criterioResultado = {
-      objetivo: { tipo: 'VALOR' },
       resultadoEsperado: '1',
       puntajeMaximo: 2,
     };
@@ -307,7 +303,6 @@ describe('ReferencePanelComponent', () => {
       expect.objectContaining({
         baseVersion: NEXT_VERSION,
         resultCriterion: {
-          objetivo: { tipo: 'VALOR' },
           resultadoEsperado: '3/4',
           puntajeMaximo: 2.5,
         },
@@ -329,88 +324,53 @@ describe('ReferencePanelComponent', () => {
     });
   });
 
-  it('loads a function criterion and sends only the fields of a variable criterion', () => {
+  it('loads and confirms free mathematical criteria for any exact-science subject without rigid targets', () => {
     const exam = structuredClone(EXAM);
     exam.referencia[0].criterioResultado = {
-      objetivo: { tipo: 'FUNCION', nombre: 'f', argumento: '3' },
-      resultadoEsperado: '1/2',
-      puntajeMaximo: 2,
+      resultadoEsperado: '\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}',
+      puntajeMaximo: null,
     };
     const { element, click, confirm, fixture } = mount(exam);
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    const target = element.querySelector<HTMLSelectElement>('.criterion-fields select')!;
-    expect(target.value).toBe('FUNCION');
-    expect(
-      [...element.querySelectorAll<HTMLInputElement>('.criterion-fields input')].map(
-        (input) => input.value,
-      ),
-    ).toEqual(['f', '3', '1/2', '2']);
-    target.value = 'VARIABLE';
-    target.dispatchEvent(new Event('change'));
+    expect(element.querySelector('[data-testid="missing-weights-prompt"]')).not.toBeNull();
+    click('Ponderar Ejercicio 3a');
+    const [expected, maximum] =
+      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
+    expect(expected.value).toBe('\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}');
+    maximum.value = '5';
+    maximum.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     click('Confirmar');
     expect(confirm).toHaveBeenCalledWith(
       SCOPE,
       expect.objectContaining({
         resultCriterion: {
-          objetivo: { tipo: 'VARIABLE', nombre: 'f' },
-          resultadoEsperado: '1/2',
-          puntajeMaximo: 2,
+          resultadoEsperado: '\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}',
+          puntajeMaximo: 5,
         },
       }),
     );
   });
 
-  it.each<{
-    objective: ResultCriterion['objetivo'];
-    fields: string[];
-    expected: string;
-  }>([
-    { objective: { tipo: 'EXPONENCIAL' }, fields: [], expected: 'exp(2/3)' },
-    {
-      objective: { tipo: 'FUNCION_DOMINIO', expresion: 'f(g(x))', variable: 'x' },
-      fields: ['f(g(x))', 'x'],
-      expected: '1/(x+2); R-{-2}',
-    },
-    {
-      objective: { tipo: 'ASIGNACIONES', nombres: ['a', 'b'] },
-      fields: ['a, b'],
-      expected: 'a=-5; b=-16',
-    },
-    {
-      objective: { tipo: 'DEMOSTRACION', valorEnunciado: '-2' },
-      fields: ['-2'],
-      expected: 'Elige un delta y comprueba la condición.',
-    },
-  ])(
-    'loads and confirms the $objective.tipo criterion using the published shape',
-    ({ objective, fields, expected }) => {
-      const exam = structuredClone(EXAM);
-      exam.referencia[0].criterioResultado = {
-        objetivo: objective,
-        resultadoEsperado: expected,
-        puntajeMaximo: 2,
-      };
-      const { element, click, confirm, fixture } = mount(exam);
-      click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-      expect(element.querySelector<HTMLSelectElement>('.criterion-fields select')?.value).toBe(
-        objective.tipo,
-      );
-      const inputs = [...element.querySelectorAll<HTMLInputElement>('.criterion-fields input')];
-      expect(inputs.map((input) => input.value)).toEqual([...fields, expected, '2']);
-      const maximum = inputs.at(-1)!;
-      maximum.value = '1,9';
-      maximum.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      click('Confirmar');
-      expect(confirm).toHaveBeenCalledWith(
-        SCOPE,
-        expect.objectContaining({
-          resultCriterion: { objetivo: objective, resultadoEsperado: expected, puntajeMaximo: 1.9 },
-        }),
-      );
-    },
-  );
+  it('prompts for missing per-exercise weights and hides the banner once all scoreable items have weights', () => {
+    const exam = structuredClone(EXAM);
+    exam.puntajeMaximo = 20;
+    exam.referencia[0].criterioResultado = { resultadoEsperado: '1/2', puntajeMaximo: 4 };
+    const { element, fixture } = mount(exam);
+    const prompt = element.querySelector('[data-testid="missing-weights-prompt"]');
+    expect(prompt?.textContent).toContain('4 de 5 ítems sin puntaje máximo');
+    expect(prompt?.textContent).toContain('Asignado: 4 de 20 pts');
+
+    const complete = structuredClone(exam);
+    for (const exercise of complete.referencia) {
+      if (exercise.claveEjercicio !== '5') {
+        exercise.criterioResultado = { resultadoEsperado: 'x=1', puntajeMaximo: 4 };
+      }
+    }
+    fixture.componentRef.setInput('exam', complete);
+    fixture.detectChanges();
+    expect(element.querySelector('[data-testid="missing-weights-prompt"]')).toBeNull();
+    expect(element.querySelector('[data-testid="weights-mismatch-warning"]')).toBeNull();
+  });
 
   it.each<[string, number | null | undefined]>([
     ['1,5', 1.5],
@@ -425,10 +385,6 @@ describe('ReferencePanelComponent', () => {
   ])('validates a maximum entered as %j before sending the criterion', (text, points) => {
     const { element, click, confirm, fixture } = mount();
     click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    const target = element.querySelector<HTMLSelectElement>('.criterion-fields select')!;
-    target.value = 'VALOR';
-    target.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
     const [expected, maximum] =
       element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
     expected.value = '3/4';
@@ -450,7 +406,6 @@ describe('ReferencePanelComponent', () => {
         SCOPE,
         expect.objectContaining({
           resultCriterion: {
-            objetivo: { tipo: 'VALOR' },
             resultadoEsperado: '3/4',
             puntajeMaximo: points,
           },

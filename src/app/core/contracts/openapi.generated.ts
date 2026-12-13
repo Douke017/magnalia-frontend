@@ -136,35 +136,13 @@ export type ConfirmacionReferencia = {
      */
     pasos: Array<PasoReferencia>;
     criterioResultado?: {
-        objetivo: {
-            tipo: 'VALOR';
-        } | {
-            tipo: 'VARIABLE';
-            nombre: string;
-        } | {
-            tipo: 'FUNCION';
-            nombre: string;
-            argumento: string;
-        } | {
-            tipo: 'EXPONENCIAL';
-        } | {
-            tipo: 'FUNCION_DOMINIO';
-            expresion: string;
-            variable: string;
-        } | {
-            tipo: 'ASIGNACIONES';
-            nombres: Array<string>;
-        } | {
-            tipo: 'DEMOSTRACION';
-            /**
-             * Valor escalar racional dado en el enunciado.
-             */
-            valorEnunciado: string;
-        };
         /**
-         * Escalar racional, exponencial de base e con exponente racional, fórmula y dominio separados por punto y coma, asignaciones separadas por punto y coma, o indicación de la demostración esperada según el objetivo.
+         * Resultado final esperado del ejercicio o subinciso en LaTeX o texto matemático (cualquier asignatura de ciencias exactas).
          */
         resultadoEsperado: string;
+        /**
+         * Ponderación máxima asignada al ítem o null si todavía no se ha definido.
+         */
         puntajeMaximo: number | null;
     } | null;
 };
@@ -173,35 +151,13 @@ export type EstadoReferencia = 'EN_COLA' | 'PROCESANDO' | 'LISTA' | 'REQUIERE_RE
 
 export type EjercicioReferencia = {
     criterioResultado: {
-        objetivo: {
-            tipo: 'VALOR';
-        } | {
-            tipo: 'VARIABLE';
-            nombre: string;
-        } | {
-            tipo: 'FUNCION';
-            nombre: string;
-            argumento: string;
-        } | {
-            tipo: 'EXPONENCIAL';
-        } | {
-            tipo: 'FUNCION_DOMINIO';
-            expresion: string;
-            variable: string;
-        } | {
-            tipo: 'ASIGNACIONES';
-            nombres: Array<string>;
-        } | {
-            tipo: 'DEMOSTRACION';
-            /**
-             * Valor escalar racional dado en el enunciado.
-             */
-            valorEnunciado: string;
-        };
         /**
-         * Escalar racional, exponencial de base e con exponente racional, fórmula y dominio separados por punto y coma, asignaciones separadas por punto y coma, o indicación de la demostración esperada según el objetivo.
+         * Resultado final esperado del ejercicio o subinciso en LaTeX o texto matemático (cualquier asignatura de ciencias exactas).
          */
         resultadoEsperado: string;
+        /**
+         * Ponderación máxima asignada al ítem o null si todavía no se ha definido.
+         */
         puntajeMaximo: number | null;
     } | null;
     ejercicioId: string;

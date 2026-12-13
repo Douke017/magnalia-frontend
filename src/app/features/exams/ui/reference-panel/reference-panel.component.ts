@@ -58,47 +58,14 @@ interface ExerciseDraft {
 }
 
 interface CriterionDraft {
-  readonly target: ResultCriterion['objetivo']['tipo'] | '';
-  readonly name: string;
-  readonly argument: string;
-  readonly expression: string;
-  readonly variable: string;
-  readonly names: string;
-  readonly statementValue: string;
   readonly expected: string;
   readonly maximum: string;
 }
 
-const targetLabels = {
-  VALOR: 'Valor final',
-  VARIABLE: 'Valor de una variable',
-  FUNCION: 'Valor de una función en un punto',
-  FUNCION_DOMINIO: 'Función y dominio',
-  EXPONENCIAL: 'Exponencial de base e',
-  ASIGNACIONES: 'Conjunto de asignaciones',
-  DEMOSTRACION: 'Demostración',
-} satisfies Record<ResultCriterion['objetivo']['tipo'], string>;
-
-const targetHelp = {
-  VALOR: 'Usa un número racional, por ejemplo −2 o 3/4.',
-  VARIABLE: 'Escribe el valor racional esperado de la variable, por ejemplo 3/4.',
-  FUNCION: 'Usa números racionales para el argumento y el resultado, por ejemplo 3/4.',
-  FUNCION_DOMINIO: 'Separa la fórmula y el dominio con punto y coma, por ejemplo 1/(x+2); R-{−2}.',
-  EXPONENCIAL: 'Escribe la exponencial con exponente racional, por ejemplo exp(2/3).',
-  ASIGNACIONES: 'Separa las asignaciones con punto y coma, por ejemplo a=-5; b=-16.',
-  DEMOSTRACION: 'Describe la demostración que debe desarrollar el estudiante.',
-} satisfies Record<ResultCriterion['objetivo']['tipo'], string>;
+const MAX_EXPECTED_RESULT_LENGTH = 512;
 
 function toCriterionDraft(criterion?: ResultCriterion | null): CriterionDraft {
-  const target = criterion?.objetivo;
   return {
-    target: target?.tipo ?? '',
-    name: target?.tipo === 'VARIABLE' || target?.tipo === 'FUNCION' ? target.nombre : '',
-    argument: target?.tipo === 'FUNCION' ? target.argumento : '',
-    expression: target?.tipo === 'FUNCION_DOMINIO' ? target.expresion : '',
-    variable: target?.tipo === 'FUNCION_DOMINIO' ? target.variable : '',
-    names: target?.tipo === 'ASIGNACIONES' ? target.nombres.join(', ') : '',
-    statementValue: target?.tipo === 'DEMOSTRACION' ? target.valorEnunciado : '',
     expected: criterion?.resultadoEsperado ?? '',
     maximum:
       criterion?.puntajeMaximo?.toLocaleString('en-US', {
@@ -117,22 +84,10 @@ function parseCriterionMaximum(text: string): number | null | undefined {
 }
 
 function criterionDraftKey(draft: CriterionDraft): string {
-  if (!draft.target) return '';
-  return JSON.stringify([
-    draft.target,
-    draft.target === 'VARIABLE' || draft.target === 'FUNCION' ? draft.name.trim() : '',
-    draft.target === 'FUNCION' ? draft.argument.trim() : '',
-    draft.target === 'FUNCION_DOMINIO' ? [draft.expression.trim(), draft.variable.trim()] : '',
-    draft.target === 'ASIGNACIONES'
-      ? draft.names
-          .split(',')
-          .map((name) => name.trim())
-          .sort()
-      : '',
-    draft.target === 'DEMOSTRACION' ? draft.statementValue.trim() : '',
-    draft.expected.trim(),
-    draft.maximum.trim().replace(',', '.'),
-  ]);
+  const expected = draft.expected.trim();
+  const maximum = draft.maximum.trim().replace(',', '.');
+  if (!expected && !maximum) return '';
+  return JSON.stringify([expected, maximum]);
 }
 
 function draftStep(original: ReferenceStep): StepDraft {
@@ -169,6 +124,7 @@ export class ReferencePanelComponent {
   private readonly injector = inject(Injector);
   private readonly stepEditor = viewChild(EquationEditorComponent);
   private readonly editorHeading = viewChild<ElementRef<HTMLElement>>('editorHeading');
+  private readonly maximumInput = viewChild<ElementRef<HTMLInputElement>>('maximumInput');
   private attempt: { fingerprint: string; key: string } | undefined;
   protected readonly activeStep = signal(1);
   protected readonly unresolved = signal<readonly StepDraft[]>([]);
@@ -177,11 +133,12 @@ export class ReferencePanelComponent {
 
   protected readonly draft = signal<ExerciseDraft | null>(null);
   protected readonly criterion = signal(toCriterionDraft());
-  protected readonly criterionTargets = Object.entries(targetLabels);
-  protected readonly criterionHelp = targetHelp;
-  protected readonly maximumError = computed(() => {
-    const criterion = this.criterion();
-    return !!criterion.target && parseCriterionMaximum(criterion.maximum) === undefined;
+  protected readonly maximumError = computed(
+    () => parseCriterionMaximum(this.criterion().maximum) === undefined,
+  );
+  protected readonly expectedMissingError = computed(() => {
+    const { expected, maximum } = this.criterion();
+    return Boolean(maximum.trim()) && !expected.trim();
   });
   protected readonly criterionConflict = signal(false);
   protected readonly saving = signal(false);
@@ -199,6 +156,30 @@ export class ReferencePanelComponent {
       exercise,
       scoreable: !parentKeys.has(exercise.claveEjercicio),
     }));
+  });
+  protected readonly scoreableEntries = computed(() =>
+    this.entries().filter((entry) => entry.scoreable),
+  );
+  protected readonly missingWeightEntries = computed(() =>
+    this.scoreableEntries().filter(
+      (entry) => entry.exercise.criterioResultado?.puntajeMaximo == null,
+    ),
+  );
+  protected readonly assignedWeightTotal = computed(() => {
+    const sum = this.scoreableEntries().reduce(
+      (total, entry) => total + (entry.exercise.criterioResultado?.puntajeMaximo ?? 0),
+      0,
+    );
+    return Math.round(sum * 1000) / 1000;
+  });
+  protected readonly weightSumMismatch = computed(() => {
+    const examMax = this.exam().puntajeMaximo;
+    return (
+      examMax !== null &&
+      this.scoreableEntries().length > 0 &&
+      this.missingWeightEntries().length === 0 &&
+      Math.abs(this.assignedWeightTotal() - examMax) > 0.001
+    );
   });
 
   protected readonly index = computed(() => {
@@ -249,7 +230,7 @@ export class ReferencePanelComponent {
     return (this.conflicting() ? this.latestEntry()?.anchor : draft.entry.anchor) === entry.anchor;
   }
 
-  protected modify(entry: ExerciseEntry): void {
+  protected modify(entry: ExerciseEntry, focusTarget: 'step' | 'maximum' = 'step'): void {
     const version = this.exam().referenciaVersion;
     if (!version || this.draft()) return;
     this.confirmed.set(false);
@@ -260,7 +241,11 @@ export class ReferencePanelComponent {
     this.criterion.set(toCriterionDraft(entry.scoreable ? entry.exercise.criterioResultado : null));
     this.criterionConflict.set(false);
     this.draft.set({ entry, baseVersion: version, steps: entry.exercise.pasos.map(draftStep) });
-    this.focusEditor();
+    if (focusTarget === 'maximum' && entry.scoreable) {
+      this.focusMaximumInput();
+    } else {
+      this.focusEditor();
+    }
   }
 
   protected selectStep(event: Event): void {
@@ -273,6 +258,21 @@ export class ReferencePanelComponent {
       () => {
         if (this.stepEditor()) this.stepEditor()?.focus();
         else this.editorHeading()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private focusMaximumInput(): void {
+    afterNextRender(
+      () => {
+        const input = this.maximumInput()?.nativeElement;
+        if (input) {
+          input.scrollIntoView?.({ block: 'center' });
+          input.focus();
+        } else {
+          this.focusEditor();
+        }
       },
       { injector: this.injector },
     );
@@ -378,12 +378,7 @@ export class ReferencePanelComponent {
   }
 
   protected updateCriterion(field: keyof CriterionDraft, value: string): void {
-    if (field === 'target') {
-      const target = Object.hasOwn(targetLabels, value) ? (value as CriterionDraft['target']) : '';
-      this.criterion.update((criterion) => ({ ...criterion, target }));
-    } else {
-      this.criterion.update((criterion) => ({ ...criterion, [field]: value }));
-    }
+    this.criterion.update((criterion) => ({ ...criterion, [field]: value }));
   }
 
   protected resolveCriterion(keepLocal: boolean): void {
@@ -392,78 +387,14 @@ export class ReferencePanelComponent {
     this.criterionConflict.set(false);
   }
 
-  protected criterionLabel({ objetivo }: ResultCriterion): string {
-    if (objetivo.tipo === 'VARIABLE') return 'Variable ' + objetivo.nombre;
-    if (objetivo.tipo === 'FUNCION') return 'Valor de la función ' + objetivo.nombre;
-    if (objetivo.tipo === 'FUNCION_DOMINIO') return 'Función y dominio de ' + objetivo.expresion;
-    if (objetivo.tipo === 'ASIGNACIONES') return 'Asignaciones de ' + objetivo.nombres.join(', ');
-    return targetLabels[objetivo.tipo];
-  }
-
   private buildCriterion(draft: CriterionDraft): ResultCriterion | null | undefined {
-    if (!draft.target) return null;
-    const name = draft.name.trim();
-    const argument = draft.argument.trim();
     const expected = draft.expected.trim();
     const maximum = parseCriterionMaximum(draft.maximum);
-    if (
-      !expected ||
-      expected.length > 128 ||
-      ((draft.target === 'VARIABLE' || draft.target === 'FUNCION') &&
-        !/^[a-zA-Z][a-zA-Z0-9]{0,15}$/u.test(name)) ||
-      (draft.target === 'FUNCION' && (!argument || argument.length > 128)) ||
-      maximum === undefined
-    )
+    if (!expected && maximum === null) return null;
+    if (!expected || expected.length > MAX_EXPECTED_RESULT_LENGTH || maximum === undefined) {
       return undefined;
-
-    let target: ResultCriterion['objetivo'];
-    switch (draft.target) {
-      case 'VALOR':
-        target = { tipo: 'VALOR' };
-        break;
-      case 'VARIABLE':
-        target = { tipo: 'VARIABLE', nombre: name };
-        break;
-      case 'FUNCION':
-        target = { tipo: 'FUNCION', nombre: name, argumento: argument };
-        break;
-      case 'EXPONENCIAL':
-        target = { tipo: 'EXPONENCIAL' };
-        break;
-      case 'FUNCION_DOMINIO': {
-        const expression = draft.expression.trim();
-        const variable = draft.variable.trim();
-        const match = /^(?:[a-zA-Z]+\(([a-zA-Z])\)|[a-zA-Z]+\([a-zA-Z]+\(([a-zA-Z])\)\))$/u.exec(
-          expression,
-        );
-        if (expression.length > 32 || !variable || (match?.[1] ?? match?.[2]) !== variable)
-          return undefined;
-        target = { tipo: 'FUNCION_DOMINIO', expresion: expression, variable };
-        break;
-      }
-      case 'ASIGNACIONES': {
-        const names = draft.names
-          .split(',')
-          .map((part) => part.trim())
-          .sort();
-        if (
-          names.length < 2 ||
-          names.length > 8 ||
-          new Set(names).size !== names.length ||
-          names.some((part) => !/^[a-zA-Z][a-zA-Z0-9]{0,15}$/u.test(part))
-        )
-          return undefined;
-        target = { tipo: 'ASIGNACIONES', nombres: names };
-        break;
-      }
-      case 'DEMOSTRACION': {
-        const statementValue = draft.statementValue.trim();
-        if (!statementValue || statementValue.length > 128) return undefined;
-        target = { tipo: 'DEMOSTRACION', valorEnunciado: statementValue };
-        break;
-      }
     }
-    return { objetivo: target, resultadoEsperado: expected, puntajeMaximo: maximum };
+    return { resultadoEsperado: expected, puntajeMaximo: maximum };
   }
 
   protected confirm(): void {
@@ -474,7 +405,7 @@ export class ReferencePanelComponent {
       this.conflicting() ||
       draft.steps.some((step) => step.collision) ||
       this.criterionConflict() ||
-      (draft.entry.scoreable && this.maximumError()) ||
+      (draft.entry.scoreable && (this.maximumError() || this.expectedMissingError())) ||
       this.unresolved().length ||
       this.saving() ||
       this.auth.hideAcademicContent()
@@ -503,7 +434,7 @@ export class ReferencePanelComponent {
         criterionDraftKey(toCriterionDraft(draft.entry.exercise.criterioResultado));
     const resultCriterion = criterionChanged ? this.buildCriterion(criterion) : undefined;
     if (criterionChanged && resultCriterion === undefined) {
-      this.message.set('Revisa el objetivo y el resultado esperado.');
+      this.message.set('Revisa el resultado esperado y el puntaje máximo.');
       return;
     }
     const scope = this.scope();
@@ -563,7 +494,7 @@ export class ReferencePanelComponent {
             this.focusEditor();
           } else if (status === 400 && criterionChanged) {
             this.message.set(
-              'Revisa los datos y el formato del criterio según el objetivo elegido. Conservamos tu borrador.',
+              'Revisa el resultado esperado y el puntaje máximo. Conservamos tu borrador.',
             );
           } else if (status === 413) {
             this.message.set('La edición supera el tamaño permitido. Conservamos tu borrador.');

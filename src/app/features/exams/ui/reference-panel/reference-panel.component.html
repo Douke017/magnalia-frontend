@@ -12,6 +12,43 @@
     }
   </header>
 
+  @if (exam().estadoReferencia === 'LISTA' && missingWeightEntries().length > 0) {
+    <div class="weights-banner" role="status" data-testid="missing-weights-prompt">
+      <p class="weights-banner__title">
+        Faltan ponderaciones por ejercicio ({{ missingWeightEntries().length }} de
+        {{ scoreableEntries().length }} ítems sin puntaje máximo)
+      </p>
+      <p>
+        Asigna el puntaje exacto de cada ejercicio para emitir una estimación orientativa por
+        resultado.
+        @if (exam().puntajeMaximo; as examMax) {
+          Asignado: {{ assignedWeightTotal() }} de {{ examMax }} pts.
+        }
+      </p>
+      @if (exam().referenciaVersion) {
+        <div class="actions">
+          @for (missing of missingWeightEntries(); track missing.anchor) {
+            <button
+              type="button"
+              [disabled]="!!draft()"
+              (click)="modify(missing, 'maximum')"
+            >
+              Ponderar {{ missing.exercise.ejercicio }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  } @else if (exam().estadoReferencia === 'LISTA' && weightSumMismatch()) {
+    <div class="weights-banner" role="status" data-testid="weights-mismatch-warning">
+      <p class="weights-banner__title">Revisa la suma de ponderaciones</p>
+      <p>
+        La suma por ejercicio ({{ assignedWeightTotal() }} pts) no coincide con la escala del examen
+        ({{ exam().puntajeMaximo }} pts).
+      </p>
+    </div>
+  }
+
   @if (entries().length) {
     <nav
       class="index"
@@ -88,28 +125,23 @@
                       </li>
                     }
                   </ol>
-                  @if (entry.scoreable ? entry.exercise.criterioResultado : null; as criterion) {
+                  @if (entry.scoreable) {
                     <div class="criterion-summary">
-                      <p>
-                        <strong>Objetivo:</strong> {{ criterionLabel(criterion) }}
-                        @if (criterion.objetivo.tipo === 'FUNCION') {
-                          en <app-math-expression [expression]="criterion.objetivo.argumento" />
-                        } @else if (criterion.objetivo.tipo === 'DEMOSTRACION') {
-                          · Valor dado
-                          <app-math-expression [expression]="criterion.objetivo.valorEnunciado" />
-                        }
-                      </p>
-                      <p>
-                        <strong>Resultado esperado:</strong>
-                        <app-math-expression [expression]="criterion.resultadoEsperado" />
-                      </p>
-                      <p>
-                        {{
-                          criterion.puntajeMaximo === null
-                            ? 'Sin máximo por ítem'
-                            : 'Máximo: ' + criterion.puntajeMaximo + ' puntos'
-                        }}
-                      </p>
+                      @if (entry.exercise.criterioResultado; as criterion) {
+                        <p>
+                          <strong>Resultado esperado:</strong>
+                          <app-math-expression [expression]="criterion.resultadoEsperado" />
+                        </p>
+                        <p>
+                          @if (criterion.puntajeMaximo !== null) {
+                            <strong>Puntaje máximo:</strong> {{ criterion.puntajeMaximo }} puntos
+                          } @else {
+                            <span class="weight-pending">Ponderación pendiente</span>
+                          }
+                        </p>
+                      } @else {
+                        <p class="weight-pending">Resultado esperado y ponderación pendientes.</p>
+                      }
                     </div>
                   }
                 </section>
@@ -218,117 +250,47 @@
           <legend>Criterio de resultado</legend>
           @let fields = criterion();
           <label>
-            Tipo de objetivo
-            <select #target (change)="updateCriterion('target', target.value)">
-              <option value="" [selected]="!fields.target">Sin criterio de resultado</option>
-              @for (option of criterionTargets; track option[0]) {
-                <option [value]="option[0]" [selected]="fields.target === option[0]">{{ option[1] }}</option>
-              }
-            </select>
+            Resultado esperado
+            <input
+              #expected
+              type="text"
+              maxlength="512"
+              [value]="fields.expected"
+              [attr.aria-invalid]="expectedMissingError() ? 'true' : null"
+              [attr.aria-describedby]="
+                expectedMissingError() ? 'criterion-expected-error' : 'criterion-help'
+              "
+              (input)="updateCriterion('expected', expected.value)"
+            />
           </label>
-          @if (fields.target) {
-            @if (fields.target === 'VARIABLE' || fields.target === 'FUNCION') {
-              <label>
-                {{
-                  fields.target === 'VARIABLE' ? 'Nombre de la variable' : 'Nombre de la función'
-                }}
-                <input
-                  #name
-                  type="text"
-                  maxlength="16"
-                  [value]="fields.name"
-                  (input)="updateCriterion('name', name.value)"
-                />
-              </label>
-            }
-            @if (fields.target === 'FUNCION') {
-              <label>
-                Argumento de la función
-                <input
-                  #argument
-                  type="text"
-                  maxlength="128"
-                  [value]="fields.argument"
-                  (input)="updateCriterion('argument', argument.value)"
-                />
-              </label>
-            }
-            @if (fields.target === 'FUNCION_DOMINIO') {
-              <label>
-                Expresión del objetivo, por ejemplo f(g(x))
-                <input
-                  #expression
-                  type="text"
-                  maxlength="32"
-                  [value]="fields.expression"
-                  (input)="updateCriterion('expression', expression.value)"
-                />
-              </label>
-              <label>
-                Variable del dominio
-                <input
-                  #variable
-                  type="text"
-                  maxlength="1"
-                  [value]="fields.variable"
-                  (input)="updateCriterion('variable', variable.value)"
-                />
-              </label>
-            }
-            @if (fields.target === 'ASIGNACIONES') {
-              <label>
-                Nombres separados por coma, por ejemplo a, b
-                <input
-                  #names
-                  type="text"
-                  maxlength="142"
-                  [value]="fields.names"
-                  (input)="updateCriterion('names', names.value)"
-                />
-              </label>
-            }
-            @if (fields.target === 'DEMOSTRACION') {
-              <label>
-                Valor racional dado en el enunciado
-                <input
-                  #statementValue
-                  type="text"
-                  maxlength="128"
-                  [value]="fields.statementValue"
-                  (input)="updateCriterion('statementValue', statementValue.value)"
-                />
-              </label>
-            }
-            <label>
-              Resultado esperado
-              <input
-                #expected
-                type="text"
-                maxlength="128"
-                [value]="fields.expected"
-                (input)="updateCriterion('expected', expected.value)"
-                aria-describedby="criterion-help"
-              />
-            </label>
-            <p id="criterion-help">{{ criterionHelp[fields.target] }}</p>
-            <label>
-              Máximo por ítem (opcional)
-              <input
-                #maximum
-                type="text"
-                inputmode="decimal"
-                [value]="fields.maximum"
-                [attr.aria-invalid]="maximumError() ? 'true' : null"
-                [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
-                (input)="updateCriterion('maximum', maximum.value)"
-              />
-            </label>
-            @if (maximumError()) {
-              <p id="criterion-maximum-error" role="alert">
-                Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
-                ejemplo 1,5.
-              </p>
-            }
+          @if (expectedMissingError()) {
+            <p id="criterion-expected-error" role="alert">
+              Escribe el resultado esperado para poder asignar un puntaje máximo.
+            </p>
+          } @else {
+            <p id="criterion-help">
+              Escribe la respuesta final esperada en LaTeX o texto matemático (número, función,
+              matriz, valor óptimo, demostración, etc.). Déjalo vacío junto al puntaje para quitar
+              el criterio.
+            </p>
+          }
+          <label>
+            Puntaje máximo del ítem
+            <input
+              #maximumInput
+              type="text"
+              inputmode="decimal"
+              [value]="fields.maximum"
+              [attr.aria-invalid]="maximumError() ? 'true' : null"
+              [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
+              (input)="updateCriterion('maximum', maximumInput.value)"
+            />
+          </label>
+          @if (maximumError()) {
+            <p id="criterion-maximum-error" role="alert">
+              Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
+              ejemplo 1,5.
+            </p>
           }
           @if (criterionConflict()) {
             <p role="alert">
@@ -357,7 +319,8 @@
             unresolved().length > 0 ||
             hasCollisions() ||
             criterionConflict() ||
-            maximumError()
+            maximumError() ||
+            expectedMissingError()
           "
           (click)="confirm()"
         >

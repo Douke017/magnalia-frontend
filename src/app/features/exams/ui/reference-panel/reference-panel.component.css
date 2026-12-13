@@ -137,3 +137,20 @@ li {
   margin-top: 0.75rem;
   padding-top: 0.5rem;
 }
+
+.weights-banner {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--burgundy-pro);
+  border-radius: 0.6rem;
+  background: var(--surface-subtle);
+}
+
+.weights-banner__title {
+  font-weight: 600;
+}
+
+.weight-pending {
+  color: var(--burgundy-pro);
+  font-weight: 600;
+}
