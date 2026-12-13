@@ -5,6 +5,7 @@ import type {
   SeguirExamenFase1Data,
 } from '../../../core/contracts/openapi.generated';
 import type { ExamScope, ExamUpdate, ExamUpdatesPort } from './reference-iteration.ports';
+import { getApiBaseUrl, resolveApiUrl } from '../../../core/config/api-url';
 
 interface EventStreamContract {
   readonly path: (scope: ExamScope) => string;
@@ -19,9 +20,13 @@ export function createBrowserExamUpdates(contract: EventStreamContract): ExamUpd
     watch: (scope) =>
       new Observable<ExamUpdate>((subscriber) => {
         const path = contract.path(scope);
-        const address = new URL(path, window.location.origin);
-        if (address.origin !== window.location.origin || !address.pathname.startsWith('/api/')) {
-          subscriber.error(new Error('The exam event stream must use the same-origin API'));
+        const configuredBase = getApiBaseUrl();
+        const expectedOrigin = configuredBase
+          ? new URL(configuredBase).origin
+          : window.location.origin;
+        const address = new URL(resolveApiUrl(path), window.location.origin);
+        if (address.origin !== expectedOrigin || !address.pathname.startsWith('/api/')) {
+          subscriber.error(new Error('The exam event stream must use the configured API origin'));
           return;
         }
         const stream = new EventSource(address.href, { withCredentials: true });

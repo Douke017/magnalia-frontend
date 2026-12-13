@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderOpenApiTypes } from './generate-openapi-types.js';
 
-const argPath = process.argv[2];
-const defaultPath = resolve(process.cwd(), '../backend/contracts/openapi.json');
+const argPath = process.argv[2] ?? process.env['OPENAPI_CONTRACT_PATH'];
+const defaultPath = resolve(process.cwd(), 'contracts/openapi.json');
 const contractPath = argPath ? resolve(process.cwd(), argPath) : defaultPath;
 const generatedTypesPath = resolve(
   process.cwd(),

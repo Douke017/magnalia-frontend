@@ -38,10 +38,10 @@ export async function renderOpenApiTypes(doc) {
 }
 
 async function runCli() {
-  const inputArg = process.argv[2];
+  const inputArg = process.argv[2] ?? process.env['OPENAPI_CONTRACT_PATH'];
   const contractPath = inputArg
     ? resolve(process.cwd(), inputArg)
-    : resolve(process.cwd(), '../backend/contracts/openapi.json');
+    : resolve(process.cwd(), 'contracts/openapi.json');
   const outputPath = resolve(
     process.cwd(),
     'src/app/core/contracts/openapi.generated.ts',

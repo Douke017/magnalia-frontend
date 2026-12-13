@@ -1,5 +1,3 @@
-# See https://docs.github.com/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
-
 # Compiled output & build caches
 /dist
 /tmp
@@ -41,20 +39,21 @@ __screenshots__/
 testem.log
 *.lcov
 
-# Local design prototypes, agent guides, review captures & scratch files
+# Local prototypes, agent directories, internal docs & scratch
 Magnalia___Prototipo_Completo_PWA_Docente__UCB_Cochabamba_.html
 /.agents/
-/docs/capturas/
+/.claude/
+/docs/
+/skills/
 scratch/
 *.tmp
 *.bak
 *.orig
 
-docs/capturas
-.agents/skills
-
 # IDEs and editors
 .idea/
+.vscode/
+.history/
 .project
 .classpath
 .c9/
@@ -66,21 +65,8 @@ docs/capturas
 *~
 ~$*
 
-# Visual Studio Code
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-!.vscode/mcp.json
-.history/*
-
 # Operating system files
 .DS_Store
 Thumbs.db
 Desktop.ini
 ehthumbs.db
-
-# Documentación interna, revisiones y artefactos locales de trabajo
-/docs/*
-/skills/

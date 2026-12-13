@@ -7,14 +7,17 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:ci": "ng test --watch=false",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "config:runtime": "node scripts/write-runtime-config.js",
     "contract:generate": "node scripts/generate-openapi-types.js",
     "contract:check": "node scripts/verify-openapi-contract.js",
-    "contract:test": "node --test scripts/contract-tooling.test.js"
+    "ci": "npm run contract:check && npm run test:ci && npm run build"
   },
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.22.3 <23.0.0",
+    "node": ">=22.0.0 <23.0.0",
     "npm": ">=10.0.0"
   },
   "packageManager": "npm@11.7.0",

@@ -2,6 +2,7 @@ import { HttpClient, type HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { type Observable, timeout } from 'rxjs';
 import { BROWSER_NAVIGATION } from './browser-navigation.token';
+import { resolveApiUrl } from '../config/api-url';
 
 export const LOGOUT_TIMEOUT_MS = 10_000;
 
@@ -13,7 +14,7 @@ export class AuthApiService {
   private readonly browserNavigation = inject(BROWSER_NAVIGATION);
 
   startGoogleSignIn(): void {
-    this.browserNavigation.navigateTo('/api/auth/google');
+    this.browserNavigation.navigateTo(resolveApiUrl('/api/auth/google'));
   }
 
   logout(): Observable<HttpResponse<void>> {
