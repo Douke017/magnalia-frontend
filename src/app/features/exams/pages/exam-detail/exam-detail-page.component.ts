@@ -17,6 +17,7 @@ import { SectionNavigationDirective } from '../../../../shared/ui/section-naviga
 import {
   type BookletUploadPayload,
   BOOKLET_STATUS_DISPLAY,
+  formatProcessingIssue,
   REFERENCE_STATUS_DISPLAY,
 } from '../../data-access/exams-contract.types';
 import { ExamDetailStore } from '../../data-access/exam-detail.store';
@@ -28,7 +29,6 @@ interface BookletListItem {
   readonly id: string;
   readonly studentName: string;
   readonly studentEmail: string;
-  readonly versionText: string;
   readonly statusLabel: string;
   readonly statusTone: 'progress' | 'ok' | 'warning' | 'error';
   readonly link: readonly string[];
@@ -53,6 +53,7 @@ export class ExamDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ExamDetailStore);
+  protected readonly formatProcessingIssue = formatProcessingIssue;
   private readonly statementButton = viewChild<ElementRef<HTMLButtonElement>>('statementButton');
 
   protected readonly sections = [
@@ -108,7 +109,6 @@ export class ExamDetailPageComponent implements OnInit {
         id: item.id,
         studentName: student?.nombre ?? 'Estudiante inscrito',
         studentEmail: student?.correo ?? '',
-        versionText: `v${item.version}`,
         statusLabel: meta.label,
         statusTone: meta.tone,
         link: ['/paralelos', pId, 'examenes', eId, 'cuadernillos', item.id],

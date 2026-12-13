@@ -115,7 +115,18 @@
   border-radius: var(--radius-sm);
   background: var(--status-error-bg);
   border: 1px solid var(--status-error-border);
+  border-left: 4px solid var(--status-error-ink);
   color: var(--status-error-ink);
+  font-size: 0.9rem;
+}
+
+.notice-warning {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #d97706;
+  color: #92400e;
   font-size: 0.9rem;
 }
 

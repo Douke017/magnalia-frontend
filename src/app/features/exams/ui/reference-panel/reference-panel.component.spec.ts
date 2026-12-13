@@ -23,15 +23,23 @@ const EXAM: Phase1ExamDetail = {
   referenciaVersion: BASE_VERSION,
   referencia: [
     {
-      ejercicioId: 'exercise-3a',
+      ejercicioId: 'exercise-1',
       criterioResultado: null,
-      claveEjercicio: '3a',
-      clavePadre: '3',
-      ejercicio: 'Ejercicio 3a',
+      claveEjercicio: '1',
+      clavePadre: null,
+      ejercicio: '1',
       pasos: [
         { numero: 1, latex: 'Calculamos $\\frac{1}{2}$ y $\\sqrt{x}$.' },
         { numero: 2, latex: 'x=1' },
       ],
+    },
+    {
+      ejercicioId: 'exercise-3a',
+      criterioResultado: null,
+      claveEjercicio: '3a',
+      clavePadre: '3',
+      ejercicio: '3a',
+      pasos: [{ numero: 1, latex: '\\lim_{x\\to 2}x' }],
     },
     {
       ejercicioId: 'exercise-3b',
@@ -39,7 +47,7 @@ const EXAM: Phase1ExamDetail = {
       claveEjercicio: '3b',
       clavePadre: '3',
       ejercicio: 'Ejercicio 3b',
-      pasos: [{ numero: 1, latex: '\\lim_{x\\to 2}x' }],
+      pasos: [{ numero: 1, latex: 'x=2' }],
     },
     {
       ejercicioId: 'exercise-5',
@@ -47,7 +55,7 @@ const EXAM: Phase1ExamDetail = {
       claveEjercicio: '5',
       clavePadre: null,
       ejercicio: '5',
-      pasos: [{ numero: 1, latex: 'x=1' }],
+      pasos: [{ numero: 1, latex: 'Enunciado general' }],
     },
     {
       ejercicioId: 'exercise-5a',
@@ -55,23 +63,7 @@ const EXAM: Phase1ExamDetail = {
       claveEjercicio: '5a',
       clavePadre: '5',
       ejercicio: '5a',
-      pasos: [{ numero: 1, latex: 'x=2' }],
-    },
-    {
-      ejercicioId: 'exercise-5-1',
-      criterioResultado: null,
-      claveEjercicio: '5.1',
-      clavePadre: '5',
-      ejercicio: '5.1',
       pasos: [{ numero: 1, latex: 'x=3' }],
-    },
-    {
-      ejercicioId: 'exercise-5-2',
-      criterioResultado: null,
-      claveEjercicio: '5.2',
-      clavePadre: '5',
-      ejercicio: '5.2',
-      pasos: [{ numero: 1, latex: 'x=4' }],
     },
   ],
   incidencia: [],
@@ -105,17 +97,10 @@ describe('ReferencePanelComponent', () => {
       target.click();
       fixture.detectChanges();
     }
-    function replaceText(value: string) {
-      const text = element.querySelector<HTMLInputElement>('app-equation-editor input')!;
-      text.value = value;
-      text.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-    }
     return {
       fixture,
       element,
       click,
-      replaceText,
       confirm,
       response: () => response,
       resetResponse: () => {
@@ -124,161 +109,72 @@ describe('ReferencePanelComponent', () => {
     };
   }
 
-  it('renders fractions, roots and limits and keeps distinct subpart anchors in order', () => {
+  it('normalizes exercise labels consistently without showing version UUIDs or step editors', () => {
     const { element, click } = mount();
     const buttons = [...element.querySelectorAll('nav button')];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-      'Ejercicio 3',
+      'Ejercicio 1',
       'Ejercicio 3a',
       'Ejercicio 3b',
       'Ejercicio 5',
-      '5a',
-      '5.1',
-      '5.2',
+      'Ejercicio 5a',
     ]);
-    const targets = buttons.map((button) => button.getAttribute('aria-controls'));
-    expect(new Set(targets).size).toBe(buttons.length);
-    expect(targets.every((id) => id && element.querySelector(`[id="${id}"]`))).toBe(true);
+    expect(element.textContent).not.toContain(BASE_VERSION);
+    expect(element.textContent).not.toContain('Versión vigente');
+    expect(element.querySelector('app-equation-editor')).toBeNull();
     click('Ejercicio 3b', 'nav button');
-    expect(element.querySelectorAll('nav [aria-current="location"]')).toHaveLength(1);
     expect(element.querySelector('nav [aria-current="location"]')).toBe(buttons[2]);
     expect(element.querySelector('mfrac')).not.toBeNull();
     expect(element.querySelector('msqrt')).not.toBeNull();
     expect(element.querySelector('munder')).not.toBeNull();
-    expect(element.textContent).toContain('Calculamos');
-    expect(element.textContent).not.toContain('\\frac');
   });
 
-  it('keeps an edited draft after a failure and publishes only the version returned by the port', () => {
-    const { element, click, replaceText, confirm, response, resetResponse, fixture } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    replaceText('Resultado: ');
-    click('Ejercicio 3b', 'nav button');
-    click('Confirmar');
+  it('saves plain expected result and weight while preserving steps untouched', () => {
+    const { element, click, confirm, response, resetResponse, fixture } = mount();
+    click('Asignar puntaje', '[aria-label="Editar puntaje y resultado de Ejercicio 1"]');
+    expect(element.querySelector('app-equation-editor')).toBeNull();
+    const [expected, maximum] =
+      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
+    expected.value = 'x = 1/2';
+    expected.dispatchEvent(new Event('input'));
+    maximum.value = '4';
+    maximum.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    click('Guardar');
     expect(confirm).toHaveBeenCalledExactlyOnceWith(SCOPE, {
       baseVersion: BASE_VERSION,
-      exerciseId: 'exercise-3a',
+      exerciseId: 'exercise-1',
       idempotencyKey: expect.any(String),
-      steps: [
-        { numero: 1, latex: '\\text{Resultado: }\\frac{1}{2}\\text{ y }\\sqrt{x}\\text{.}' },
-        { numero: 2, latex: 'x=1' },
-      ],
+      steps: EXAM.referencia[0].pasos,
+      resultCriterion: {
+        resultadoEsperado: 'x = 1/2',
+        puntajeMaximo: 4,
+      },
     });
-    click('Confirmando…');
-    expect(confirm).toHaveBeenCalledTimes(1);
+
     response().error(new Error('Untrusted technical message'));
     fixture.detectChanges();
-    expect(element.textContent).toContain('Conservamos tu borrador');
+    expect(element.textContent).toContain('Conservamos tus datos');
     expect(element.textContent).not.toContain('Untrusted technical message');
+
     resetResponse();
-    click('Confirmar');
+    click('Guardar');
     expect(confirm.mock.calls[1]).toEqual(confirm.mock.calls[0]);
+
     const revised = structuredClone(EXAM);
     revised.referenciaVersion = NEXT_VERSION;
-    revised.referencia[0].pasos[0].latex = 'Resultado $\\frac{1}{2}$';
+    revised.referencia[0].criterioResultado = { resultadoEsperado: 'x = 1/2', puntajeMaximo: 4 };
     response().next({ type: 'confirmed', exam: revised });
     response().complete();
     fixture.detectChanges();
-    expect(element.querySelector('[data-testid="reference-version"]')?.textContent).toBe(
-      NEXT_VERSION,
-    );
-    expect(element.querySelector('app-equation-editor')).toBeNull();
-    expect(element.textContent).toContain('Ejercicio 3b');
-  });
-
-  it('keeps the draft beside the newer reference on conflict and discards it only on cancel', () => {
-    const { element, click, replaceText, confirm, fixture, response } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    replaceText('Mi borrador');
-    click('Confirmar');
-    response().next({ type: 'conflict', exam: { ...EXAM, referenciaVersion: NEXT_VERSION } });
-    response().complete();
-    fixture.detectChanges();
-    expect(element.textContent).toContain('versión más reciente');
-    expect(element.querySelector<HTMLInputElement>('app-equation-editor input')?.value).toBe(
-      'Mi borrador',
-    );
-    click('Confirmar');
-    expect(confirm).toHaveBeenCalledTimes(1);
-    click('Cancelar');
-    expect(element.querySelector('app-equation-editor')).toBeNull();
-    expect(element.textContent).toContain(NEXT_VERSION);
-  });
-
-  it('reapplies only edited steps on the new version', () => {
-    const { click, replaceText, confirm, fixture } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    replaceText('Paso editado');
-    const latest = structuredClone(EXAM);
-    latest.referenciaVersion = NEXT_VERSION;
-    latest.referencia[0].pasos[1].latex = 'x=2';
-    fixture.componentRef.setInput('exam', latest);
-    fixture.detectChanges();
-    click('Aplicar borrador a la versión vigente');
-    click('Confirmar');
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(SCOPE, {
-      baseVersion: NEXT_VERSION,
-      exerciseId: 'exercise-3a',
-      idempotencyKey: expect.any(String),
-      steps: [
-        { numero: 1, latex: '\\text{Paso editado}\\frac{1}{2}\\text{ y }\\sqrt{x}\\text{.}' },
-        { numero: 2, latex: 'x=2' },
-      ],
-    });
-  });
-
-  it('requires an explicit choice before confirming a step changed by both sessions', () => {
-    const { element, click, replaceText, confirm, fixture } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    replaceText('Mi cambio');
-    const latest = structuredClone(EXAM);
-    latest.referenciaVersion = NEXT_VERSION;
-    latest.referencia[0].pasos[0].latex = 'Cambio de otra sesión';
-    fixture.componentRef.setInput('exam', latest);
-    fixture.detectChanges();
-    click('Aplicar borrador a la versión vigente');
-    expect(element.textContent).toContain('cambió en ambas sesiones');
-    click('Confirmar');
-    expect(confirm).not.toHaveBeenCalled();
-    click('Conservar vigente');
-    click('Confirmar');
-    expect(confirm).toHaveBeenCalledWith(
-      SCOPE,
-      expect.objectContaining({
-        baseVersion: NEXT_VERSION,
-        steps: latest.referencia[0].pasos,
-      }),
-    );
-  });
-
-  it('focuses a single input and edits fractions with the keyboard', () => {
-    const { element, click, replaceText, confirm, fixture } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    const inputs = element.querySelectorAll<HTMLInputElement>('app-equation-editor input');
-    expect(inputs).toHaveLength(1);
-    expect(document.activeElement).toBe(inputs[0]);
-    for (const expected of ['1', '2']) {
-      inputs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true }));
-      fixture.detectChanges();
-      expect(inputs[0].value).toBe(expected);
-    }
-    replaceText('3');
-    click('Confirmar');
-    expect(confirm).toHaveBeenCalledWith(
-      SCOPE,
-      expect.objectContaining({
-        steps: [
-          expect.objectContaining({ latex: expect.stringContaining('\\frac{1}{3}') }),
-          EXAM.referencia[0].pasos[1],
-        ],
-      }),
-    );
+    expect(element.querySelector('.criterion-fields')).toBeNull();
+    expect(element.textContent).toContain('4 puntos');
   });
 
   it('requires a choice before publishing a criterion changed by both sessions', () => {
     const { element, click, confirm, fixture } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
-    expect(element.querySelector('.criterion-fields select')).toBeNull();
+    click('Asignar puntaje', '[aria-label="Editar puntaje y resultado de Ejercicio 1"]');
     const [expected, maximum] =
       element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
     expected.value = '3/4';
@@ -293,11 +189,11 @@ describe('ReferencePanelComponent', () => {
     };
     fixture.componentRef.setInput('exam', latest);
     fixture.detectChanges();
-    click('Aplicar borrador a la versión vigente');
-    click('Confirmar');
+    click('Aplicar a los datos actuales');
+    click('Guardar');
     expect(confirm).not.toHaveBeenCalled();
     click('Conservar mi criterio');
-    click('Confirmar');
+    click('Guardar');
     expect(confirm).toHaveBeenCalledWith(
       SCOPE,
       expect.objectContaining({
@@ -310,60 +206,27 @@ describe('ReferencePanelComponent', () => {
     );
   });
 
-  it('edits the steps of a grouping exercise without displaying or sending a criterion', () => {
-    const { element, click, replaceText, confirm } = mount();
-    click('Modificar', '[aria-label="Modificar 5"]');
-    expect(element.querySelector('.criterion-fields')).toBeNull();
-    replaceText('Paso del agrupador');
-    click('Confirmar');
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(SCOPE, {
-      baseVersion: BASE_VERSION,
-      exerciseId: 'exercise-5',
-      idempotencyKey: expect.any(String),
-      steps: [{ numero: 1, latex: expect.stringContaining('Paso del agrupador') }],
-    });
+  it('does not offer criterion editing on a grouping exercise', () => {
+    const { element } = mount();
+    expect(
+      element.querySelector('[aria-label="Editar puntaje y resultado de Ejercicio 5"]'),
+    ).toBeNull();
   });
 
-  it('loads and confirms free mathematical criteria for any exact-science subject without rigid targets', () => {
-    const exam = structuredClone(EXAM);
-    exam.referencia[0].criterioResultado = {
-      resultadoEsperado: '\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}',
-      puntajeMaximo: null,
-    };
-    const { element, click, confirm, fixture } = mount(exam);
-    expect(element.querySelector('[data-testid="missing-weights-prompt"]')).not.toBeNull();
-    click('Ponderar Ejercicio 3a');
-    const [expected, maximum] =
-      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
-    expect(expected.value).toBe('\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}');
-    maximum.value = '5';
-    maximum.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    click('Confirmar');
-    expect(confirm).toHaveBeenCalledWith(
-      SCOPE,
-      expect.objectContaining({
-        resultCriterion: {
-          resultadoEsperado: '\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}',
-          puntajeMaximo: 5,
-        },
-      }),
-    );
-  });
-
-  it('prompts for missing per-exercise weights and hides the banner once all scoreable items have weights', () => {
+  it('prompts for missing per-exercise weights and hides the banner once all exercises have weights', () => {
     const exam = structuredClone(EXAM);
     exam.puntajeMaximo = 20;
-    exam.referencia[0].criterioResultado = { resultadoEsperado: '1/2', puntajeMaximo: 4 };
+    exam.referencia[0].criterioResultado = { resultadoEsperado: '\\frac{1}{2}', puntajeMaximo: 5 };
     const { element, fixture } = mount(exam);
+    expect(element.textContent).toContain('(1)/(2)');
     const prompt = element.querySelector('[data-testid="missing-weights-prompt"]');
-    expect(prompt?.textContent).toContain('4 de 5 ítems sin puntaje máximo');
-    expect(prompt?.textContent).toContain('Asignado: 4 de 20 pts');
+    expect(prompt?.textContent).toContain('3 de 4 ejercicios sin puntaje máximo');
+    expect(prompt?.textContent).toContain('Asignado: 5 de 20 pts');
 
     const complete = structuredClone(exam);
     for (const exercise of complete.referencia) {
       if (exercise.claveEjercicio !== '5') {
-        exercise.criterioResultado = { resultadoEsperado: 'x=1', puntajeMaximo: 4 };
+        exercise.criterioResultado = { resultadoEsperado: 'x=1', puntajeMaximo: 5 };
       }
     }
     fixture.componentRef.setInput('exam', complete);
@@ -384,7 +247,7 @@ describe('ReferencePanelComponent', () => {
     ['1000.01', undefined],
   ])('validates a maximum entered as %j before sending the criterion', (text, points) => {
     const { element, click, confirm, fixture } = mount();
-    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
+    click('Asignar puntaje', '[aria-label="Editar puntaje y resultado de Ejercicio 1"]');
     const [expected, maximum] =
       element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
     expected.value = '3/4';
@@ -393,7 +256,7 @@ describe('ReferencePanelComponent', () => {
     maximum.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    click('Confirmar');
+    click('Guardar');
     if (points === undefined) {
       expect(confirm).not.toHaveBeenCalled();
       expect(maximum.getAttribute('aria-invalid')).toBe('true');

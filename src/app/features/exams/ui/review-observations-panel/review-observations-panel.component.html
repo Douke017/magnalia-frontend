@@ -34,13 +34,7 @@
   }
 
   @let comparison = comparedReference();
-  @if (!contextInHeader() && comparison) {
-    <p class="comparison-source">
-      Referencia comparada
-      <code data-testid="compared-reference-version">{{ comparison.referenciaVersion }}</code> ·
-      Versión del cuadernillo {{ comparison.cuadernilloVersion }}
-    </p>
-  } @else if (!contextInHeader() && (state() === 'LISTO' || observations().length > 0)) {
+  @if (!contextInHeader() && !comparison && (state() === 'LISTO' || observations().length > 0)) {
     <p class="missing-reference">Referencia comparada no disponible</p>
   }
 

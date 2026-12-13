@@ -89,9 +89,6 @@
             }
           </div>
           <div class="booklet-summary__chips">
-            <span class="booklet-summary__version" data-testid="booklet-version"
-              >Versión {{ booklet.version }}</span
-            >
             @if (meta) {
               <span
                 class="state-badge"
@@ -199,9 +196,15 @@
           <p class="issue-notice__text">La transcripción y el análisis se conservan.</p>
         </div>
       } @else if (booklet.incidencia[0]; as issue) {
-        <div role="alert" class="notice-issue" data-testid="issue-booklet">
-          <p class="issue-notice__title">Incidencia ({{ issue.codigo }})</p>
-          <p class="issue-notice__text">{{ issue.mensaje }}</p>
+        @let friendlyIssue = formatProcessingIssue(issue);
+        <div
+          [attr.role]="friendlyIssue.tone === 'warning' ? 'status' : 'alert'"
+          [class.notice-warning]="friendlyIssue.tone === 'warning'"
+          [class.notice-issue]="friendlyIssue.tone === 'error'"
+          data-testid="issue-booklet"
+        >
+          <p class="issue-notice__title">{{ friendlyIssue.title }}</p>
+          <p class="issue-notice__text">{{ friendlyIssue.message }}</p>
         </div>
       }
 

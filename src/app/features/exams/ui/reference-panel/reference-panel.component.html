@@ -1,14 +1,9 @@
 <section aria-labelledby="solucion-referencia" data-testid="block-reference">
   <header>
     <h2 id="solucion-referencia" tabindex="-1">Solución de referencia</h2>
-    <p>{{ entries().length }} {{ entries().length === 1 ? 'entrada' : 'entradas' }}</p>
-    @if (exam().referenciaVersion; as version) {
-      <p class="version">
-        Versión vigente <span data-testid="reference-version">{{ version }}</span>
-      </p>
-    }
+    <p>{{ entries().length }} {{ entries().length === 1 ? 'ejercicio' : 'ejercicios' }}</p>
     @if (confirmed()) {
-      <p role="status">Edición confirmada. La nueva versión está vigente.</p>
+      <p role="status">Puntaje y resultado esperado guardados.</p>
     }
   </header>
 
@@ -16,7 +11,7 @@
     <div class="weights-banner" role="status" data-testid="missing-weights-prompt">
       <p class="weights-banner__title">
         Faltan ponderaciones por ejercicio ({{ missingWeightEntries().length }} de
-        {{ scoreableEntries().length }} ítems sin puntaje máximo)
+        {{ scoreableEntries().length }} ejercicios sin puntaje máximo)
       </p>
       <p>
         Asigna el puntaje exacto de cada ejercicio para emitir una estimación orientativa por
@@ -31,9 +26,9 @@
             <button
               type="button"
               [disabled]="!!draft()"
-              (click)="modify(missing, 'maximum')"
+              (click)="editCriterion(missing, 'maximum')"
             >
-              Ponderar {{ missing.exercise.ejercicio }}
+              Ponderar {{ missing.label }}
             </button>
           }
         </div>
@@ -56,67 +51,45 @@
       [appSectionNavigation]="indexTargets()"
       #navigation="sectionNavigation"
     >
-      @for (group of index(); track group.entries[0].anchor) {
-        <div class="index-group">
-          @if (group.headingAnchor; as headingAnchor) {
-            <button
-              type="button"
-              class="section-nav__button"
-              [attr.aria-controls]="headingAnchor"
-              [attr.aria-current]="navigation.current() === headingAnchor ? 'location' : null"
-              (click)="navigation.goTo(headingAnchor)"
-            >
-              Ejercicio {{ group.parent }}
-            </button>
-          }
-          @for (entry of group.entries; track entry.anchor) {
-            <button
-              type="button"
-              class="section-nav__button"
-              [attr.aria-controls]="entry.anchor"
-              [attr.aria-current]="navigation.current() === entry.anchor ? 'location' : null"
-              (click)="navigation.goTo(entry.anchor)"
-            >
-              @if (group.hasSubparts && !entry.exercise.clavePadre) {
-                Ejercicio {{ group.parent }}
-              } @else {
-                {{ entry.exercise.ejercicio }}
-              }
-            </button>
-          }
-        </div>
+      @for (entry of entries(); track entry.anchor) {
+        <button
+          type="button"
+          class="section-nav__button"
+          [attr.aria-controls]="entry.anchor"
+          [attr.aria-current]="navigation.current() === entry.anchor ? 'location' : null"
+          (click)="navigation.goTo(entry.anchor)"
+        >
+          {{ entry.label }}
+        </button>
       }
     </nav>
     <div class="exercises">
       @for (group of index(); track group.entries[0].anchor) {
         <section class="exercise-group">
-          @if (group.headingAnchor; as headingAnchor) {
-            <h3 [id]="headingAnchor" tabindex="-1">Ejercicio {{ group.parent }}</h3>
-          }
           @for (entry of group.entries; track entry.anchor) {
             <article class="exercise" tabindex="-1" [id]="entry.anchor">
               <header class="exercise-header">
-                <h3>{{ entry.exercise.ejercicio }}</h3>
-                @if (!readingEntry(entry) && exam().referenciaVersion) {
+                <h3>{{ entry.label }}</h3>
+                @if (entry.scoreable && !readingEntry(entry) && exam().referenciaVersion) {
                   <button
                     type="button"
                     [disabled]="!!draft()"
-                    [attr.aria-label]="'Modificar ' + entry.exercise.ejercicio"
-                    (click)="modify(entry)"
+                    [attr.aria-label]="'Editar puntaje y resultado de ' + entry.label"
+                    (click)="editCriterion(entry, entry.exercise.criterioResultado?.puntajeMaximo == null ? 'maximum' : 'expected')"
                   >
-                    Modificar
+                    {{
+                      entry.exercise.criterioResultado?.puntajeMaximo == null
+                        ? 'Asignar puntaje'
+                        : 'Editar criterio'
+                    }}
                   </button>
                 }
               </header>
               <div class="exercise-content" [class.editing]="readingEntry(entry)">
-                <section class="current" aria-label="Solución vigente">
-                  @if (readingEntry(entry)) {
-                    <h4>Solución vigente</h4>
-                  }
+                <section class="current" aria-label="Solución de referencia">
                   <ol>
                     @for (step of entry.exercise.pasos; track step.numero) {
                       <li>
-                        <strong>Paso {{ step.numero }}</strong>
                         <app-math-expression
                           [expression]="step.latex"
                           originalLabel="Ver enunciado original"
@@ -130,7 +103,7 @@
                       @if (entry.exercise.criterioResultado; as criterion) {
                         <p>
                           <strong>Resultado esperado:</strong>
-                          <app-math-expression [expression]="criterion.resultadoEsperado" />
+                          {{ formatExpectedDisplay(criterion.resultadoEsperado) }}
                         </p>
                         <p>
                           @if (criterion.puntajeMaximo !== null) {
@@ -165,146 +138,81 @@
 
 <ng-template #editor>
   @if (draft(); as editing) {
-    <section class="editor" [attr.aria-label]="'Edición de ' + editing.entry.exercise.ejercicio">
-      <h4 #editorHeading tabindex="-1">Borrador · {{ editing.entry.exercise.ejercicio }}</h4>
+    <section class="editor" [attr.aria-label]="'Criterio de ' + editing.entry.label">
+      <h4>{{ editing.entry.label }} · Resultado y puntaje</h4>
       @if (!available) {
         <p role="status">
-          La confirmación aún no está disponible. Puedes editar el borrador en esta pantalla.
+          El guardado no está disponible en este momento.
         </p>
       }
       @if (conflicting()) {
         <p role="alert">
-          Hay una versión más reciente. Revisa la solución vigente antes de aplicar tu borrador.
+          Este ejercicio cambió en otra sesión. Revisa los datos actuales antes de guardar.
         </p>
         @if (latestEntry()) {
           <button type="button" [disabled]="saving()" (click)="keepDraftOnLatest()">
-            Aplicar borrador a la versión vigente
+            Aplicar a los datos actuales
           </button>
         }
       }
-      <label class="step-picker">
-        Paso a editar
-        <select [value]="activeStep()" [disabled]="saving()" (change)="selectStep($event)">
-          @for (step of editing.steps; track step.original.numero) {
-            <option [value]="step.original.numero">
-              Paso {{ step.original.numero }}{{ step.collision ? ' · conflicto' : '' }}
-            </option>
-          }
-        </select>
-      </label>
-      @for (step of editing.steps; track step.original.numero) {
-        @if (activeStep() === step.original.numero) {
-          @if (step.nodes; as nodes) {
-            <app-equation-editor
-              [nodes]="nodes"
-              [disabled]="saving()"
-              (edited)="step.edited = true"
-            />
-          } @else {
-            <app-math-expression
-              [expression]="step.original.latex"
-              originalLabel="Ver enunciado original"
-              (showOriginal)="openStatement.emit()"
-            />
-            <button type="button" [disabled]="saving()" (click)="replaceStep(step)">
-              Reemplazar paso
-            </button>
-          }
+      <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
+        <legend>Criterio de evaluación</legend>
+        @let fields = criterion();
+        <label>
+          Resultado esperado
+          <input
+            #expectedInput
+            type="text"
+            maxlength="512"
+            placeholder="Ej.: x = 1/2, e^(2/3), a = -5; b = -16"
+            [value]="fields.expected"
+            [attr.aria-invalid]="expectedMissingError() ? 'true' : null"
+            [attr.aria-describedby]="
+              expectedMissingError() ? 'criterion-expected-error' : 'criterion-help'
+            "
+            (input)="updateCriterion('expected', expectedInput.value)"
+          />
+        </label>
+        @if (expectedMissingError()) {
+          <p id="criterion-expected-error" role="alert">
+            Escribe el resultado esperado para poder asignar un puntaje máximo.
+          </p>
+        } @else {
+          <p id="criterion-help">
+            Escribe la respuesta final en texto normal (número, función, matriz, valor óptimo, etc.).
+          </p>
         }
-        @if (step.collision) {
-          <div class="step-conflict">
-            <p role="alert">
-              El paso {{ step.original.numero }} cambió en ambas sesiones. Elige qué contenido
-              conservar.
-            </p>
-            <p>Vigente <app-math-expression [expression]="step.original.latex" /></p>
-            @if (step.nodes; as nodes) {
-              <p>Tu borrador <app-math-expression [nodes]="nodes" /></p>
-            }
-            <div class="actions">
-              <button type="button" [disabled]="saving()" (click)="resolveStep(step, false)">
-                Conservar vigente
-              </button>
-              <button type="button" [disabled]="saving()" (click)="resolveStep(step, true)">
-                Conservar mi edición
-              </button>
-            </div>
+        <label>
+          Puntaje máximo del ejercicio
+          <input
+            #maximumInput
+            type="text"
+            inputmode="decimal"
+            placeholder="Ej.: 4 o 2,5"
+            [value]="fields.maximum"
+            [attr.aria-invalid]="maximumError() ? 'true' : null"
+            [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
+            (input)="updateCriterion('maximum', maximumInput.value)"
+          />
+        </label>
+        @if (maximumError()) {
+          <p id="criterion-maximum-error" role="alert">
+            Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
+            ejemplo 1,5.
+          </p>
+        }
+        @if (criterionConflict()) {
+          <p role="alert">
+            El criterio también cambió en otra sesión. Elige qué criterio conservar.
+          </p>
+          <div class="actions">
+            <button type="button" (click)="resolveCriterion(false)">
+              Conservar criterio actual
+            </button>
+            <button type="button" (click)="resolveCriterion(true)">Conservar mi criterio</button>
           </div>
         }
-      }
-      @for (step of unresolved(); track step.original.numero) {
-        <div class="step-conflict">
-          <p role="alert">
-            El paso {{ step.original.numero }} de tu borrador ya no existe en la versión vigente.
-          </p>
-          @if (step.nodes; as nodes) {
-            <app-math-expression [nodes]="nodes" />
-          }
-          <button type="button" (click)="discardRemovedStep(step)">
-            Descartar edición de ese paso
-          </button>
-        </div>
-      }
-      @if ((conflicting() ? latestEntry() : editing.entry)?.scoreable) {
-        <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
-          <legend>Criterio de resultado</legend>
-          @let fields = criterion();
-          <label>
-            Resultado esperado
-            <input
-              #expected
-              type="text"
-              maxlength="512"
-              [value]="fields.expected"
-              [attr.aria-invalid]="expectedMissingError() ? 'true' : null"
-              [attr.aria-describedby]="
-                expectedMissingError() ? 'criterion-expected-error' : 'criterion-help'
-              "
-              (input)="updateCriterion('expected', expected.value)"
-            />
-          </label>
-          @if (expectedMissingError()) {
-            <p id="criterion-expected-error" role="alert">
-              Escribe el resultado esperado para poder asignar un puntaje máximo.
-            </p>
-          } @else {
-            <p id="criterion-help">
-              Escribe la respuesta final esperada en LaTeX o texto matemático (número, función,
-              matriz, valor óptimo, demostración, etc.). Déjalo vacío junto al puntaje para quitar
-              el criterio.
-            </p>
-          }
-          <label>
-            Puntaje máximo del ítem
-            <input
-              #maximumInput
-              type="text"
-              inputmode="decimal"
-              [value]="fields.maximum"
-              [attr.aria-invalid]="maximumError() ? 'true' : null"
-              [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
-              (input)="updateCriterion('maximum', maximumInput.value)"
-            />
-          </label>
-          @if (maximumError()) {
-            <p id="criterion-maximum-error" role="alert">
-              Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
-              ejemplo 1,5.
-            </p>
-          }
-          @if (criterionConflict()) {
-            <p role="alert">
-              El criterio de resultado también cambió en otra sesión. Elige qué criterio conservar.
-            </p>
-            <div class="actions">
-              <button type="button" (click)="resolveCriterion(false)">
-                Conservar criterio vigente
-              </button>
-              <button type="button" (click)="resolveCriterion(true)">Conservar mi criterio</button>
-            </div>
-          }
-        </fieldset>
-      }
+      </fieldset>
       @if (message()) {
         <p role="alert">{{ message() }}</p>
       }
@@ -316,15 +224,13 @@
             !available ||
             saving() ||
             conflicting() ||
-            unresolved().length > 0 ||
-            hasCollisions() ||
             criterionConflict() ||
             maximumError() ||
             expectedMissingError()
           "
           (click)="confirm()"
         >
-          {{ saving() ? 'Confirmando…' : 'Confirmar' }}
+          {{ saving() ? 'Guardando…' : 'Guardar' }}
         </button>
         <button type="button" [disabled]="saving()" (click)="cancel()">Cancelar</button>
       </div>

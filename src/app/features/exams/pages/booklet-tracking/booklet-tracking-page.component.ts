@@ -20,6 +20,7 @@ import { BookletTrackingStore } from '../../data-access/booklet-tracking.store';
 import {
   BOOKLET_STATUS_DISPLAY,
   formatPoints,
+  formatProcessingIssue,
   type Phase1Observation,
   type ReceivedPage,
   type TranscribedStep,
@@ -65,6 +66,7 @@ export class BookletTrackingPageComponent implements OnInit {
   protected readonly canReturnFromOriginal = signal(false);
   protected readonly store = inject(BookletTrackingStore);
   protected readonly formatPoints = formatPoints;
+  protected readonly formatProcessingIssue = formatProcessingIssue;
 
   protected readonly sectionId = signal('');
   protected readonly examId = signal('');

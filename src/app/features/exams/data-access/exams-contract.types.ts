@@ -175,3 +175,45 @@ const pointsFormat = new Intl.NumberFormat('es-BO', {
 export function formatPoints(points: number): string {
   return pointsFormat.format(points);
 }
+
+export interface FriendlyIssueDisplay {
+  readonly title: string;
+  readonly message: string;
+  readonly tone: 'warning' | 'error';
+}
+
+export function formatProcessingIssue(issue: ProcessingIssue): FriendlyIssueDisplay {
+  switch (issue.codigo) {
+    case 'LECTURA_DUDOSA':
+      return {
+        title: 'Revisión visual recomendada',
+        message:
+          'Algunos trazos del manuscrito no se leyeron con total certeza. Revisa los ejercicios señalados en las páginas originales antes de dar por definitiva la calificación.',
+        tone: 'warning',
+      };
+    case 'REFERENCIA_INCOMPLETA':
+      return {
+        title: 'Solución de referencia incompleta',
+        message: issue.mensaje,
+        tone: 'warning',
+      };
+    case 'COMPILACION_FALLIDA':
+      return {
+        title: 'No se pudo generar el informe PDF',
+        message: 'La transcripción y el análisis se conservan. Puedes reintentar la generación del PDF.',
+        tone: 'error',
+      };
+    case 'DEPENDENCIA_TEMPORAL':
+      return {
+        title: 'Procesamiento temporalmente interrumpido',
+        message: 'El servicio remoto no respondió a tiempo. Puedes reintentar en unos momentos.',
+        tone: 'warning',
+      };
+    default:
+      return {
+        title: 'Aviso de procesamiento',
+        message: issue.mensaje,
+        tone: 'warning',
+      };
+  }
+}

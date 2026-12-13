@@ -7,7 +7,7 @@
   @let result = assessment();
   <dl class="assessment__summary">
     <div>
-      <dt>Subtotal de ítems evaluados</dt>
+      <dt>Subtotal de ejercicios evaluados</dt>
       <dd data-testid="assessment-subtotal">
         @if (result.subtotal; as subtotal) {
           {{ formatPoints(subtotal.puntos) }} de {{ formatPoints(subtotal.puntajeMaximo) }} puntos
@@ -43,10 +43,6 @@
       </dd>
     </div>
   </dl>
-  <p class="assessment__version" data-testid="assessment-versions">
-    Cuadernillo evaluado · Versión {{ result.cuadernilloVersion }}<br />
-    Versión de referencia · {{ result.referenciaVersion }}
-  </p>
 
   <ul class="assessment__items">
     @for (row of rows(); track row.item.ejercicioId) {
@@ -74,7 +70,7 @@
             } @else if (item.puntajeMaximo !== null) {
               Puntos pendientes · Máximo {{ formatPoints(item.puntajeMaximo) }}
             } @else {
-              Sin escala por ítem
+              Sin puntaje asignado
             }
           </strong>
         </div>

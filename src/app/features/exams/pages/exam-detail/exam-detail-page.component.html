@@ -139,15 +139,15 @@
       </div>
 
       @if (exam.incidencia[0]; as issue) {
+        @let friendlyIssue = formatProcessingIssue(issue);
         <div
-          role="alert"
-          class="notice-issue"
+          [attr.role]="friendlyIssue.tone === 'warning' ? 'status' : 'alert'"
+          [class.notice-warning]="friendlyIssue.tone === 'warning'"
+          [class.notice-issue]="friendlyIssue.tone === 'error'"
           data-testid="issue-reference"
         >
-          <p class="issue-notice__title">
-            Incidencia en referencia ({{ issue.codigo }})
-          </p>
-          <p class="issue-notice__text">{{ issue.mensaje }}</p>
+          <p class="issue-notice__title">{{ friendlyIssue.title }}</p>
+          <p class="issue-notice__text">{{ friendlyIssue.message }}</p>
         </div>
       }
 
@@ -300,12 +300,9 @@
                       {{ item.statusLabel }}
                     </span>
                   </div>
-                  <span class="booklet-list__meta">
-                    {{ item.versionText }}
-                    @if (item.studentEmail) {
-                      · {{ item.studentEmail }}
-                    }
-                  </span>
+                  @if (item.studentEmail) {
+                    <span class="booklet-list__meta">{{ item.studentEmail }}</span>
+                  }
                 </a>
               </li>
             }

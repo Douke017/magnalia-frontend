@@ -18,43 +18,30 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, finalize, takeUntil } from 'rxjs';
 import { AuthSessionStore } from '../../../../core/auth/auth-session.store';
 import { readHttpError } from '../../../../core/http/http-error.util';
-import { EquationEditorComponent } from '../../../../shared/ui/math-expression/equation-editor.component';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
 import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
-import {
-  parseMath,
-  serializeMath,
-  type MathNode,
-} from '../../../../shared/ui/math-expression/math-expression';
 import { EXAM_LIMITS, generateIdempotencyKey } from '../../data-access/exams-contract.types';
 import type {
   Phase1ExamDetail,
   ReferenceExercise,
-  ReferenceStep,
   ResultCriterion,
 } from '../../data-access/exams-contract.types';
 import {
   REFERENCE_CONFIRMATION,
   type ExamScope,
 } from '../../data-access/reference-iteration.ports';
+import { exerciseDisplayLabel } from '../exercise-key';
 
 interface ExerciseEntry {
   readonly anchor: string;
+  readonly label: string;
   readonly exercise: ReferenceExercise;
   readonly scoreable: boolean;
-}
-
-interface StepDraft {
-  readonly original: ReferenceStep;
-  readonly nodes: MathNode[] | null;
-  edited: boolean;
-  collision?: boolean;
 }
 
 interface ExerciseDraft {
   readonly baseVersion: string;
   readonly entry: ExerciseEntry;
-  readonly steps: readonly StepDraft[];
 }
 
 interface CriterionDraft {
@@ -64,9 +51,38 @@ interface CriterionDraft {
 
 const MAX_EXPECTED_RESULT_LENGTH = 512;
 
+function toPlainExpectedText(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^\$\$([\s\S]+)\$\$$/u, '$1')
+    .replace(/^\$([\s\S]+)\$$/u, '$1')
+    .replace(/^\\\(([\s\S]+)\\\)$/u, '$1')
+    .replace(/^\\\[([\s\S]+)\\\]$/u, '$1')
+    .replace(/\\(?:left|right)\s*([()[\]|.]|\\[{}])/gu, (_, d: string) =>
+      d === '.' ? '' : d.replace(/^\\/u, ''),
+    )
+    .replace(/\\(?:d|t)?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/gu, '($1)/($2)')
+    .replace(/\\sqrt\s*\{([^{}]+)\}/gu, 'sqrt($1)')
+    .replace(/\\(?:text|mathrm|operatorname)\s*\{([^{}]*)\}/gu, '$1')
+    .replace(/\\mathbb\s*\{([A-Z])\}/gu, '$1')
+    .replace(/\\cdot\b/gu, '·')
+    .replace(/\\times\b/gu, '×')
+    .replace(/\\pm\b/gu, '±')
+    .replace(/\\leq?\b/gu, '≤')
+    .replace(/\\geq?\b/gu, '≥')
+    .replace(/\\neq?\b/gu, '≠')
+    .replace(/\\infty\b/gu, '∞')
+    .replace(/\\to\b|\\rightarrow\b/gu, '→')
+    .replace(/\\setminus\b/gu, '\\')
+    .replace(/\\in\b/gu, '∈')
+    .replace(/\\([{}%])/gu, '$1')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
 function toCriterionDraft(criterion?: ResultCriterion | null): CriterionDraft {
   return {
-    expected: criterion?.resultadoEsperado ?? '',
+    expected: criterion?.resultadoEsperado ? toPlainExpectedText(criterion.resultadoEsperado) : '',
     maximum:
       criterion?.puntajeMaximo?.toLocaleString('en-US', {
         useGrouping: false,
@@ -90,24 +106,9 @@ function criterionDraftKey(draft: CriterionDraft): string {
   return JSON.stringify([expected, maximum]);
 }
 
-function draftStep(original: ReferenceStep): StepDraft {
-  return { original, nodes: parseMath(original.latex), edited: false };
-}
-
-function toSteps(draft: ExerciseDraft): ReferenceStep[] {
-  return draft.steps.map(({ original, nodes, edited }) =>
-    edited && nodes ? { ...original, latex: serializeMath(nodes) } : original,
-  );
-}
-
 @Component({
   selector: 'app-reference-panel',
-  imports: [
-    NgTemplateOutlet,
-    EquationEditorComponent,
-    MathExpressionComponent,
-    SectionNavigationDirective,
-  ],
+  imports: [NgTemplateOutlet, MathExpressionComponent, SectionNavigationDirective],
   templateUrl: './reference-panel.component.html',
   styleUrl: './reference-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -122,12 +123,9 @@ export class ReferencePanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
-  private readonly stepEditor = viewChild(EquationEditorComponent);
-  private readonly editorHeading = viewChild<ElementRef<HTMLElement>>('editorHeading');
+  private readonly expectedInput = viewChild<ElementRef<HTMLInputElement>>('expectedInput');
   private readonly maximumInput = viewChild<ElementRef<HTMLInputElement>>('maximumInput');
   private attempt: { fingerprint: string; key: string } | undefined;
-  protected readonly activeStep = signal(1);
-  protected readonly unresolved = signal<readonly StepDraft[]>([]);
 
   private readonly logout$ = toObservable(this.auth.hideAcademicContent).pipe(filter(Boolean));
 
@@ -142,17 +140,15 @@ export class ReferencePanelComponent {
   });
   protected readonly criterionConflict = signal(false);
   protected readonly saving = signal(false);
-  protected readonly hasCollisions = computed(
-    () => this.draft()?.steps.some((step) => step.collision) ?? false,
-  );
   protected readonly message = signal('');
   protected readonly confirmed = signal(false);
   protected readonly available = this.confirmation !== null;
-  protected readonly entries = computed(() => {
+  protected readonly entries = computed<readonly ExerciseEntry[]>(() => {
     const reference = this.exam().referencia;
     const parentKeys = new Set(reference.map(({ clavePadre }) => clavePadre));
     return reference.map((exercise) => ({
       anchor: 'ejercicio-' + exercise.ejercicioId,
+      label: exerciseDisplayLabel(exercise.ejercicio),
       exercise,
       scoreable: !parentKeys.has(exercise.claveEjercicio),
     }));
@@ -199,19 +195,10 @@ export class ReferencePanelComponent {
         });
       }
     }
-    return groups.map((group) => ({
-      ...group,
-      headingAnchor:
-        group.hasSubparts && group.entries[0].exercise.clavePadre
-          ? 'grupo-' + group.entries[0].anchor
-          : null,
-    }));
+    return groups;
   });
   protected readonly indexTargets = computed(() =>
-    this.index().flatMap(({ headingAnchor, entries }) => [
-      ...(headingAnchor ? [headingAnchor] : []),
-      ...entries.map(({ anchor }) => anchor),
-    ]),
+    this.entries().map(({ anchor }) => anchor),
   );
 
   protected readonly conflicting = computed(() => {
@@ -224,82 +211,53 @@ export class ReferencePanelComponent {
     return this.entries().find((entry) => entry.exercise.ejercicioId === id);
   });
 
+  protected formatExpectedDisplay(value: string): string {
+    return toPlainExpectedText(value);
+  }
+
   protected readingEntry(entry: ExerciseEntry): boolean {
     const draft = this.draft();
     if (!draft) return false;
     return (this.conflicting() ? this.latestEntry()?.anchor : draft.entry.anchor) === entry.anchor;
   }
 
-  protected modify(entry: ExerciseEntry, focusTarget: 'step' | 'maximum' = 'step'): void {
+  protected editCriterion(entry: ExerciseEntry, focusTarget: 'expected' | 'maximum' = 'expected'): void {
     const version = this.exam().referenciaVersion;
-    if (!version || this.draft()) return;
+    if (!version || !entry.scoreable || this.draft()) return;
     this.confirmed.set(false);
     this.message.set('');
     this.attempt = undefined;
-    this.unresolved.set([]);
-    this.activeStep.set(entry.exercise.pasos[0]?.numero ?? 1);
-    this.criterion.set(toCriterionDraft(entry.scoreable ? entry.exercise.criterioResultado : null));
+    this.criterion.set(toCriterionDraft(entry.exercise.criterioResultado));
     this.criterionConflict.set(false);
-    this.draft.set({ entry, baseVersion: version, steps: entry.exercise.pasos.map(draftStep) });
-    if (focusTarget === 'maximum' && entry.scoreable) {
-      this.focusMaximumInput();
-    } else {
-      this.focusEditor();
-    }
+    this.draft.set({ entry, baseVersion: version });
+    this.focusInput(focusTarget);
   }
 
-  protected selectStep(event: Event): void {
-    this.activeStep.set(Number((event.target as HTMLSelectElement).value));
-    this.focusEditor();
-  }
-
-  private focusEditor(): void {
+  private focusInput(target: 'expected' | 'maximum'): void {
     afterNextRender(
       () => {
-        if (this.stepEditor()) this.stepEditor()?.focus();
-        else this.editorHeading()?.nativeElement.focus();
-      },
-      { injector: this.injector },
-    );
-  }
-
-  private focusMaximumInput(): void {
-    afterNextRender(
-      () => {
-        const input = this.maximumInput()?.nativeElement;
-        if (input) {
-          input.scrollIntoView?.({ block: 'center' });
-          input.focus();
-        } else {
-          this.focusEditor();
+        const element =
+          target === 'maximum'
+            ? this.maximumInput()?.nativeElement
+            : this.expectedInput()?.nativeElement;
+        if (element) {
+          element.scrollIntoView?.({ block: 'center' });
+          element.focus();
         }
       },
       { injector: this.injector },
     );
   }
 
-  protected replaceStep(step: StepDraft): void {
-    const draft = this.draft();
-    if (!draft) return;
-    this.draft.set({
-      ...draft,
-      steps: draft.steps.map((item) =>
-        item === step ? { ...item, nodes: [{ kind: 'math', value: '' }], edited: true } : item,
-      ),
-    });
-    this.focusEditor();
-  }
-
   protected cancel(): void {
     const anchor = this.draft()?.entry.anchor;
     this.draft.set(null);
-    this.unresolved.set([]);
     this.attempt = undefined;
     this.message.set('');
-    if (anchor) this.focusModify(anchor);
+    if (anchor) this.focusEditButton(anchor);
   }
 
-  private focusModify(anchor: string): void {
+  private focusEditButton(anchor: string): void {
     afterNextRender(
       () => {
         const article = this.document.getElementById(anchor);
@@ -317,29 +275,12 @@ export class ReferencePanelComponent {
     const entry = this.latestEntry();
     const baseVersion = this.exam().referenciaVersion;
     if (!draft || !entry || !baseVersion || !this.conflicting() || this.saving()) return;
-    const byNumber = new Map(
-      [...this.unresolved(), ...draft.steps.filter((step) => step.edited)].map((step) => [
-        step.original.numero,
-        step,
-      ]),
-    );
-    const steps = entry.exercise.pasos.map((original) => {
-      const local = byNumber.get(original.numero);
-      if (!local) return draftStep(original);
-      byNumber.delete(original.numero);
-      const collision =
-        !!local.collision ||
-        (original.latex !== local.original.latex &&
-          original.latex !== (local.nodes ? serializeMath(local.nodes) : local.original.latex));
-      return { ...local, original, collision };
-    });
-    this.unresolved.set([...byNumber.values()]);
     if (!entry.scoreable) {
       this.criterion.set(toCriterionDraft());
       this.criterionConflict.set(false);
     } else {
       const baseCriterion = criterionDraftKey(
-        toCriterionDraft(draft.entry.scoreable ? draft.entry.exercise.criterioResultado : null),
+        toCriterionDraft(draft.entry.exercise.criterioResultado),
       );
       const newCriterion = toCriterionDraft(entry.exercise.criterioResultado);
       const newKey = criterionDraftKey(newCriterion);
@@ -350,31 +291,9 @@ export class ReferencePanelComponent {
           (this.criterionConflict() || (localKey !== baseCriterion && newKey !== baseCriterion)),
       );
     }
-    this.draft.set({ entry, baseVersion, steps });
-    if (!steps.some((step) => step.original.numero === this.activeStep())) {
-      this.activeStep.set(steps[0]?.original.numero ?? 1);
-    }
+    this.draft.set({ entry, baseVersion });
     this.message.set('');
-    this.focusEditor();
-  }
-
-  protected resolveStep(step: StepDraft, keepLocal: boolean): void {
-    const draft = this.draft();
-    if (!draft || this.saving()) return;
-    this.draft.set({
-      ...draft,
-      steps: draft.steps.map((item) =>
-        item === step
-          ? keepLocal
-            ? { ...item, collision: false }
-            : draftStep(item.original)
-          : item,
-      ),
-    });
-  }
-
-  protected discardRemovedStep(step: StepDraft): void {
-    this.unresolved.update((steps) => steps.filter((item) => item !== step));
+    this.focusInput('maximum');
   }
 
   protected updateCriterion(field: keyof CriterionDraft, value: string): void {
@@ -382,8 +301,9 @@ export class ReferencePanelComponent {
   }
 
   protected resolveCriterion(keepLocal: boolean): void {
-    if (!keepLocal)
+    if (!keepLocal) {
       this.criterion.set(toCriterionDraft(this.draft()?.entry.exercise.criterioResultado));
+    }
     this.criterionConflict.set(false);
   }
 
@@ -403,37 +323,16 @@ export class ReferencePanelComponent {
       !this.confirmation ||
       !draft ||
       this.conflicting() ||
-      draft.steps.some((step) => step.collision) ||
       this.criterionConflict() ||
-      (draft.entry.scoreable && (this.maximumError() || this.expectedMissingError())) ||
-      this.unresolved().length ||
+      this.maximumError() ||
+      this.expectedMissingError() ||
       this.saving() ||
       this.auth.hideAcademicContent()
     )
       return;
-    const steps = toSteps(draft);
-    const lengths = steps.map((step) => Array.from(step.latex).length);
-    if (!steps.length || steps.some((step) => !step.latex.trim())) {
-      this.message.set('Completa todos los pasos antes de confirmar.');
-      return;
-    }
-    if (
-      steps.length > 100 ||
-      lengths.some((length) => length > 9000) ||
-      lengths.reduce((total, length) => total + length, 0) > 32000
-    ) {
-      this.message.set(
-        'La edición supera el tamaño permitido. Acorta los pasos y vuelve a confirmar.',
-      );
-      return;
-    }
     const criterion = this.criterion();
-    const criterionChanged =
-      draft.entry.scoreable &&
-      criterionDraftKey(criterion) !==
-        criterionDraftKey(toCriterionDraft(draft.entry.exercise.criterioResultado));
-    const resultCriterion = criterionChanged ? this.buildCriterion(criterion) : undefined;
-    if (criterionChanged && resultCriterion === undefined) {
+    const resultCriterion = this.buildCriterion(criterion);
+    if (resultCriterion === undefined) {
       this.message.set('Revisa el resultado esperado y el puntaje máximo.');
       return;
     }
@@ -441,8 +340,8 @@ export class ReferencePanelComponent {
     const edit = {
       baseVersion: draft.baseVersion,
       exerciseId: draft.entry.exercise.ejercicioId,
-      steps,
-      ...(criterionChanged ? { resultCriterion } : {}),
+      steps: draft.entry.exercise.pasos,
+      resultCriterion,
     };
     const fingerprint = JSON.stringify([scope, edit]);
     if (this.attempt?.fingerprint !== fingerprint) {
@@ -470,16 +369,14 @@ export class ReferencePanelComponent {
             !result.exam.referenciaVersion ||
             result.exam.referenciaVersion === draft.baseVersion
           ) {
-            this.message.set(
-              'No se pudo verificar la versión respondida. Conservamos tu borrador.',
-            );
+            this.message.set('No se pudo guardar el cambio. Conservamos tus datos.');
             return;
           }
           this.currentExam.emit(result.exam);
           if (result.type === 'confirmed') {
             this.draft.set(null);
             this.confirmed.set(true);
-            this.focusModify(draft.entry.anchor);
+            this.focusEditButton(draft.entry.anchor);
           }
         },
         error: (error: unknown) => {
@@ -487,26 +384,14 @@ export class ReferencePanelComponent {
             this.auth.redirectOnUnauthorized();
             return;
           }
-          const { status, body, code } = readHttpError(error);
-          if (status === 400 && typeof body?.['paso'] === 'number') {
-            this.activeStep.set(body['paso']);
-            this.message.set('Revisa el contenido del paso indicado antes de volver a confirmar.');
-            this.focusEditor();
-          } else if (status === 400 && criterionChanged) {
-            this.message.set(
-              'Revisa el resultado esperado y el puntaje máximo. Conservamos tu borrador.',
-            );
-          } else if (status === 413) {
-            this.message.set('La edición supera el tamaño permitido. Conservamos tu borrador.');
+          const { status, code } = readHttpError(error);
+          if (status === 400) {
+            this.message.set('Revisa el resultado esperado y el puntaje máximo.');
           } else if (code === 'REFERENCIA_NO_DISPONIBLE' || code === 'CLAVE_REUTILIZADA') {
             if (code === 'CLAVE_REUTILIZADA') this.attempt = undefined;
-            this.message.set(
-              'No se pudo confirmar con la referencia actual. Conservamos tu borrador.',
-            );
+            this.message.set('No se pudo guardar con la referencia actual. Intenta de nuevo.');
           } else {
-            this.message.set(
-              'No se pudo confirmar la edición. Conservamos tu borrador. Puedes volver a confirmar.',
-            );
+            this.message.set('No se pudo guardar el cambio. Conservamos tus datos.');
           }
         },
       });

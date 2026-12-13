@@ -832,7 +832,7 @@ describe('ExamDetailPageComponent', () => {
 
     expect(
       fixture.nativeElement.querySelector('[data-testid="booklet-received"]')?.textContent,
-    ).toContain('Recibido (v1)');
+    ).toContain('Cuadernillo recibido');
     expect(navigateSpy).toHaveBeenCalledWith([
       '/paralelos',
       SECTION_ID,

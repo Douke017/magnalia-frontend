@@ -214,16 +214,14 @@ describe('BookletTrackingPageComponent', () => {
     const rows = [...page.querySelectorAll('[data-testid="assessment-item"]')];
     expect(rows[0].textContent).toContain('0 de 2 puntos');
     expect(rows[1].textContent).toContain('Puntos pendientes · Máximo 3');
-    expect(rows[2].textContent).toContain('Sin escala por ítem');
+    expect(rows[2].textContent).toContain('Sin puntaje asignado');
     expect(page.querySelector('[data-testid="assessment-subtotal"]')?.textContent.trim()).toBe(
       '0 de 2 puntos',
     );
     expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
       'Pendiente',
     );
-    expect(page.querySelector('[data-testid="assessment-versions"]')?.textContent).toContain(
-      referenceVersion,
-    );
+    expect(page.textContent).not.toContain(referenceVersion);
     expect(downloadButton(page)?.disabled).toBe(false);
 
     const [original, fragment] = rows[0].querySelectorAll('button');
@@ -404,9 +402,7 @@ describe('BookletTrackingPageComponent', () => {
       expect(page.querySelector('[data-testid="assessment-scale"]')?.textContent.trim()).toBe(
         '21 puntos',
       );
-      const versions = page.querySelector('[data-testid="assessment-versions"]')?.textContent;
-      expect(versions).toContain('Versión 3');
-      expect(versions).toContain(referenceVersion);
+      expect(page.textContent).not.toContain(referenceVersion);
       expect(downloadButton(page)?.disabled).toBe(false);
 
       const subpart = rows[4];
@@ -751,9 +747,10 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-booklet"]')).toBeNull();
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="issue-booklet"]')?.textContent,
-    ).toContain('LECTURA_DUDOSA');
+    const issueBanner = fixture.nativeElement.querySelector('[data-testid="issue-booklet"]');
+    expect(issueBanner?.classList.contains('notice-warning')).toBe(true);
+    expect(issueBanner?.textContent).toContain('Revisión visual recomendada');
+    expect(issueBanner?.textContent).not.toContain('LECTURA_DUDOSA');
   });
 
   it('requires a retryable issue for FALLIDO retry and stops polling on logout', () => {
@@ -1182,9 +1179,7 @@ describe('BookletTrackingPageComponent', () => {
         },
         currentExam,
       ).nativeElement;
-      expect(page.querySelector('[data-testid="booklet-version"]')?.textContent).toContain(
-        'Versión ' + version,
-      );
+      expect(page.querySelector('[data-testid="booklet-version"]')).toBeNull();
       expect(page.querySelector('app-transcription-panel math')?.textContent).toBe('x=1');
       expect(page.textContent).not.toContain(latex);
       expect(page.textContent).not.toContain(referenceVersion);

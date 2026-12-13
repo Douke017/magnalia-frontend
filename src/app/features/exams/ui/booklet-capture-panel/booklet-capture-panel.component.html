@@ -259,7 +259,7 @@
 
       @if (submission.type === 'received') {
         <div role="status" aria-live="polite" class="notice-exito" data-testid="booklet-received">
-          Recibido (v{{ submission.version }}). Abriendo el seguimiento del cuadernillo…
+          Cuadernillo recibido. Abriendo el seguimiento…
         </div>
       } @else if (submission.type === 'error') {
         <div role="alert" class="capture-panel__alert" data-testid="error-submission-booklet">
