@@ -88,6 +88,30 @@
                       </li>
                     }
                   </ol>
+                  @if (entry.scoreable ? entry.exercise.criterioResultado : null; as criterion) {
+                    <div class="criterion-summary">
+                      <p>
+                        <strong>Objetivo:</strong> {{ criterionLabel(criterion) }}
+                        @if (criterion.objetivo.tipo === 'FUNCION') {
+                          en <app-math-expression [expression]="criterion.objetivo.argumento" />
+                        } @else if (criterion.objetivo.tipo === 'DEMOSTRACION') {
+                          · Valor dado
+                          <app-math-expression [expression]="criterion.objetivo.valorEnunciado" />
+                        }
+                      </p>
+                      <p>
+                        <strong>Resultado esperado:</strong>
+                        <app-math-expression [expression]="criterion.resultadoEsperado" />
+                      </p>
+                      <p>
+                        {{
+                          criterion.puntajeMaximo === null
+                            ? 'Sin máximo por ítem'
+                            : 'Máximo: ' + criterion.puntajeMaximo + ' puntos'
+                        }}
+                      </p>
+                    </div>
+                  }
                 </section>
                 @if (readingEntry(entry)) {
                   <ng-container [ngTemplateOutlet]="editor" />
@@ -189,6 +213,136 @@
           </button>
         </div>
       }
+      @if ((conflicting() ? latestEntry() : editing.entry)?.scoreable) {
+        <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
+          <legend>Criterio de resultado</legend>
+          @let fields = criterion();
+          <label>
+            Tipo de objetivo
+            <select #target (change)="updateCriterion('target', target.value)">
+              <option value="" [selected]="!fields.target">Sin criterio de resultado</option>
+              @for (option of criterionTargets; track option[0]) {
+                <option [value]="option[0]" [selected]="fields.target === option[0]">{{ option[1] }}</option>
+              }
+            </select>
+          </label>
+          @if (fields.target) {
+            @if (fields.target === 'VARIABLE' || fields.target === 'FUNCION') {
+              <label>
+                {{
+                  fields.target === 'VARIABLE' ? 'Nombre de la variable' : 'Nombre de la función'
+                }}
+                <input
+                  #name
+                  type="text"
+                  maxlength="16"
+                  [value]="fields.name"
+                  (input)="updateCriterion('name', name.value)"
+                />
+              </label>
+            }
+            @if (fields.target === 'FUNCION') {
+              <label>
+                Argumento de la función
+                <input
+                  #argument
+                  type="text"
+                  maxlength="128"
+                  [value]="fields.argument"
+                  (input)="updateCriterion('argument', argument.value)"
+                />
+              </label>
+            }
+            @if (fields.target === 'FUNCION_DOMINIO') {
+              <label>
+                Expresión del objetivo, por ejemplo f(g(x))
+                <input
+                  #expression
+                  type="text"
+                  maxlength="32"
+                  [value]="fields.expression"
+                  (input)="updateCriterion('expression', expression.value)"
+                />
+              </label>
+              <label>
+                Variable del dominio
+                <input
+                  #variable
+                  type="text"
+                  maxlength="1"
+                  [value]="fields.variable"
+                  (input)="updateCriterion('variable', variable.value)"
+                />
+              </label>
+            }
+            @if (fields.target === 'ASIGNACIONES') {
+              <label>
+                Nombres separados por coma, por ejemplo a, b
+                <input
+                  #names
+                  type="text"
+                  maxlength="142"
+                  [value]="fields.names"
+                  (input)="updateCriterion('names', names.value)"
+                />
+              </label>
+            }
+            @if (fields.target === 'DEMOSTRACION') {
+              <label>
+                Valor racional dado en el enunciado
+                <input
+                  #statementValue
+                  type="text"
+                  maxlength="128"
+                  [value]="fields.statementValue"
+                  (input)="updateCriterion('statementValue', statementValue.value)"
+                />
+              </label>
+            }
+            <label>
+              Resultado esperado
+              <input
+                #expected
+                type="text"
+                maxlength="128"
+                [value]="fields.expected"
+                (input)="updateCriterion('expected', expected.value)"
+                aria-describedby="criterion-help"
+              />
+            </label>
+            <p id="criterion-help">{{ criterionHelp[fields.target] }}</p>
+            <label>
+              Máximo por ítem (opcional)
+              <input
+                #maximum
+                type="text"
+                inputmode="decimal"
+                [value]="fields.maximum"
+                [attr.aria-invalid]="maximumError() ? 'true' : null"
+                [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
+                (input)="updateCriterion('maximum', maximum.value)"
+              />
+            </label>
+            @if (maximumError()) {
+              <p id="criterion-maximum-error" role="alert">
+                Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
+                ejemplo 1,5.
+              </p>
+            }
+          }
+          @if (criterionConflict()) {
+            <p role="alert">
+              El criterio de resultado también cambió en otra sesión. Elige qué criterio conservar.
+            </p>
+            <div class="actions">
+              <button type="button" (click)="resolveCriterion(false)">
+                Conservar criterio vigente
+              </button>
+              <button type="button" (click)="resolveCriterion(true)">Conservar mi criterio</button>
+            </div>
+          }
+        </fieldset>
+      }
       @if (message()) {
         <p role="alert">{{ message() }}</p>
       }
@@ -197,7 +351,13 @@
           type="button"
           class="primary"
           [disabled]="
-            !available || saving() || conflicting() || unresolved().length > 0 || hasCollisions()
+            !available ||
+            saving() ||
+            conflicting() ||
+            unresolved().length > 0 ||
+            hasCollisions() ||
+            criterionConflict() ||
+            maximumError()
           "
           (click)="confirm()"
         >

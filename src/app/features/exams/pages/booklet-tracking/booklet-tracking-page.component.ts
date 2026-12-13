@@ -8,6 +8,7 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -16,10 +17,17 @@ import { distinctUntilChanged, map } from 'rxjs';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
 import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
 import { BookletTrackingStore } from '../../data-access/booklet-tracking.store';
-import { BOOKLET_STATUS_DISPLAY, type ReceivedPage } from '../../data-access/exams-contract.types';
+import {
+  BOOKLET_STATUS_DISPLAY,
+  formatPoints,
+  type Phase1Observation,
+  type ReceivedPage,
+  type TranscribedStep,
+} from '../../data-access/exams-contract.types';
 import { ReviewObservationsPanelComponent } from '../../ui/review-observations-panel/review-observations-panel.component';
 import { ExamStatementDialogComponent } from '../../ui/exam-statement-dialog.component';
 import { TranscriptionPanelComponent } from '../../ui/transcription-panel/transcription-panel.component';
+import { ResultAssessmentPanelComponent } from '../../ui/result-assessment-panel/result-assessment-panel.component';
 
 interface PageView {
   readonly number: number;
@@ -35,6 +43,7 @@ interface PageView {
     RouterLink,
     QueryStateComponent,
     TranscriptionPanelComponent,
+    ResultAssessmentPanelComponent,
     ReviewObservationsPanelComponent,
     ExamStatementDialogComponent,
     SectionNavigationDirective,
@@ -49,15 +58,31 @@ export class BookletTrackingPageComponent implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly originals = viewChildren<ElementRef<HTMLElement>>('originalPage');
+  private readonly transcription = viewChild(TranscriptionPanelComponent);
   private readonly openPages = signal<ReadonlySet<number>>(new Set());
   private pageReturnFocus: HTMLElement | null = null;
   private statementReturnFocus: HTMLElement | null = null;
   protected readonly canReturnFromOriginal = signal(false);
   protected readonly store = inject(BookletTrackingStore);
+  protected readonly formatPoints = formatPoints;
 
   protected readonly sectionId = signal('');
   protected readonly examId = signal('');
   protected readonly activePage = signal<number | null>(null);
+  protected readonly returnToEvidence = signal(false);
+  protected readonly originalObservation = signal<Phase1Observation | null>(null);
+  protected readonly originalObservationStep = computed(() => {
+    const observation = this.originalObservation();
+    const detail = this.store.detail();
+    if (!observation || detail.type !== 'loaded') return undefined;
+    const steps = detail.booklet.transcripcion.filter(
+      (step) =>
+        step.ejercicio === observation.ejercicio &&
+        step.pagina === observation.pagina &&
+        step.paso === observation.paso,
+    );
+    return steps.length === 1 ? steps[0] : undefined;
+  });
 
   protected readonly compilationFailure = computed(() => {
     const detail = this.store.detail();
@@ -73,6 +98,11 @@ export class BookletTrackingPageComponent implements OnInit {
     if (detail.type !== 'loaded') return [];
     const booklet = detail.booklet;
     return [
+      {
+        id: 'cuadernillo-estimacion',
+        label: 'Estimación por resultado',
+        visible: booklet.valoracionPorResultado != null,
+      },
       {
         id: 'cuadernillo-transcripcion',
         label: 'Transcripción',
@@ -94,6 +124,8 @@ export class BookletTrackingPageComponent implements OnInit {
       },
     ].filter(({ visible }) => visible);
   });
+
+  protected readonly pageNumbers = computed(() => this.pageViews().map(({ number }) => number));
 
   protected readonly sectionIds = computed(() => this.sections().map(({ id }) => id));
 
@@ -155,6 +187,8 @@ export class BookletTrackingPageComponent implements OnInit {
         this.pageReturnFocus = null;
         this.statementReturnFocus = null;
         this.canReturnFromOriginal.set(false);
+        this.returnToEvidence.set(false);
+        this.originalObservation.set(null);
         this.store.load(sectionId, examId, bookletId);
       });
   }
@@ -179,14 +213,16 @@ export class BookletTrackingPageComponent implements OnInit {
     return element instanceof HTMLElement && element !== this.document.body ? element : null;
   }
 
-  protected selectPage(number: number, fromContent = false): void {
+  protected selectPage(number: number, fromContent = false, fromEvidence = false): void {
     const original = this.originals().find(
       ({ nativeElement }) => nativeElement.dataset['pagina'] === String(number),
     )?.nativeElement;
     if (original) {
+      this.originalObservation.set(null);
       if (fromContent) {
         this.pageReturnFocus = this.focusedElement();
         this.canReturnFromOriginal.set(this.pageReturnFocus !== null);
+        this.returnToEvidence.set(fromEvidence);
       }
       this.activePage.set(number);
       this.openPages.update((pages) => (pages.has(number) ? pages : new Set([...pages, number])));
@@ -194,6 +230,15 @@ export class BookletTrackingPageComponent implements OnInit {
       original.focus({ preventScroll: true });
       original.scrollIntoView?.({ block: 'start' });
     }
+  }
+
+  protected focusStep(step: TranscribedStep): void {
+    this.transcription()?.focusStep(step);
+  }
+
+  protected openObservation(observation: Phase1Observation): void {
+    this.selectPage(observation.pagina, true, true);
+    if (this.activePage() === observation.pagina) this.originalObservation.set(observation);
   }
 
   protected togglePhoto(page: PageView): void {

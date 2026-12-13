@@ -12,6 +12,7 @@ function exercise(id: string, label: string, latex: string, number = 1): Referen
     claveEjercicio: id,
     clavePadre: null,
     ejercicio: label,
+    criterioResultado: null,
     pasos: [{ numero: number, latex }],
   };
 }
@@ -128,8 +129,8 @@ describe('ReviewObservationsPanelComponent', () => {
       [...panel.querySelectorAll('.exercise h3')].map((heading) => heading.textContent.trim()),
     ).toEqual(['Ejercicio 1', 'Ejercicio 2', 'Ejercicio 4', 'Ejercicio 5', 'Sin identificar']);
     expect(unidentified.querySelectorAll('app-math-expression')).toHaveLength(1);
-    expect(panel.textContent).not.toMatch(/\bpasos?\b/u);
-    expect(unidentified.querySelectorAll('button')).toHaveLength(1);
+    expect(panel.querySelector('details[open]')).toBeNull();
+    expect(unidentified.querySelectorAll('.exercise__pages button')).toHaveLength(1);
     expect(
       [...fifth.querySelectorAll('app-math-expression')].map((message) =>
         message.textContent.trim(),
@@ -140,7 +141,7 @@ describe('ReviewObservationsPanelComponent', () => {
       closing,
     ]);
     expect(fifth.querySelectorAll('.state-badge')).toHaveLength(2);
-    const originals = [...fifth.querySelectorAll<HTMLButtonElement>('button')];
+    const originals = [...fifth.querySelectorAll<HTMLButtonElement>('.exercise__pages button')];
     expect(originals.map((button) => button.textContent.trim())).toEqual([
       'Ver página 2',
       'Ver página 3',
@@ -150,14 +151,14 @@ describe('ReviewObservationsPanelComponent', () => {
     expect(document.activeElement).toBe(originals[1]);
   });
 
-  it('uses the comparator key for dotted aliases and withholds ambiguous comparisons', () => {
+  it('groups subpart aliases and withholds an ambiguous reference without hiding the parent', () => {
     const fixture = createPanel();
     const main = exercise('main-3', '3', 'x=30');
     const dotted = exercise('dotted-3a', 'Ejercicio 3.a', 'x=31');
     const subpart = exercise('subpart-3a', '3a', 'x=32');
     fixture.componentRef.setInput(
       'observations',
-      ['3', 'Ejercicio 3.a', '3a'].map((ejercicio, index): Phase1Observation => ({
+      ['3', 'Ejercicio 3.a', '3a', '3 (a)'].map((ejercicio, index): Phase1Observation => ({
         ejercicio,
         pagina: 3,
         paso: index + 1,
@@ -172,14 +173,12 @@ describe('ReviewObservationsPanelComponent', () => {
     const groups = () => [...panel.querySelectorAll('.exercise')];
     const formulas = () =>
       groups().map((group) => group.querySelector('details math')?.textContent);
-    expect(formulas()).toEqual(['x=30', 'x=30', 'x=32']);
+    expect(formulas()).toEqual(['x=30', 'x=32']);
 
     setComparedReference(fixture, [main, dotted, subpart]);
     fixture.detectChanges();
-    expect(formulas()).toEqual([undefined, undefined, 'x=32']);
-    for (const group of groups().slice(0, 2)) {
-      expect(group.textContent).toContain('Hay más de un ejercicio de referencia');
-    }
+    expect(formulas()).toEqual(['x=30', undefined]);
+    expect(groups()[1].textContent).toContain('Hay más de un ejercicio de referencia');
     expect(panel.textContent).not.toContain('x=31');
   });
 

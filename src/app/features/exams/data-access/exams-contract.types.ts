@@ -38,6 +38,7 @@ export const EXAM_LIMITS = {
 } as const;
 
 export type ProcessingIssueCode = ProcessingIssue['codigo'];
+export type ResultCriterion = NonNullable<ReferenceExercise['criterioResultado']>;
 
 export interface ExamStatementUploadPayload {
   readonly elementId: string;
@@ -49,6 +50,7 @@ export interface ExamStatementUploadPayload {
 export interface BookletUploadPayload {
   readonly enrollmentId: BookletUpload['inscripcionId'];
   readonly pages: readonly File[];
+  readonly completePages?: boolean;
 }
 
 export interface StatusDisplayMetadata {
@@ -58,9 +60,7 @@ export interface StatusDisplayMetadata {
   readonly active: boolean;
 }
 
-export const REFERENCE_STATUS_DISPLAY: Readonly<
-  Record<ReferenceStatus, StatusDisplayMetadata>
-> = {
+export const REFERENCE_STATUS_DISPLAY: Readonly<Record<ReferenceStatus, StatusDisplayMetadata>> = {
   EN_COLA: {
     label: 'En cola',
     description: 'El enunciado fue guardado y aguarda inicio de resolución.',
@@ -93,9 +93,7 @@ export const REFERENCE_STATUS_DISPLAY: Readonly<
   },
 };
 
-export const BOOKLET_STATUS_DISPLAY: Readonly<
-  Record<BookletStatus, StatusDisplayMetadata>
-> = {
+export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDisplayMetadata>> = {
   EN_COLA: {
     label: 'Recibido en cola',
     description: 'Las páginas originales fueron guardadas y esperan lectura.',
@@ -167,4 +165,13 @@ export function formatBinarySize(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KiB`;
   }
   return `${bytes} B`;
+}
+
+const pointsFormat = new Intl.NumberFormat('es-BO', {
+  maximumSignificantDigits: 17,
+  useGrouping: false,
+});
+
+export function formatPoints(points: number): string {
+  return pointsFormat.format(points);
 }

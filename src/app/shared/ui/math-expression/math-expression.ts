@@ -254,7 +254,7 @@ export function parseMath(source: string): MathNode[] | null {
     }
     if (['text', 'textrm', 'textnormal', 'operatorname'].includes(command))
       return textNode(textArgument());
-    if (['mathrm', 'mathbf', 'mathit', 'mathsf', 'mathcal', 'mathbb'].includes(command)) {
+    if (['mathrm', 'mathbf', 'mathit', 'mathsf', 'mathcal', 'mathbb', 'boxed'].includes(command)) {
       return { kind: 'group', parts: [argument(depth)], style: command };
     }
     if (Object.hasOwn(symbols, command))
@@ -410,7 +410,11 @@ export function appendMath(
         const value = parts[0]?.textContent ?? '';
         if (Object.hasOwn(doubleStruck, value)) return [create('mi', [], doubleStruck[value])];
       }
-      return [create(tags[node.kind], parts)];
+      const element = create(tags[node.kind], parts);
+      if (node.style === 'boxed') {
+        element.setAttribute('style', 'border: 1px solid currentColor; padding: 0.1em 0.2em');
+      }
+      return [element];
     });
   }
   container.replaceChildren();

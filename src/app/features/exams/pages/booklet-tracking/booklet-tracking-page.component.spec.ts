@@ -38,6 +38,8 @@ const WAITING_DETAIL: Phase1BookletDetail = {
   transcripcion: [],
   observaciones: [],
   referenciaComparada: null,
+  hojasCompletas: false,
+  valoracionPorResultado: null,
   puntajeEstimado: null,
   puntajeMaximo: 100,
   incidencia: [],
@@ -77,6 +79,7 @@ const EXAM: Phase1ExamDetail = {
       claveEjercicio: 'a',
       clavePadre: null,
       ejercicio: 'Ejercicio A',
+      criterioResultado: null,
       pasos: [{ numero: 1, latex: 'x=−1' }],
     },
   ],
@@ -154,6 +157,392 @@ describe('BookletTrackingPageComponent', () => {
       type: 'application/json',
     });
   }
+
+  it('shows persisted scores and versions and opens the exact fragment and its page', () => {
+    const referenceVersion = 'ff777777-7777-4777-8777-777777777777';
+    const fixture = mount({
+      ...READY_DETAIL,
+      hojasCompletas: true,
+      puntajeEstimado: null,
+      transcripcion: [
+        { ejercicio: 'Ejercicio 3', pagina: 2, paso: 1, latex: 'x=9', lectura: 'LEGIBLE' },
+        { ejercicio: 'Ejercicio 3a', pagina: 2, paso: 1, latex: 'x=1', lectura: 'LEGIBLE' },
+      ],
+      valoracionPorResultado: {
+        referenciaVersion: referenceVersion,
+        cuadernilloVersion: 2,
+        puntajeMaximo: 5,
+        subtotal: { puntos: 0, puntajeMaximo: 2 },
+        items: [
+          {
+            ejercicioId: 'item-3a',
+            ejercicio: '3a',
+            estado: 'INCORRECTO',
+            motivo: 'El resultado difiere.',
+            resultadoEsperado: '2',
+            resultadoLeido: 'x=1',
+            puntos: 0,
+            puntajeMaximo: 2,
+            evidencia: { pagina: 2, paso: 1 },
+          },
+          {
+            ejercicioId: 'item-5',
+            ejercicio: '5',
+            estado: 'PENDIENTE',
+            motivo: 'La lectura es dudosa.',
+            resultadoEsperado: null,
+            resultadoLeido: null,
+            puntos: null,
+            puntajeMaximo: 3,
+            evidencia: null,
+          },
+          {
+            ejercicioId: 'item-6',
+            ejercicio: '6',
+            estado: 'CORRECTO',
+            motivo: 'Valor equivalente.',
+            resultadoEsperado: '3/4',
+            resultadoLeido: '3/4',
+            puntos: null,
+            puntajeMaximo: null,
+            evidencia: null,
+          },
+        ],
+      },
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    const rows = [...page.querySelectorAll('[data-testid="assessment-item"]')];
+    expect(rows[0].textContent).toContain('0 de 2 puntos');
+    expect(rows[1].textContent).toContain('Puntos pendientes · Máximo 3');
+    expect(rows[2].textContent).toContain('Sin escala por ítem');
+    expect(page.querySelector('[data-testid="assessment-subtotal"]')?.textContent.trim()).toBe(
+      '0 de 2 puntos',
+    );
+    expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+      'Pendiente',
+    );
+    expect(page.querySelector('[data-testid="assessment-versions"]')?.textContent).toContain(
+      referenceVersion,
+    );
+    expect(downloadButton(page)?.disabled).toBe(false);
+
+    const [original, fragment] = rows[0].querySelectorAll('button');
+    fragment.click();
+    expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-Ejercicio%203a-pagina-2-paso-1');
+    original.click();
+    httpTesting
+      .expectOne(`${BOOKLET_URL}/paginas/2`)
+      .flush(new Blob(['original'], { type: 'image/png' }));
+    fixture.detectChanges();
+    expect(page.querySelector('[data-testid="img-page-2"]')).not.toBeNull();
+    page.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    expect(document.activeElement).toBe(original);
+  });
+
+  it.each([true, false])(
+    'uses the explicit evidence label without falling back to the scored item (fragment present: %s)',
+    (present) => {
+      const fixture = mount({
+        ...READY_DETAIL,
+        puntajeEstimado: null,
+        transcripcion: [
+          { ejercicio: '3c', pagina: 1, paso: 1, latex: 'x=9', lectura: 'LEGIBLE' },
+          { ejercicio: 'a', pagina: 1, paso: 1, latex: 'x=1', lectura: 'LEGIBLE' },
+          ...(present
+            ? [
+                {
+                  ejercicio: 'Sin identificar',
+                  pagina: 1,
+                  paso: 1,
+                  latex: null,
+                  lectura: 'DUDOSA' as const,
+                },
+              ]
+            : []),
+        ],
+        valoracionPorResultado: {
+          referenciaVersion: EXAM.referenciaVersion!,
+          cuadernilloVersion: 2,
+          puntajeMaximo: 2,
+          subtotal: null,
+          items: [
+            {
+              ejercicioId: 'item-3c',
+              ejercicio: '3c',
+              estado: 'PENDIENTE',
+              motivo: 'La lectura es dudosa.',
+              resultadoEsperado: '9',
+              resultadoLeido: null,
+              puntos: null,
+              puntajeMaximo: 2,
+              evidencia: { pagina: 1, paso: 1, ejercicio: 'Sin identificar' },
+            },
+          ],
+        },
+      });
+      const page: HTMLElement = fixture.nativeElement;
+      const [original, fragment] = page.querySelectorAll<HTMLButtonElement>(
+        '.assessment__evidence button',
+      );
+      expect(original.textContent.trim()).toBe('Ver página original');
+      if (present) {
+        fragment.click();
+        expect(document.activeElement?.textContent).toContain('Fragmento ilegible');
+        expect(document.activeElement?.id).toBe(
+          'cuadernillo-ejercicio-Sin%20identificar-pagina-1-paso-1',
+        );
+      } else {
+        expect(fragment).toBeUndefined();
+      }
+    },
+  );
+
+  it('displays a total of zero when the server emits it', () => {
+    const fixture = mount({
+      ...READY_DETAIL,
+      puntajeEstimado: 0,
+      valoracionPorResultado: {
+        referenciaVersion: EXAM.referenciaVersion!,
+        cuadernilloVersion: 2,
+        puntajeMaximo: 3,
+        subtotal: { puntos: 0, puntajeMaximo: 3 },
+        items: [],
+      },
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+      '0 de 3 puntos',
+    );
+  });
+
+  it.each([
+    {
+      total: 15.7,
+      subtotalMaximum: 21,
+      score3b: 0,
+      totalLabel: '15,7 de 21 puntos',
+      subtotalLabel: '15,7 de 21 puntos',
+    },
+    {
+      total: null,
+      subtotalMaximum: 19.1,
+      score3b: null,
+      totalLabel: 'Pendiente',
+      subtotalLabel: '15,7 de 19,1 puntos',
+    },
+  ])(
+    'renders the seven-item assessment with total $total and subtotal maximum $subtotalMaximum',
+    ({ total, subtotalMaximum, score3b, totalLabel, subtotalLabel }) => {
+      // The acceptance values are expectations for this HTTP fixture, not a persisted assessment.
+      const acceptance = [
+        { label: '1', score: 3.5, maximum: 3.5 },
+        { label: '2', score: 0, maximum: 3.4 },
+        { label: '3a', score: 1.9, maximum: 1.9 },
+        { label: '3b', score: score3b, maximum: 1.9 },
+        { label: '3c', score: 1.9, maximum: 1.9 },
+        { label: '4', score: 4.2, maximum: 4.2 },
+        { label: '5', score: 4.2, maximum: 4.2 },
+      ];
+      const referenceVersion = 'ffeeddcc-bbaa-4789-9876-0123456789ab';
+      const expected = String.raw`e^{\frac{2}{3}}`;
+      const read = String.raw`\boxed{e^{\frac{2}{3}}}`;
+      const fixture = mount({
+        ...READY_DETAIL,
+        version: 3,
+        puntajeEstimado: total,
+        puntajeMaximo: 100,
+        transcripcion: [
+          { ejercicio: '3c', pagina: 2, paso: 7, latex: 'x=0', lectura: 'LEGIBLE' },
+          { ejercicio: 'Sin identificar', pagina: 2, paso: 7, latex: read, lectura: 'LEGIBLE' },
+        ],
+        valoracionPorResultado: {
+          referenciaVersion: referenceVersion,
+          cuadernilloVersion: 3,
+          puntajeMaximo: 21,
+          subtotal: { puntos: 15.7, puntajeMaximo: subtotalMaximum },
+          items: acceptance.map(({ label, score, maximum }) => ({
+            ejercicioId: 'item-' + label,
+            ejercicio: label,
+            estado: score === null ? 'PENDIENTE' : score === 0 ? 'INCONCLUSO' : 'CORRECTO',
+            motivo: 'Resultado de prueba.',
+            resultadoEsperado: label === '3c' ? expected : null,
+            resultadoLeido: label === '3c' ? read : null,
+            puntos: score,
+            puntajeMaximo: maximum,
+            evidencia: label === '3c' ? { pagina: 2, paso: 7, ejercicio: 'Sin identificar' } : null,
+          })),
+        },
+      });
+
+      const page: HTMLElement = fixture.nativeElement;
+      const rows = [...page.querySelectorAll('[data-testid="assessment-item"]')];
+      expect(rows.map((row) => row.querySelector('h3')?.textContent.trim())).toEqual(
+        ['1', '2', '3a', '3b', '3c', '4', '5'].map((label) => `Ejercicio ${label}`),
+      );
+      expect(
+        rows.map((row) => row.querySelector('.assessment__points')?.textContent.trim()),
+      ).toEqual([
+        '3,5 de 3,5 puntos',
+        '0 de 3,4 puntos',
+        '1,9 de 1,9 puntos',
+        score3b === null ? 'Puntos pendientes · Máximo 1,9' : '0 de 1,9 puntos',
+        '1,9 de 1,9 puntos',
+        '4,2 de 4,2 puntos',
+        '4,2 de 4,2 puntos',
+      ]);
+      expect(rows[1].querySelector('.state-badge')?.textContent.trim()).toBe('Inconcluso');
+      expect(rows[3].querySelector('.state-badge')?.textContent.trim()).toBe(
+        score3b === null ? 'Pendiente' : 'Inconcluso',
+      );
+      expect(rows[3].querySelector('.assessment__evidence')).toBeNull();
+      expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+        totalLabel,
+      );
+      expect(page.querySelector('[data-testid="assessment-subtotal"]')?.textContent.trim()).toBe(
+        subtotalLabel,
+      );
+      expect(page.querySelector('[data-testid="assessment-scale"]')?.textContent.trim()).toBe(
+        '21 puntos',
+      );
+      const versions = page.querySelector('[data-testid="assessment-versions"]')?.textContent;
+      expect(versions).toContain('Versión 3');
+      expect(versions).toContain(referenceVersion);
+      expect(downloadButton(page)?.disabled).toBe(false);
+
+      const subpart = rows[4];
+      expect(subpart.querySelectorAll('.assessment__values msup mfrac')).toHaveLength(2);
+      const [viewPage, viewStep] = subpart.querySelectorAll('button');
+      viewStep.click();
+      expect(document.activeElement?.id).toBe(
+        'cuadernillo-ejercicio-Sin%20identificar-pagina-2-paso-7',
+      );
+      viewPage.click();
+      httpTesting
+        .expectOne(`${BOOKLET_URL}/paginas/2`)
+        .flush(new Blob(['original'], { type: 'image/png' }));
+      fixture.detectChanges();
+      expect(page.querySelector('[data-testid="img-page-2"]')).not.toBeNull();
+    },
+  );
+
+  it('separates a missing persisted scale from a pending total', () => {
+    const fixture = mount({
+      ...READY_DETAIL,
+      puntajeEstimado: null,
+      puntajeMaximo: 21,
+      valoracionPorResultado: {
+        referenciaVersion: EXAM.referenciaVersion!,
+        cuadernilloVersion: 2,
+        puntajeMaximo: null,
+        subtotal: null,
+        items: [],
+      },
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[data-testid="assessment-scale"]')?.textContent.trim()).toBe(
+      'No definida',
+    );
+    expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+      'Pendiente',
+    );
+    expect(page.querySelector('[data-testid="summary-booklet"]')?.textContent).not.toContain(
+      '21 puntos',
+    );
+  });
+
+  it.each(['3a', '3 (a)', '3.a'])(
+    'renders the same score and opens original evidence for %s',
+    (label) => {
+      const fixture = mount({
+        ...READY_DETAIL,
+        puntajeEstimado: 2,
+        puntajeMaximo: 2,
+        transcripcion: [
+          { ejercicio: '3', pagina: 1, paso: 1, latex: '2+2=5', lectura: 'LEGIBLE' },
+          { ejercicio: label, pagina: 1, paso: 1, latex: 'x=3', lectura: 'LEGIBLE' },
+          { ejercicio: '3a', pagina: 1, paso: 2, latex: '2+3=6', lectura: 'LEGIBLE' },
+          { ejercicio: '3 (a/b)', pagina: 1, paso: 1, latex: 'z=8', lectura: 'LEGIBLE' },
+        ],
+        observaciones: [
+          {
+            ejercicio: '3',
+            pagina: 1,
+            paso: 1,
+            categoria: 'ERROR_SUSTENTADO',
+            detalle: 'Corrige la suma.',
+          },
+          {
+            ejercicio: '3a',
+            pagina: 1,
+            paso: 2,
+            categoria: 'ERROR_SUSTENTADO',
+            detalle: 'Corrige la suma del inciso.',
+          },
+          {
+            ejercicio: '3 (a/b)',
+            pagina: 1,
+            paso: 1,
+            categoria: 'PROCEDIMIENTO_POR_REVISAR',
+            detalle: 'La etiqueta es ambigua.',
+          },
+        ],
+        valoracionPorResultado: {
+          referenciaVersion: EXAM.referenciaVersion!,
+          cuadernilloVersion: 2,
+          puntajeMaximo: 2,
+          subtotal: { puntos: 2, puntajeMaximo: 2 },
+          items: [
+            {
+              ejercicioId: 'item-3a',
+              ejercicio: '3a',
+              estado: 'CORRECTO',
+              motivo: 'El resultado es equivalente.',
+              resultadoEsperado: '3',
+              resultadoLeido: 'x=3',
+              puntos: 2,
+              puntajeMaximo: 2,
+              evidencia: { pagina: 1, paso: 1 },
+            },
+          ],
+        },
+      });
+      const page: HTMLElement = fixture.nativeElement;
+      expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+        '2 de 2 puntos',
+      );
+      const ratedItem = page.querySelector('[data-testid="assessment-item"]')!;
+      expect(ratedItem.textContent).toContain('2 de 2 puntos');
+      ratedItem
+        .querySelector<HTMLButtonElement>('button[aria-label^="Ver fragmento transcrito"]')!
+        .click();
+      expect(document.activeElement?.id).toBe(
+        `cuadernillo-ejercicio-${encodeURIComponent(label)}-pagina-1-paso-1`,
+      );
+
+      const groups = [...page.querySelectorAll('app-review-observations-panel .exercise')];
+      const subpart = groups.find(
+        (group) => group.querySelector('h3')?.textContent.trim() === 'Ejercicio 3a',
+      )!;
+      const openEvidence = subpart.querySelector<HTMLButtonElement>(
+        '.observation__finding button',
+      )!;
+      openEvidence.click();
+      const original = page.querySelector<HTMLElement>('[data-testid="page-received-1"]')!;
+      httpTesting
+        .expectOne(`${BOOKLET_URL}/paginas/1`)
+        .flush(new Blob(['original'], { type: 'image/jpeg' }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(original);
+      expect(original.textContent).toContain('Evidencia · Paso 2');
+      expect(original.querySelector('img')).not.toBeNull();
+      [...original.querySelectorAll('button')]
+        .find((button) => button.textContent.trim() === 'Ver fragmento transcrito')!
+        .click();
+      expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a-pagina-1-paso-2');
+      original.querySelector<HTMLButtonElement>('.page-list__return')!.click();
+      expect(document.activeElement).toBe(openEvidence);
+    },
+  );
 
   it('restores receipt, processing and both photos in order from a direct URL', () => {
     let urlIdx = 0;

@@ -230,3 +230,9 @@
 }
 
 .capture-panel__thumbnail { width: 4rem; height: 3rem; object-fit: contain; border-radius: .25rem; background: var(--surface-subtle); }
+.capture-panel__integrity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: var(--touch-min);
+}

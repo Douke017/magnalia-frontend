@@ -39,8 +39,10 @@ const EXAM_STATEMENT_FIELDS: Readonly<{
 const BOOKLET_FIELDS: Readonly<{
   enrollmentId: keyof ReceivePhase1BookletData['body'];
   pages: keyof ReceivePhase1BookletData['body'];
+  completePages: keyof ReceivePhase1BookletData['body'];
 }> = {
   enrollmentId: 'inscripcionId',
+  completePages: 'hojasCompletas',
   pages: 'paginas',
 };
 
@@ -138,6 +140,7 @@ export class ExamsApiService {
   ): Observable<ReceivePhase1BookletResponse> {
     const formData = new FormData();
     formData.append(BOOKLET_FIELDS.enrollmentId, payload.enrollmentId);
+    if (payload.completePages) formData.append(BOOKLET_FIELDS.completePages, 'true');
     for (const page of payload.pages) {
       formData.append(BOOKLET_FIELDS.pages, page, page.name);
     }

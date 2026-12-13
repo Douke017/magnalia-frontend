@@ -97,7 +97,7 @@ function fingerprintBooklet(payload: BookletUploadPayload): string {
   const pages = payload.pages
     .map((f, idx) => `${idx}:${f.name}:${f.size}:${f.lastModified}`)
     .join(';');
-  return `${payload.enrollmentId}|${pages}`;
+  return `${payload.enrollmentId}|${payload.completePages === true}|${pages}`;
 }
 
 @Injectable()

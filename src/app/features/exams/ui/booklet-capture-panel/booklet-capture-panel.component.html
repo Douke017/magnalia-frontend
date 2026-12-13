@@ -11,14 +11,19 @@
   <header class="capture-panel__header">
     <div>
       <p class="capture-panel__eyebrow">Recepción móvil</p>
-      <h2 id="title-capture-booklet" class="capture-panel__title">
-        Capturar cuadernillo
-      </h2>
+      <h2 id="title-capture-booklet" class="capture-panel__title">Capturar cuadernillo</h2>
     </div>
     <span class="capture-panel__count" data-testid="summary-batch-booklet">
       {{ batchSummary() }}
     </span>
   </header>
+
+  @if (draftEnrollmentMissing()) {
+    <p role="alert" class="capture-panel__error-field" data-testid="draft-student-missing">
+      La inscripción de este borrador ya no está en la nómina. Conservamos las fotos y el envío está
+      bloqueado.
+    </p>
+  }
 
   @if (rosterState.type === 'loading') {
     <app-query-state
@@ -58,21 +63,23 @@
       (submit)="submitBooklet($event)"
     >
       <div class="capture-panel__field">
-        <label for="capture-student" class="capture-panel__label">
-          Estudiante inscrito
-        </label>
+        <label for="capture-student" class="capture-panel__label"> Estudiante inscrito </label>
         <select
+          #studentSelect
           id="capture-student"
           class="capture-panel__select"
           [formControl]="enrollmentControl"
           [attr.aria-invalid]="showErrorStudent()"
-          [attr.aria-describedby]="
-            showErrorStudent() ? 'error-capture-student' : null
-          "
+          [attr.aria-describedby]="showErrorStudent() ? 'error-capture-student' : null"
           data-testid="select-student-booklet"
-          (change)="onStudentChange()"
+          (change)="onStudentChange(studentSelect.value)"
         >
           <option value="" disabled>Selecciona un estudiante</option>
+          @if (draftEnrollmentMissing()) {
+            <option [value]="draftEnrollmentId()" disabled>
+              Inscripción del borrador fuera de la nómina
+            </option>
+          }
           @for (student of rosterState.enrollments; track student.id) {
             <option [value]="student.id">{{ student.nombre }} ({{ student.correo }})</option>
           }
@@ -89,10 +96,32 @@
         }
       </div>
 
+      @if (pendingEnrollmentId()) {
+        <div class="capture-panel__alert" role="group" aria-labelledby="change-draft-student">
+          <p id="change-draft-student" class="capture-panel__alert-text" role="status">
+            Las fotos pertenecen al estudiante actual. Para cambiar a
+            {{ pendingStudent()?.nombre ?? 'otra inscripción' }}, descarta este borrador.
+          </p>
+          <div class="capture-panel__actions-recover">
+            <button type="button" class="capture-panel__btn-recover" (click)="keepDraft()">
+              Conservar borrador
+            </button>
+            <button
+              type="button"
+              class="capture-panel__btn-recover"
+              [disabled]="!pendingStudent()"
+              (click)="discardDraftAndChangeStudent()"
+            >
+              Descartar fotos y cambiar
+            </button>
+          </div>
+        </div>
+      }
+
       <div class="capture-panel__selector">
         <p class="capture-panel__guide">
-          Adjunta de 1 a 10 páginas en <strong>JPG o PNG</strong> (máx. 8 MiB por
-          foto, 48 MiB total). El orden mostrado se conserva al subir.
+          Adjunta de 1 a 10 páginas en <strong>JPG o PNG</strong> (máx. 8 MiB por foto, 48 MiB
+          total). El orden mostrado se conserva al subir.
         </p>
 
         <input
@@ -104,13 +133,20 @@
           class="sr-only"
           data-testid="input-gallery-booklet"
           (change)="onPhotoSelection($event)"
+          (cancel)="cancelGallery()"
         />
 
         <div class="capture-panel__buttons-photo">
           <button
             type="button"
             class="capture-panel__btn-secondary"
-            [disabled]="submitting() || pageLimitReached() || validatingPhotos()"
+            [disabled]="
+              submitting() ||
+              pageLimitReached() ||
+              validatingPhotos() ||
+              !!pendingEnrollmentId() ||
+              draftEnrollmentMissing()
+            "
             #cameraButton
             data-testid="btn-take-photo"
             (click)="openCamera()"
@@ -120,7 +156,13 @@
           <button
             type="button"
             class="capture-panel__btn-secondary"
-            [disabled]="submitting() || pageLimitReached() || validatingPhotos()"
+            [disabled]="
+              submitting() ||
+              pageLimitReached() ||
+              validatingPhotos() ||
+              !!pendingEnrollmentId() ||
+              draftEnrollmentMissing()
+            "
             data-testid="btn-attach-photos"
             (click)="openGallery()"
           >
@@ -128,16 +170,16 @@
           </button>
         </div>
         @if (cameraOpen()) {
-          <app-booklet-camera (photo)="onCameraPhoto($event)" (close)="closeCamera()" (attach)="openGallery()" />
+          <app-booklet-camera
+            (photo)="onCameraPhoto($event)"
+            (close)="closeCamera()"
+            (attach)="openGallery()"
+          />
         }
       </div>
 
       @if (noticeSelection(); as notice) {
-        <div
-          role="alert"
-          class="capture-panel__alert"
-          data-testid="notice-selection-booklet"
-        >
+        <div role="alert" class="capture-panel__alert" data-testid="notice-selection-booklet">
           {{ notice }}
         </div>
       }
@@ -159,8 +201,11 @@
               <span class="capture-panel__order">{{ idx + 1 }}</span>
               <div class="capture-panel__info">
                 @if (page.previewUrl) {
-                  <img class="capture-panel__thumbnail" [src]="page.previewUrl"
-                    [alt]="'Vista previa de la página ' + (idx + 1)" />
+                  <img
+                    class="capture-panel__thumbnail"
+                    [src]="page.previewUrl"
+                    [alt]="'Vista previa de la página ' + (idx + 1)"
+                  />
                 }
                 <span class="capture-panel__name">{{ page.file.name }}</span>
                 <span class="capture-panel__size">{{ page.sizeText }}</span>
@@ -200,24 +245,24 @@
             </li>
           }
         </ol>
+        <label class="capture-panel__integrity">
+          <input
+            #complete
+            type="checkbox"
+            [checked]="completePages()"
+            [disabled]="submitting() || validatingPhotos() || cameraOpen()"
+            (change)="confirmCompletePages(complete.checked)"
+          />
+          Confirmo que adjunté todas las hojas de este cuadernillo.
+        </label>
       }
 
       @if (submission.type === 'received') {
-        <div
-          role="status"
-          aria-live="polite"
-          class="notice-exito"
-          data-testid="booklet-received"
-        >
-          Recibido (v{{ submission.version }}). Abriendo el seguimiento del
-          cuadernillo…
+        <div role="status" aria-live="polite" class="notice-exito" data-testid="booklet-received">
+          Recibido (v{{ submission.version }}). Abriendo el seguimiento del cuadernillo…
         </div>
       } @else if (submission.type === 'error') {
-        <div
-          role="alert"
-          class="capture-panel__alert"
-          data-testid="error-submission-booklet"
-        >
+        <div role="alert" class="capture-panel__alert" data-testid="error-submission-booklet">
           {{ submission.message }}
         </div>
       } @else if (submission.type === 'unconfirmed') {
@@ -233,6 +278,7 @@
               type="button"
               class="capture-panel__btn-recover"
               data-testid="btn-retry-submission-booklet"
+              [disabled]="submissionBlocked()"
               (click)="submitBooklet()"
             >
               Reintentar envío
@@ -253,7 +299,7 @@
         <button
           type="submit"
           class="capture-panel__btn-primary"
-          [disabled]="submitting()"
+          [disabled]="submissionBlocked()"
           data-testid="btn-submit-booklet"
         >
           @if (submitting()) {

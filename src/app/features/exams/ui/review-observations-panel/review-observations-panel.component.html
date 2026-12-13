@@ -5,7 +5,7 @@
     </h2>
   </header>
 
-  @if (!contextInHeader() || uncertainReadingWithoutEstimate()) {
+  @if (!hasAssessment() && (!contextInHeader() || uncertainReadingWithoutEstimate())) {
     <div class="estimate">
       @if (!contextInHeader()) {
         <h3>Estimación orientativa (no oficial)</h3>
@@ -70,9 +70,40 @@
           <li class="observation">
             <span class="state-badge" [class]="category.cssClass">{{ category.text }}</span>
             <ul class="observation__findings">
-              @for (finding of entry.findings; track finding) {
+              @for (finding of entry.findings; track finding.message) {
                 <li class="observation__finding">
-                  <app-math-expression [expression]="finding" />
+                  <app-math-expression [expression]="finding.message" />
+                  @if (finding.anchors.length === 1) {
+                    <button
+                      type="button"
+                      class="section-nav__button"
+                      (click)="openEvidence(finding.anchors[0].observation, $event)"
+                    >
+                      Ver evidencia
+                    </button>
+                  } @else {
+                    <details>
+                      <summary>Ver evidencias</summary>
+                      @for (anchor of finding.anchors; track anchor.key) {
+                        @let evidence = anchor.observation;
+                        <button
+                          type="button"
+                          class="section-nav__button"
+                          (click)="openEvidence(evidence, $event)"
+                          [attr.aria-label]="
+                            'Página ' +
+                            evidence.pagina +
+                            ' · Paso ' +
+                            evidence.paso +
+                            ' · ' +
+                            evidence.ejercicio
+                          "
+                        >
+                          Página {{ evidence.pagina }} · Paso {{ evidence.paso }}
+                        </button>
+                      }
+                    </details>
+                  }
                 </li>
               }
             </ul>

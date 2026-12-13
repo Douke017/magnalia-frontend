@@ -1,5 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DOCUMENT,
+  computed,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
 import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
 import type { TranscribedStep } from '../../data-access/exams-contract.types';
@@ -45,9 +53,20 @@ function transcriptionKey(label: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TranscriptionPanelComponent {
+  private readonly document = inject(DOCUMENT);
   readonly steps = input.required<readonly TranscribedStep[]>();
   readonly activePage = input<number | null>(null);
   readonly selectPage = output<number>();
+
+  protected stepId(step: TranscribedStep): string {
+    return `${exerciseId(step.ejercicio)}-pagina-${step.pagina}-paso-${step.paso}`;
+  }
+
+  focusStep(step: TranscribedStep): void {
+    const target = this.document.getElementById(this.stepId(step));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'center' });
+  }
 
   protected readonly exercises = computed(() => {
     const entries = new Map<string, Exercise>();
@@ -56,7 +75,7 @@ export class TranscriptionPanelComponent {
       if (!exercise) {
         exercise = {
           key,
-          label: exerciseDisplayLabel(label),
+          label: exerciseDisplayLabel(exerciseParent(key) ? key : label),
           id: exerciseId(key),
           parent: exerciseParent(key),
           steps: [],

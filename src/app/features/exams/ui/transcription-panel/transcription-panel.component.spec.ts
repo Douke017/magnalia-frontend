@@ -146,12 +146,15 @@ describe('TranscriptionPanelComponent', () => {
     expect(
       exercise.querySelectorAll('.transcription-line button, .exercise__subpart button'),
     ).toHaveLength(0);
-    expect(exercise.querySelector('ul math')?.textContent).toBe('x=3');
     buttons[3].click();
     fixture.detectChanges();
     expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a');
     expect(panel.querySelectorAll('nav [aria-current]')).toHaveLength(1);
-    expect(exercise.querySelector('.exercise__subpart math')?.textContent).toBe('x=4');
+    expect(
+      [...document.activeElement!.closest('.exercise__subpart')!.querySelectorAll('math')].map(
+        (formula) => formula.textContent,
+      ),
+    ).toEqual(['x=3', 'x=4']);
   });
 
   it('groups orphan labels and unidentified fragments under one notice', () => {

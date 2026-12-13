@@ -110,3 +110,30 @@ li {
     align-items: start;
   }
 }
+.criterion-fields {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+
+.criterion-fields label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.criterion-fields input,
+.criterion-fields select {
+  min-height: var(--touch-min);
+  min-width: 0;
+  padding-inline: 0.5rem;
+  font: inherit;
+}
+
+.criterion-summary {
+  border-top: 1px solid var(--rule);
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+}

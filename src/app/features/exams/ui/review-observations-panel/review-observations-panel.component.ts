@@ -27,22 +27,31 @@ const conciseFindings = new Map([
 ]);
 
 function findingsByCategory(observations: readonly Phase1Observation[]) {
-  const categories = new Map<ObservationCategory, Set<string>>();
-  for (const { categoria, detalle } of observations) {
-    const findings = categories.get(categoria) ?? new Set<string>();
+  const categories = new Map<ObservationCategory, Map<string, Map<string, Phase1Observation>>>();
+  for (const observation of observations) {
+    const { categoria, detalle, ejercicio, pagina, paso } = observation;
+    const findings = categories.get(categoria) ?? new Map();
     const detail = detalle.trim().normalize('NFC');
-    findings.add(
+    const message =
       conciseFindings.get(detail) ??
-        detail.replace(
-          /^No se distingue con certeza este paso en la rama /u,
-          'No se distingue con certeza el desarrollo en la rama ',
-        ),
-    );
+      detail.replace(
+        /^No se distingue con certeza este paso en la rama /u,
+        'No se distingue con certeza el desarrollo en la rama ',
+      );
+    const anchors = findings.get(message) ?? new Map();
+    anchors.set(JSON.stringify([ejercicio, pagina, paso]), observation);
+    findings.set(message, anchors);
     categories.set(categoria, findings);
   }
   return Array.from(categories, ([category, findings]) => ({
     category,
-    findings: [...findings],
+    findings: Array.from(findings, ([message, anchors]) => ({
+      message,
+      anchors: Array.from(anchors, ([key, observation]) => ({ key, observation })).sort(
+        (a, b) =>
+          a.observation.pagina - b.observation.pagina || a.observation.paso - b.observation.paso,
+      ),
+    })),
   }));
 }
 
@@ -58,11 +67,13 @@ export class ReviewObservationsPanelComponent {
   readonly observations = input.required<readonly Phase1Observation[]>();
   readonly comparedReference = input<Phase1BookletDetail['referenciaComparada']>(null);
   readonly contextInHeader = input(false);
+  readonly hasAssessment = input(false);
   readonly state = input.required<BookletStatus>();
   readonly estimatedScore = input.required<number | null>();
   readonly maximumScore = input.required<number | null>();
   readonly issue = input<readonly ProcessingIssue[]>([]);
   readonly selectPage = output<number>();
+  readonly selectEvidence = output<Phase1Observation>();
 
   protected observationPage(observations: readonly Phase1Observation[]): number {
     return observations[0].pagina;
@@ -73,6 +84,13 @@ export class ReviewObservationsPanelComponent {
       event.currentTarget.focus({ preventScroll: true });
     }
     this.selectPage.emit(page);
+  }
+
+  protected openEvidence(observation: Phase1Observation, event: Event): void {
+    if (event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.focus({ preventScroll: true });
+    }
+    this.selectEvidence.emit(observation);
   }
 
   protected readonly categories = {
@@ -94,19 +112,20 @@ export class ReviewObservationsPanelComponent {
   protected readonly exercises = computed(() => {
     const byExercise = new Map<string, Phase1Observation[]>();
     for (const observation of this.observations()) {
-      const label =
+      const key =
         this.contextInHeader() && isUnidentifiedExercise(observation.ejercicio)
-          ? 'Sin identificar'
-          : observation.ejercicio;
-      const group = byExercise.get(label) ?? [];
+          ? 'sin identificar'
+          : exerciseKey(observation.ejercicio);
+      const group = byExercise.get(key) ?? [];
       group.push(observation);
-      byExercise.set(label, group);
+      byExercise.set(key, group);
     }
     const reference = this.comparedReference()?.ejercicios ?? [];
-    return Array.from(byExercise, ([exercise, observations]) => {
-      const key = exerciseKey(exercise);
+    return Array.from(byExercise, ([key, observations]) => {
+      const exercise =
+        /^\d/u.test(key) || key === 'sin identificar' ? key : observations[0].ejercicio;
       return {
-        exercise,
+        exercise: key,
         label: exerciseDisplayLabel(exercise),
         observations,
         pages: [...new Set(observations.map(({ pagina }) => pagina))].sort((a, b) => a - b),

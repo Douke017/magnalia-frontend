@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
-import type { Phase1ExamDetail } from '../../data-access/exams-contract.types';
+import type { Phase1ExamDetail, ResultCriterion } from '../../data-access/exams-contract.types';
 import {
   REFERENCE_CONFIRMATION,
   type ReferenceConfirmation,
@@ -24,6 +24,7 @@ const EXAM: Phase1ExamDetail = {
   referencia: [
     {
       ejercicioId: 'exercise-3a',
+      criterioResultado: null,
       claveEjercicio: '3a',
       clavePadre: '3',
       ejercicio: 'Ejercicio 3a',
@@ -34,6 +35,7 @@ const EXAM: Phase1ExamDetail = {
     },
     {
       ejercicioId: 'exercise-3b',
+      criterioResultado: null,
       claveEjercicio: '3b',
       clavePadre: '3',
       ejercicio: 'Ejercicio 3b',
@@ -41,6 +43,7 @@ const EXAM: Phase1ExamDetail = {
     },
     {
       ejercicioId: 'exercise-5',
+      criterioResultado: null,
       claveEjercicio: '5',
       clavePadre: null,
       ejercicio: '5',
@@ -48,6 +51,7 @@ const EXAM: Phase1ExamDetail = {
     },
     {
       ejercicioId: 'exercise-5a',
+      criterioResultado: null,
       claveEjercicio: '5a',
       clavePadre: '5',
       ejercicio: '5a',
@@ -55,6 +59,7 @@ const EXAM: Phase1ExamDetail = {
     },
     {
       ejercicioId: 'exercise-5-1',
+      criterioResultado: null,
       claveEjercicio: '5.1',
       clavePadre: '5',
       ejercicio: '5.1',
@@ -62,6 +67,7 @@ const EXAM: Phase1ExamDetail = {
     },
     {
       ejercicioId: 'exercise-5-2',
+      criterioResultado: null,
       claveEjercicio: '5.2',
       clavePadre: '5',
       ejercicio: '5.2',
@@ -72,7 +78,7 @@ const EXAM: Phase1ExamDetail = {
 };
 
 describe('ReferencePanelComponent', () => {
-  function mount() {
+  function mount(exam = EXAM) {
     let response = new Subject<ReferenceConfirmation>();
     const confirm = vi.fn(() => response);
     TestBed.configureTestingModule({
@@ -84,7 +90,7 @@ describe('ReferencePanelComponent', () => {
       ],
     });
     const fixture = TestBed.createComponent(ReferencePanelComponent);
-    fixture.componentRef.setInput('exam', EXAM);
+    fixture.componentRef.setInput('exam', exam);
     fixture.componentRef.setInput('scope', SCOPE);
     fixture.componentInstance.currentExam.subscribe((exam) => {
       fixture.componentRef.setInput('exam', exam);
@@ -267,5 +273,189 @@ describe('ReferencePanelComponent', () => {
         ],
       }),
     );
+  });
+
+  it('requires a choice before publishing a criterion changed by both sessions', () => {
+    const { element, click, confirm, fixture } = mount();
+    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
+    const target = element.querySelector<HTMLSelectElement>('.criterion-fields select')!;
+    target.value = 'VALOR';
+    target.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const [expected, maximum] =
+      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
+    expected.value = '3/4';
+    expected.dispatchEvent(new Event('input'));
+    maximum.value = '2,5';
+    maximum.dispatchEvent(new Event('input'));
+    const latest = structuredClone(EXAM);
+    latest.referenciaVersion = NEXT_VERSION;
+    latest.referencia[0].criterioResultado = {
+      objetivo: { tipo: 'VALOR' },
+      resultadoEsperado: '1',
+      puntajeMaximo: 2,
+    };
+    fixture.componentRef.setInput('exam', latest);
+    fixture.detectChanges();
+    click('Aplicar borrador a la versión vigente');
+    click('Confirmar');
+    expect(confirm).not.toHaveBeenCalled();
+    click('Conservar mi criterio');
+    click('Confirmar');
+    expect(confirm).toHaveBeenCalledWith(
+      SCOPE,
+      expect.objectContaining({
+        baseVersion: NEXT_VERSION,
+        resultCriterion: {
+          objetivo: { tipo: 'VALOR' },
+          resultadoEsperado: '3/4',
+          puntajeMaximo: 2.5,
+        },
+      }),
+    );
+  });
+
+  it('edits the steps of a grouping exercise without displaying or sending a criterion', () => {
+    const { element, click, replaceText, confirm } = mount();
+    click('Modificar', '[aria-label="Modificar 5"]');
+    expect(element.querySelector('.criterion-fields')).toBeNull();
+    replaceText('Paso del agrupador');
+    click('Confirmar');
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(SCOPE, {
+      baseVersion: BASE_VERSION,
+      exerciseId: 'exercise-5',
+      idempotencyKey: expect.any(String),
+      steps: [{ numero: 1, latex: expect.stringContaining('Paso del agrupador') }],
+    });
+  });
+
+  it('loads a function criterion and sends only the fields of a variable criterion', () => {
+    const exam = structuredClone(EXAM);
+    exam.referencia[0].criterioResultado = {
+      objetivo: { tipo: 'FUNCION', nombre: 'f', argumento: '3' },
+      resultadoEsperado: '1/2',
+      puntajeMaximo: 2,
+    };
+    const { element, click, confirm, fixture } = mount(exam);
+    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
+    const target = element.querySelector<HTMLSelectElement>('.criterion-fields select')!;
+    expect(target.value).toBe('FUNCION');
+    expect(
+      [...element.querySelectorAll<HTMLInputElement>('.criterion-fields input')].map(
+        (input) => input.value,
+      ),
+    ).toEqual(['f', '3', '1/2', '2']);
+    target.value = 'VARIABLE';
+    target.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    click('Confirmar');
+    expect(confirm).toHaveBeenCalledWith(
+      SCOPE,
+      expect.objectContaining({
+        resultCriterion: {
+          objetivo: { tipo: 'VARIABLE', nombre: 'f' },
+          resultadoEsperado: '1/2',
+          puntajeMaximo: 2,
+        },
+      }),
+    );
+  });
+
+  it.each<{
+    objective: ResultCriterion['objetivo'];
+    fields: string[];
+    expected: string;
+  }>([
+    { objective: { tipo: 'EXPONENCIAL' }, fields: [], expected: 'exp(2/3)' },
+    {
+      objective: { tipo: 'FUNCION_DOMINIO', expresion: 'f(g(x))', variable: 'x' },
+      fields: ['f(g(x))', 'x'],
+      expected: '1/(x+2); R-{-2}',
+    },
+    {
+      objective: { tipo: 'ASIGNACIONES', nombres: ['a', 'b'] },
+      fields: ['a, b'],
+      expected: 'a=-5; b=-16',
+    },
+    {
+      objective: { tipo: 'DEMOSTRACION', valorEnunciado: '-2' },
+      fields: ['-2'],
+      expected: 'Elige un delta y comprueba la condición.',
+    },
+  ])(
+    'loads and confirms the $objective.tipo criterion using the published shape',
+    ({ objective, fields, expected }) => {
+      const exam = structuredClone(EXAM);
+      exam.referencia[0].criterioResultado = {
+        objetivo: objective,
+        resultadoEsperado: expected,
+        puntajeMaximo: 2,
+      };
+      const { element, click, confirm, fixture } = mount(exam);
+      click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
+      expect(element.querySelector<HTMLSelectElement>('.criterion-fields select')?.value).toBe(
+        objective.tipo,
+      );
+      const inputs = [...element.querySelectorAll<HTMLInputElement>('.criterion-fields input')];
+      expect(inputs.map((input) => input.value)).toEqual([...fields, expected, '2']);
+      const maximum = inputs.at(-1)!;
+      maximum.value = '1,9';
+      maximum.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      click('Confirmar');
+      expect(confirm).toHaveBeenCalledWith(
+        SCOPE,
+        expect.objectContaining({
+          resultCriterion: { objetivo: objective, resultadoEsperado: expected, puntajeMaximo: 1.9 },
+        }),
+      );
+    },
+  );
+
+  it.each<[string, number | null | undefined]>([
+    ['1,5', 1.5],
+    ['1.5', 1.5],
+    ['', null],
+    ['1000', 1000],
+    ['0x10', undefined],
+    ['1e2', undefined],
+    ['0', undefined],
+    ['-1', undefined],
+    ['1000.01', undefined],
+  ])('validates a maximum entered as %j before sending the criterion', (text, points) => {
+    const { element, click, confirm, fixture } = mount();
+    click('Modificar', '[aria-label="Modificar Ejercicio 3a"]');
+    const target = element.querySelector<HTMLSelectElement>('.criterion-fields select')!;
+    target.value = 'VALOR';
+    target.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const [expected, maximum] =
+      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
+    expected.value = '3/4';
+    expected.dispatchEvent(new Event('input'));
+    maximum.value = text;
+    maximum.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    click('Confirmar');
+    if (points === undefined) {
+      expect(confirm).not.toHaveBeenCalled();
+      expect(maximum.getAttribute('aria-invalid')).toBe('true');
+      expect(maximum.closest('label')?.nextElementSibling?.id).toBe(
+        maximum.getAttribute('aria-describedby'),
+      );
+    } else {
+      expect(maximum.getAttribute('aria-invalid')).toBeNull();
+      expect(confirm).toHaveBeenCalledWith(
+        SCOPE,
+        expect.objectContaining({
+          resultCriterion: {
+            objetivo: { tipo: 'VALOR' },
+            resultadoEsperado: '3/4',
+            puntajeMaximo: points,
+          },
+        }),
+      );
+    }
   });
 });

@@ -60,6 +60,10 @@
     />
   } @else {
     @let booklet = state.booklet;
+    @let maximumScore =
+      booklet.valoracionPorResultado
+        ? booklet.valoracionPorResultado.puntajeMaximo
+        : booklet.puntajeMaximo;
 
     <article class="booklet-summary" data-testid="summary-booklet">
       <header class="booklet-summary__header">
@@ -73,8 +77,8 @@
           @if (store.nameElement(); as element) {
             <p>Elemento de competencia · {{ element }}</p>
           }
-          @if (booklet.puntajeMaximo !== null) {
-            <p>Escala del examen · {{ booklet.puntajeMaximo }} puntos</p>
+          @if (maximumScore !== null) {
+            <p>Escala del examen · {{ formatPoints(maximumScore) }} puntos</p>
           }
         </div>
         <div class="booklet-summary__student">
@@ -100,22 +104,27 @@
               >
             }
           </div>
-          <p class="booklet-summary__estimate">
-            @if (booklet.puntajeEstimado !== null) {
-              Estimación orientativa ·
-              <strong>{{
-                booklet.puntajeMaximo === null
-                  ? booklet.puntajeEstimado + ' puntos'
-                  : booklet.puntajeEstimado + ' de ' + booklet.puntajeMaximo + ' puntos'
-              }}</strong>
-            } @else {
-              <strong>{{
-                booklet.estado === 'LISTO' && !booklet.incidencia.length
-                  ? 'Sin estimación'
-                  : 'Por revisar'
-              }}</strong>
-            }
-          </p>
+          @if (!booklet.valoracionPorResultado) {
+            <p class="booklet-summary__estimate">
+              @if (booklet.puntajeEstimado !== null) {
+                Estimación orientativa ·
+                <strong>{{
+                  booklet.puntajeMaximo === null
+                    ? formatPoints(booklet.puntajeEstimado) + ' puntos'
+                    : formatPoints(booklet.puntajeEstimado) +
+                      ' de ' +
+                      formatPoints(booklet.puntajeMaximo) +
+                      ' puntos'
+                }}</strong>
+              } @else {
+                <strong>{{
+                  booklet.estado === 'LISTO' && !booklet.incidencia.length
+                    ? 'Sin estimación'
+                    : 'Por revisar'
+                }}</strong>
+              }
+            </p>
+          }
         </div>
       </header>
 
@@ -124,6 +133,9 @@
           {{ booklet.paginas.length }}
           {{ booklet.paginas.length === 1 ? 'página guardada' : 'páginas guardadas' }} en el
           servidor.
+          @if (booklet.hojasCompletas) {
+            Hojas completas confirmadas.
+          }
         </p>
         @if (meta) {
           <p class="booklet-stages__value" role="status" data-testid="booklet-processing">
@@ -243,6 +255,18 @@
       </nav>
     }
 
+    @if (booklet.valoracionPorResultado; as assessment) {
+      <app-result-assessment-panel
+        [assessment]="assessment"
+        [total]="booklet.puntajeEstimado"
+        [transcription]="booklet.transcripcion"
+        [comparedReference]="booklet.referenciaComparada"
+        [pageNumbers]="pageNumbers()"
+        (showPage)="selectPage($event, true, true)"
+        (showStep)="focusStep($event)"
+      />
+    }
+
     @if (booklet.transcripcion.length) {
       <app-transcription-panel
         [steps]="booklet.transcripcion"
@@ -260,11 +284,13 @@
       <app-review-observations-panel
         [observations]="booklet.observaciones"
         [contextInHeader]="true"
+        [hasAssessment]="!!booklet.valoracionPorResultado"
         [state]="booklet.estado"
         [estimatedScore]="booklet.puntajeEstimado"
         [maximumScore]="booklet.puntajeMaximo"
         [issue]="booklet.incidencia"
         (selectPage)="selectPage($event, true)"
+        (selectEvidence)="openObservation($event)"
       />
     }
 
@@ -313,13 +339,25 @@
                 }
               </div>
 
+              @if (originalObservation(); as observation) {
+                @if (page.number === observation.pagina) {
+                  <div>
+                    <p>Evidencia · Paso {{ observation.paso }}</p>
+                    @if (originalObservationStep(); as step) {
+                      <button type="button" class="btn-mini" (click)="focusStep(step)">
+                        Ver fragmento transcrito
+                      </button>
+                    }
+                  </div>
+                }
+              }
               @if (page.number === activePage() && canReturnFromOriginal()) {
                 <button
                   type="button"
                   class="btn-mini page-list__return"
                   (click)="returnFromOriginal()"
                 >
-                  Volver al ejercicio
+                  {{ returnToEvidence() ? 'Volver a la evidencia' : 'Volver al ejercicio' }}
                 </button>
               }
               <div [id]="'fotografia-original-' + page.number" [hidden]="!page.url">

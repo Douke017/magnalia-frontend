@@ -135,11 +135,75 @@ export type ConfirmacionReferencia = {
      * Pasos consecutivos desde 1, en orden de envío, con hasta 32000 caracteres en total.
      */
     pasos: Array<PasoReferencia>;
+    criterioResultado?: {
+        objetivo: {
+            tipo: 'VALOR';
+        } | {
+            tipo: 'VARIABLE';
+            nombre: string;
+        } | {
+            tipo: 'FUNCION';
+            nombre: string;
+            argumento: string;
+        } | {
+            tipo: 'EXPONENCIAL';
+        } | {
+            tipo: 'FUNCION_DOMINIO';
+            expresion: string;
+            variable: string;
+        } | {
+            tipo: 'ASIGNACIONES';
+            nombres: Array<string>;
+        } | {
+            tipo: 'DEMOSTRACION';
+            /**
+             * Valor escalar racional dado en el enunciado.
+             */
+            valorEnunciado: string;
+        };
+        /**
+         * Escalar racional, exponencial de base e con exponente racional, fórmula y dominio separados por punto y coma, asignaciones separadas por punto y coma, o indicación de la demostración esperada según el objetivo.
+         */
+        resultadoEsperado: string;
+        puntajeMaximo: number | null;
+    } | null;
 };
 
 export type EstadoReferencia = 'EN_COLA' | 'PROCESANDO' | 'LISTA' | 'REQUIERE_REVISION' | 'FALLIDA';
 
 export type EjercicioReferencia = {
+    criterioResultado: {
+        objetivo: {
+            tipo: 'VALOR';
+        } | {
+            tipo: 'VARIABLE';
+            nombre: string;
+        } | {
+            tipo: 'FUNCION';
+            nombre: string;
+            argumento: string;
+        } | {
+            tipo: 'EXPONENCIAL';
+        } | {
+            tipo: 'FUNCION_DOMINIO';
+            expresion: string;
+            variable: string;
+        } | {
+            tipo: 'ASIGNACIONES';
+            nombres: Array<string>;
+        } | {
+            tipo: 'DEMOSTRACION';
+            /**
+             * Valor escalar racional dado en el enunciado.
+             */
+            valorEnunciado: string;
+        };
+        /**
+         * Escalar racional, exponencial de base e con exponente racional, fórmula y dominio separados por punto y coma, asignaciones separadas por punto y coma, o indicación de la demostración esperada según el objetivo.
+         */
+        resultadoEsperado: string;
+        puntajeMaximo: number | null;
+    } | null;
     ejercicioId: string;
     claveEjercicio: string;
     clavePadre: string | null;
@@ -219,6 +283,7 @@ export type CuadernilloFase1 = {
 };
 
 export type CargaCuadernillo = {
+    hojasCompletas?: 'true' | 'false';
     inscripcionId: string;
     paginas: Array<Blob | File>;
 };
@@ -250,6 +315,34 @@ export type DetalleCuadernilloFase1 = {
     version: number;
     estado: EstadoCuadernillo;
     actualizadoEn: string;
+    hojasCompletas: boolean;
+    valoracionPorResultado: {
+        referenciaVersion: string;
+        cuadernilloVersion: number;
+        puntajeMaximo: number | null;
+        items: Array<{
+            ejercicioId: string;
+            ejercicio: string;
+            estado: 'CORRECTO' | 'INCORRECTO' | 'INCONCLUSO' | 'PENDIENTE';
+            motivo: string;
+            resultadoEsperado: string | null;
+            resultadoLeido: string | null;
+            puntajeMaximo: number | null;
+            puntos: number | null;
+            evidencia: {
+                pagina: number;
+                paso: number;
+                /**
+                 * Etiqueta de la transcripción cuando la línea no se pudo asociar con certeza.
+                 */
+                ejercicio?: string;
+            } | null;
+        }>;
+        subtotal: {
+            puntos: number;
+            puntajeMaximo: number;
+        } | null;
+    } | null;
     paginas: Array<PaginaRecibida>;
     transcripcion: Array<PasoTranscrito>;
     observaciones: Array<ObservacionFase1>;

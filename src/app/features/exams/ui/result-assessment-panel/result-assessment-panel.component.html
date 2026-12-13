@@ -1,0 +1,140 @@
+<section class="assessment" aria-labelledby="cuadernillo-estimacion">
+  <header>
+    <h2 id="cuadernillo-estimacion" tabindex="-1">Estimación por resultado</h2>
+    <p>Estimación orientativa (no oficial)</p>
+  </header>
+
+  @let result = assessment();
+  <dl class="assessment__summary">
+    <div>
+      <dt>Subtotal de ítems evaluados</dt>
+      <dd data-testid="assessment-subtotal">
+        @if (result.subtotal; as subtotal) {
+          {{ formatPoints(subtotal.puntos) }} de {{ formatPoints(subtotal.puntajeMaximo) }} puntos
+        } @else {
+          Pendiente
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>Total del examen</dt>
+      <dd data-testid="assessment-total">
+        @let score = total();
+        @if (score !== null) {
+          {{
+            result.puntajeMaximo === null
+              ? formatPoints(score)
+              : formatPoints(score) + ' de ' + formatPoints(result.puntajeMaximo)
+          }}
+          puntos
+        } @else {
+          Pendiente
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>Escala del examen</dt>
+      <dd data-testid="assessment-scale">
+        {{
+          result.puntajeMaximo === null
+            ? 'No definida'
+            : formatPoints(result.puntajeMaximo) + ' puntos'
+        }}
+      </dd>
+    </div>
+  </dl>
+  <p class="assessment__version" data-testid="assessment-versions">
+    Cuadernillo evaluado · Versión {{ result.cuadernilloVersion }}<br />
+    Versión de referencia · {{ result.referenciaVersion }}
+  </p>
+
+  <ul class="assessment__items">
+    @for (row of rows(); track row.item.ejercicioId) {
+      @let item = row.item;
+      <li class="assessment__item" data-testid="assessment-item">
+        <div class="assessment__item-header">
+          <h3>{{ row.title }}</h3>
+          <span
+            class="state-badge"
+            [class.state-badge--ok]="item.estado === 'CORRECTO'"
+            [class.state-badge--error]="item.estado === 'INCORRECTO'"
+            [class.state-badge--warning]="
+              item.estado === 'PENDIENTE' || item.estado === 'INCONCLUSO'
+            "
+            >{{ row.status }}</span
+          >
+          <strong class="assessment__points">
+            @if (item.puntos !== null) {
+              {{
+                item.puntajeMaximo === null
+                  ? formatPoints(item.puntos)
+                  : formatPoints(item.puntos) + ' de ' + formatPoints(item.puntajeMaximo)
+              }}
+              puntos
+            } @else if (item.puntajeMaximo !== null) {
+              Puntos pendientes · Máximo {{ formatPoints(item.puntajeMaximo) }}
+            } @else {
+              Sin escala por ítem
+            }
+          </strong>
+        </div>
+        <p><app-math-expression [expression]="item.motivo" /></p>
+        @if (item.resultadoLeido !== null || item.resultadoEsperado !== null) {
+          <dl class="assessment__values">
+            @if (item.resultadoLeido !== null) {
+              <div>
+                <dt>Resultado leído</dt>
+                <dd><app-math-expression [expression]="item.resultadoLeido" /></dd>
+              </div>
+            }
+            @if (item.resultadoEsperado !== null) {
+              <div>
+                <dt>Resultado esperado</dt>
+                <dd><app-math-expression [expression]="item.resultadoEsperado" /></dd>
+              </div>
+            }
+          </dl>
+        }
+        @if (item.evidencia; as evidence) {
+          <div class="assessment__evidence">
+            <span>Página {{ evidence.pagina }} · Paso {{ evidence.paso }}</span>
+            @if (row.hasPage) {
+              <button
+                type="button"
+                class="section-nav__button"
+                (click)="openPage(evidence.pagina, $event)"
+                [attr.aria-label]="
+                  'Ver página original · ' +
+                  row.title +
+                  ' · Página ' +
+                  evidence.pagina +
+                  ', paso ' +
+                  evidence.paso
+                "
+              >
+                Ver página original
+              </button>
+            }
+            @if (row.step; as step) {
+              <button
+                type="button"
+                class="section-nav__button"
+                (click)="showStep.emit(step)"
+                [attr.aria-label]="
+                  'Ver fragmento transcrito · ' +
+                  row.title +
+                  ' · Página ' +
+                  evidence.pagina +
+                  ', paso ' +
+                  evidence.paso
+                "
+              >
+                Ver fragmento transcrito
+              </button>
+            }
+          </div>
+        }
+      </li>
+    }
+  </ul>
+</section>

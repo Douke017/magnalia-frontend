@@ -1,18 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting,
-} from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import {
-  ActivatedRoute,
-  Router,
-  convertToParamMap,
-  provideRouter,
-} from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import type { Phase1ExamDetail } from '../../data-access/exams-contract.types';
+import { ExamDetailStore } from '../../data-access/exam-detail.store';
 import { EXAM_UPDATES, type ExamUpdate } from '../../data-access/reference-iteration.ports';
 import { POLLING_INTERVAL_MS } from '../../data-access/polling-interval.token';
 import { ExamDetailPageComponent } from './exam-detail-page.component';
@@ -36,19 +29,15 @@ const QUEUED_DETAIL: Phase1ExamDetail = {
 };
 
 function createJpeg(name: string): File {
-  return new File(
-    [new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46])],
-    name,
-    { type: 'image/jpeg' },
-  );
+  return new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46])], name, {
+    type: 'image/jpeg',
+  });
 }
 
 function createPng(name: string): File {
-  return new File(
-    [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
-    name,
-    { type: 'image/png' },
-  );
+  return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], name, {
+    type: 'image/png',
+  });
 }
 
 function selectPhotos(input: HTMLInputElement, files: File[]): void {
@@ -72,9 +61,7 @@ describe('ExamDetailPageComponent', () => {
 
   beforeEach(() => {
     updates$ = new Subject();
-    paramMap$ = new BehaviorSubject(
-      convertToParamMap({ id: SECTION_ID, examenId: EXAM_ID }),
-    );
+    paramMap$ = new BehaviorSubject(convertToParamMap({ id: SECTION_ID, examenId: EXAM_ID }));
     queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
 
     TestBed.configureTestingModule({
@@ -112,6 +99,112 @@ describe('ExamDetailPageComponent', () => {
     });
   }
 
+  it('keeps multipart photos bound to the draft student and requires a decision before switching', async () => {
+    const examUrl = `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`;
+    const bookletUrl = `${examUrl}/cuadernillos`;
+    const rosterUrl = `/api/paralelos/${SECTION_ID}/nomina`;
+    const otherStudent = {
+      id: '10000000-0000-4000-8000-000000000002',
+      nombre: 'Estudiante B',
+      correo: 'b@example.test',
+    };
+    queryParamMap$.next(convertToParamMap({ inscripcionId: ENROLLMENT_ID }));
+    const fixture = TestBed.createComponent(ExamDetailPageComponent);
+    fixture.detectChanges();
+    httpTesting.expectOne(examUrl).flush(QUEUED_DETAIL);
+    flushSection();
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
+    httpTesting
+      .expectOne(rosterUrl)
+      .flush([
+        { id: ENROLLMENT_ID, nombre: 'Estudiante A', correo: 'a@example.test' },
+        otherStudent,
+      ]);
+    httpTesting.expectOne(bookletUrl).flush([]);
+    fixture.detectChanges();
+
+    const page: HTMLElement = fixture.nativeElement;
+    const select = () =>
+      page.querySelector<HTMLSelectElement>('[data-testid="select-student-booklet"]')!;
+    const send = () => {
+      page
+        .querySelector('[data-testid="form-capture-booklet"]')!
+        .dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+    };
+    const chooseOther = () => {
+      select().value = otherStudent.id;
+      select().dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    const button = (label: string) =>
+      [...page.querySelectorAll('button')].find((item) => item.textContent.trim() === label)!;
+    const attach = async (file: File) => {
+      selectPhotos(page.querySelector<HTMLInputElement>('[data-testid="input-gallery-booklet"]')!, [
+        file,
+      ]);
+      await awaitSignatureRead();
+      fixture.detectChanges();
+    };
+
+    const firstPhoto = createJpeg('hoja-a.jpg');
+    await attach(firstPhoto);
+    queryParamMap$.next(convertToParamMap({ inscripcionId: otherStudent.id }));
+    fixture.detectChanges();
+    expect(select().value).toBe(ENROLLMENT_ID);
+
+    send();
+    const firstPost = httpTesting.expectOne({ method: 'POST', url: bookletUrl });
+    const firstBody = firstPost.request.body as FormData;
+    expect(firstBody.get('inscripcionId')).toBe(ENROLLMENT_ID);
+    const firstFiles = firstBody.getAll('paginas') as File[];
+    expect(firstFiles.map(({ name }) => name)).toEqual([firstPhoto.name]);
+    expect(await firstFiles[0].arrayBuffer()).toEqual(await firstPhoto.arrayBuffer());
+    firstPost.error(new ProgressEvent('error'));
+    fixture.detectChanges();
+
+    chooseOther();
+    expect(button('Enviar cuadernillo').disabled).toBe(true);
+    send();
+    httpTesting.expectNone({ method: 'POST', url: bookletUrl });
+    button('Conservar borrador').click();
+    fixture.detectChanges();
+    expect(select().value).toBe(ENROLLMENT_ID);
+    expect(page.querySelector('[data-testid="list-pages-draft"]')?.textContent).toContain(
+      firstPhoto.name,
+    );
+
+    fixture.debugElement.injector.get(ExamDetailStore).retryRoster();
+    httpTesting.expectOne(rosterUrl).flush([otherStudent]);
+    fixture.detectChanges();
+    expect(page.querySelector('[data-testid="draft-student-missing"]')).not.toBeNull();
+    expect(button('Enviar cuadernillo').disabled).toBe(true);
+    send();
+    httpTesting.expectNone({ method: 'POST', url: bookletUrl });
+
+    chooseOther();
+    button('Descartar fotos y cambiar').click();
+    fixture.detectChanges();
+    expect(select().value).toBe(otherStudent.id);
+    expect(page.querySelector('[data-testid="list-pages-draft"]')).toBeNull();
+    send();
+    httpTesting.expectNone({ method: 'POST', url: bookletUrl });
+
+    const secondPhoto = createPng('hoja-b.png');
+    await attach(secondPhoto);
+    send();
+    const secondPost = httpTesting.expectOne({ method: 'POST', url: bookletUrl });
+    const secondBody = secondPost.request.body as FormData;
+    expect(secondBody.get('inscripcionId')).toBe(otherStudent.id);
+    const secondFiles = secondBody.getAll('paginas') as File[];
+    expect(secondFiles.map(({ name }) => name)).toEqual([secondPhoto.name]);
+    expect(await secondFiles[0].arrayBuffer()).toEqual(await secondPhoto.arrayBuffer());
+    expect(secondPost.request.headers.get('Idempotency-Key')).not.toBe(
+      firstPost.request.headers.get('Idempotency-Key'),
+    );
+    secondPost.error(new ProgressEvent('error'));
+  });
+
   it('loads a booklet into an initially empty list and reconciles after reconnecting', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
@@ -125,8 +218,12 @@ describe('ExamDetailPageComponent', () => {
     const page: HTMLElement = fixture.nativeElement;
     expect(page.querySelector('[data-testid="booklets-empty"]')).not.toBeNull();
     const navigation = page.querySelector('[aria-label="Secciones del examen"]')!;
-    const capture = navigation.querySelector<HTMLButtonElement>('[aria-controls="capturar-cuadernillo"]')!;
-    expect(navigation.querySelector('[aria-current="location"]')?.textContent).toContain('Solución');
+    const capture = navigation.querySelector<HTMLButtonElement>(
+      '[aria-controls="capturar-cuadernillo"]',
+    )!;
+    expect(navigation.querySelector('[aria-current="location"]')?.textContent).toContain(
+      'Solución',
+    );
     capture.click();
     fixture.detectChanges();
     expect(navigation.querySelectorAll('[aria-current="location"]')).toHaveLength(1);
@@ -134,18 +231,25 @@ describe('ExamDetailPageComponent', () => {
 
     updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     const booklet = {
-      id: BOOKLET_ID, inscripcionId: ENROLLMENT_ID, version: 1,
-      estado: 'EN_COLA', actualizadoEn: QUEUED_DETAIL.actualizadoEn,
+      id: BOOKLET_ID,
+      inscripcionId: ENROLLMENT_ID,
+      version: 1,
+      estado: 'EN_COLA',
+      actualizadoEn: QUEUED_DETAIL.actualizadoEn,
     };
     httpTesting.expectOne(examUrl + '/cuadernillos').flush([booklet]);
     fixture.detectChanges();
-    expect(page.querySelector('[data-testid="list-booklets"]')?.textContent).toContain('Recibido en cola');
+    expect(page.querySelector('[data-testid="list-booklets"]')?.textContent).toContain(
+      'Recibido en cola',
+    );
 
     updates$.next({ type: 'reconnected' });
     httpTesting.expectOne(examUrl).flush({ ...QUEUED_DETAIL, estadoReferencia: 'LISTA' });
     httpTesting.expectOne(examUrl + '/cuadernillos').flush([{ ...booklet, estado: 'LISTO' }]);
     fixture.detectChanges();
-    expect(page.querySelector('[data-testid="state-reference-badge"]')?.textContent).toContain('Referencia lista');
+    expect(page.querySelector('[data-testid="state-reference-badge"]')?.textContent).toContain(
+      'Referencia lista',
+    );
     expect(page.querySelector('[data-testid="list-booklets"]')?.textContent).toContain('Listo');
     fixture.destroy();
     expect(updates$.observed).toBe(false);
@@ -156,13 +260,11 @@ describe('ExamDetailPageComponent', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
 
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush(QUEUED_DETAIL);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush(QUEUED_DETAIL);
     flushSection();
-    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([
-      { id: ELEMENT_ID, nombre: 'Límites y continuidad' },
-    ]);
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/elementos`)
+      .flush([{ id: ELEMENT_ID, nombre: 'Límites y continuidad' }]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
       {
         id: ENROLLMENT_ID,
@@ -171,16 +273,12 @@ describe('ExamDetailPageComponent', () => {
       },
     ]);
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`)
       .flush([]);
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="state-reference-badge"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="state-reference-badge"]')?.textContent,
     ).toContain('En cola');
 
     const studentSelect = fixture.nativeElement.querySelector(
@@ -197,33 +295,30 @@ describe('ExamDetailPageComponent', () => {
     const fakeHeic = new File([new Uint8Array([0x00, 0x00, 0x00, 0x18])], 'foto.heic', {
       type: 'image/heic',
     });
-    selectPhotos(inputGallery, [
-      createJpeg('pagina-1.jpg'),
-      fakeHeic,
-      createPng('pagina-2.png'),
-    ]);
+    selectPhotos(inputGallery, [createJpeg('pagina-1.jpg'), fakeHeic, createPng('pagina-2.png')]);
     await awaitSignatureRead();
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="notice-selection-booklet"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="notice-selection-booklet"]')?.textContent,
     ).toContain('HEIC/WebP');
 
     // Move page two to the first position.
     (
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-move-page-up-2"]',
-      ) as HTMLButtonElement
+      fixture.nativeElement.querySelector('[data-testid="btn-move-page-up-2"]') as HTMLButtonElement
     ).click();
+    fixture.detectChanges();
+
+    const completePages = fixture.nativeElement.querySelector(
+      '.capture-panel__integrity input',
+    ) as HTMLInputElement;
+    expect(completePages.checked).toBe(false);
+    completePages.click();
     fixture.detectChanges();
 
     // Submit the booklet.
     (
-      fixture.nativeElement.querySelector(
-        '[data-testid="form-capture-booklet"]',
-      ) as HTMLFormElement
+      fixture.nativeElement.querySelector('[data-testid="form-capture-booklet"]') as HTMLFormElement
     ).dispatchEvent(new Event('submit'));
     fixture.detectChanges();
 
@@ -235,9 +330,8 @@ describe('ExamDetailPageComponent', () => {
 
     const form1 = post1.request.body as FormData;
     expect(form1.get('inscripcionId')).toBe(ENROLLMENT_ID);
-    const firstOrderNames = (form1.getAll('paginas') as File[]).map(
-      (f) => f.name,
-    );
+    expect(form1.get('hojasCompletas')).toBe('true');
+    const firstOrderNames = (form1.getAll('paginas') as File[]).map((f) => f.name);
     expect(firstOrderNames).toEqual(['pagina-2.png', 'pagina-1.jpg']);
 
     // Simulate a lost 202 response.
@@ -245,9 +339,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="booklet-without-confirm"]',
-      ),
+      fixture.nativeElement.querySelector('[data-testid="booklet-without-confirm"]'),
     ).not.toBeNull();
 
     // Retry with the same key and page order.
@@ -262,9 +354,10 @@ describe('ExamDetailPageComponent', () => {
       `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
     );
     expect(post2.request.headers.get('Idempotency-Key')).toBe(clave1);
-    const secondOrderNames = (
-      (post2.request.body as FormData).getAll('paginas') as File[]
-    ).map((f) => f.name);
+    expect((post2.request.body as FormData).get('hojasCompletas')).toBe('true');
+    const secondOrderNames = ((post2.request.body as FormData).getAll('paginas') as File[]).map(
+      (f) => f.name,
+    );
     expect(secondOrderNames).toEqual(['pagina-2.png', 'pagina-1.jpg']);
 
     post2.flush(
@@ -292,26 +385,22 @@ describe('ExamDetailPageComponent', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
 
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush({
-        ...QUEUED_DETAIL,
-        estadoReferencia: 'FALLIDA',
-        incidencia: [
-          {
-            codigo: 'DEPENDENCIA_TEMPORAL',
-            mensaje: 'Proveedor temporalmente indisponible.',
-            reintentable: true,
-          },
-        ],
-      });
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush({
+      ...QUEUED_DETAIL,
+      estadoReferencia: 'FALLIDA',
+      incidencia: [
+        {
+          codigo: 'DEPENDENCIA_TEMPORAL',
+          mensaje: 'Proveedor temporalmente indisponible.',
+          reintentable: true,
+        },
+      ],
+    });
     flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`)
       .flush([]);
     fixture.detectChanges();
 
@@ -340,36 +429,22 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     // The 202 updates the state and hides the retry button before the GET completes.
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-reference"]')).toBeNull();
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-retry-reference"]',
-      ),
-    ).toBeNull();
-    expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="state-reference-badge"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="state-reference-badge"]')?.textContent,
     ).toContain('En cola');
 
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush(QUEUED_DETAIL);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush(QUEUED_DETAIL);
     fixture.detectChanges();
 
-    expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-retry-reference"]',
-      ),
-    ).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-reference"]')).toBeNull();
   });
 
   it('preselects the student from the inscripcionId query parameter and opens the original exam statement', () => {
     const createObjectUrlSpy = vi
       .spyOn(URL, 'createObjectURL')
       .mockReturnValue('blob:enunciado-privado');
-    const revokeObjectUrlSpy = vi
-      .spyOn(URL, 'revokeObjectURL')
-      .mockImplementation(() => undefined);
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 
     try {
       const otherId = '10000000-0000-4000-8000-000000000002';
@@ -396,9 +471,7 @@ describe('ExamDetailPageComponent', () => {
         },
       ]);
       httpTesting
-        .expectOne(
-          `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
-        )
+        .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`)
         .flush([]);
       fixture.detectChanges();
 
@@ -422,9 +495,7 @@ describe('ExamDetailPageComponent', () => {
       fixture.detectChanges();
 
       httpTesting
-        .expectOne(
-          `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/enunciado`,
-        )
+        .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/enunciado`)
         .flush(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
       fixture.detectChanges();
 
@@ -455,9 +526,7 @@ describe('ExamDetailPageComponent', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
 
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush(QUEUED_DETAIL);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush(QUEUED_DETAIL);
     flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
@@ -473,9 +542,7 @@ describe('ExamDetailPageComponent', () => {
       },
     ]);
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`)
       .flush([]);
     fixture.detectChanges();
 
@@ -495,17 +562,14 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
     ).toContain('hoja-luis.png');
 
     updates$.next({ type: 'reference' });
     fixture.detectChanges();
 
     // The panel keeps the draft and manually selected student while the GET is pending.
-    const refreshGet = httpTesting.expectOne(
-      `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`,
-    );
+    const refreshGet = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`);
     expect(
       (
         fixture.nativeElement.querySelector(
@@ -514,8 +578,7 @@ describe('ExamDetailPageComponent', () => {
       ).value,
     ).toBe(otherId);
     expect(
-      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
     ).toContain('hoja-luis.png');
 
     // Regaining focus with an active reference keeps the manual refresh active and shows its 503 warning.
@@ -533,22 +596,17 @@ describe('ExamDetailPageComponent', () => {
       ).value,
     ).toBe(otherId);
     expect(
-      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
     ).toContain('hoja-luis.png');
 
     updates$.next({ type: 'reference' });
     fixture.detectChanges();
 
-    const manualGet = httpTesting.expectOne(
-      `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`,
-    );
+    const manualGet = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`);
     window.dispatchEvent(new Event('focus'));
     fixture.detectChanges();
     expect(manualGet.cancelled).toBe(false);
-    httpTesting.expectNone(
-      `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`,
-    );
+    httpTesting.expectNone(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`);
 
     manualGet.flush(
       {
@@ -561,9 +619,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector(
-        '[data-testid="error-refresh-exam"]',
-      )?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="error-refresh-exam"]')?.textContent,
     ).toBeUndefined();
     expect(
       (
@@ -573,8 +629,7 @@ describe('ExamDetailPageComponent', () => {
       ).value,
     ).toBe(otherId);
     expect(
-      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
     ).toContain('hoja-luis.png');
   });
 
@@ -582,29 +637,22 @@ describe('ExamDetailPageComponent', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
 
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush(QUEUED_DETAIL);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush(QUEUED_DETAIL);
     flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([]);
-    httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
-      )
-      .flush(
-        {
-          statusCode: 404,
-          codigo: 'RECURSO_NO_ENCONTRADO',
-          message: 'El examen solicitado no existe.',
-        },
-        { status: 404, statusText: 'Not Found' },
-      );
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`).flush(
+      {
+        statusCode: 404,
+        codigo: 'RECURSO_NO_ENCONTRADO',
+        message: 'El examen solicitado no existe.',
+      },
+      { status: 404, statusText: 'Not Found' },
+    );
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector('[data-testid="booklets-error"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="booklets-error"]')?.textContent,
     ).toContain('El examen solicitado no existe.');
 
     (
@@ -632,8 +680,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector('[data-testid="error-exam-statement"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="error-exam-statement"]')?.textContent,
     ).toContain('El archivo del enunciado no está disponible temporalmente.');
 
     // Use the fallback message when a Blob contains an internal error.
@@ -660,9 +707,8 @@ describe('ExamDetailPageComponent', () => {
     await awaitSignatureRead();
     fixture.detectChanges();
 
-    const errorText = fixture.nativeElement.querySelector(
-      '[data-testid="error-exam-statement"]',
-    )?.textContent as string;
+    const errorText = fixture.nativeElement.querySelector('[data-testid="error-exam-statement"]')
+      ?.textContent as string;
     expect(errorText).not.toContain('ENOENT');
     expect(errorText).toContain('No se pudo abrir el enunciado original');
   });
@@ -674,9 +720,7 @@ describe('ExamDetailPageComponent', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
 
-    httpTesting
-      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
-      .flush(QUEUED_DETAIL);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`).flush(QUEUED_DETAIL);
     flushSection();
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
@@ -692,9 +736,7 @@ describe('ExamDetailPageComponent', () => {
       },
     ]);
     httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`,
-      )
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`)
       .flush([]);
     fixture.detectChanges();
 
@@ -727,9 +769,8 @@ describe('ExamDetailPageComponent', () => {
     await awaitSignatureRead();
     fixture.detectChanges();
 
-    const notice = fixture.nativeElement.querySelector(
-      '[data-testid="notice-selection-booklet"]',
-    )?.textContent as string;
+    const notice = fixture.nativeElement.querySelector('[data-testid="notice-selection-booklet"]')
+      ?.textContent as string;
     expect(notice).toContain('falso.jpg');
     expect(notice).toContain('8 MiB');
 
@@ -740,8 +781,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector('[data-testid="btn-submit-booklet"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="btn-submit-booklet"]')?.textContent,
     ).toContain('Enviando…');
 
     const req1 = httpTesting.expectOne(
@@ -759,9 +799,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     (
-      fixture.nativeElement.querySelector(
-        '[data-testid="btn-move-page-up-2"]',
-      ) as HTMLButtonElement
+      fixture.nativeElement.querySelector('[data-testid="btn-move-page-up-2"]') as HTMLButtonElement
     ).click();
     fixture.detectChanges();
 
@@ -793,8 +831,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
 
     expect(
-      fixture.nativeElement.querySelector('[data-testid="booklet-received"]')
-        ?.textContent,
+      fixture.nativeElement.querySelector('[data-testid="booklet-received"]')?.textContent,
     ).toContain('Recibido (v1)');
     expect(navigateSpy).toHaveBeenCalledWith([
       '/paralelos',
@@ -811,9 +848,7 @@ describe('ExamDetailPageComponent', () => {
     const fixture = TestBed.createComponent(ExamDetailPageComponent);
     fixture.detectChanges();
 
-    const req = httpTesting.expectOne(
-      `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`,
-    );
+    const req = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`);
     fixture.destroy();
 
     expect(req.cancelled).toBe(true);

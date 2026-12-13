@@ -1,0 +1,75 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.assessment {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+h2,
+h3,
+p,
+dd {
+  margin: 0;
+}
+h2,
+h3 {
+  font-family: var(--font-serif);
+}
+h2 {
+  scroll-margin-top: 6rem;
+}
+h2:focus-visible {
+  outline: 2px solid var(--burgundy-pro);
+  outline-offset: 3px;
+}
+.assessment__summary,
+.assessment__item-header,
+.assessment__evidence,
+.assessment__values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+.assessment__summary {
+  background: var(--surface-subtle);
+  padding: 0.75rem;
+  border-radius: var(--radius-sm);
+}
+.assessment__summary div {
+  flex: 1 1 12rem;
+}
+.assessment__summary dd {
+  font-weight: 700;
+}
+.assessment__version {
+  font-size: 0.875rem;
+}
+.assessment__items {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+.assessment__item {
+  display: grid;
+  gap: 0.45rem;
+  border-top: 1px solid var(--rule);
+  padding-block: 0.75rem;
+  min-width: 0;
+}
+.assessment__item-header h3 {
+  font-size: 1.05rem;
+}
+.assessment__values {
+  margin: 0;
+}
+.assessment__values div {
+  min-width: 0;
+}
+.assessment__values dt {
+  font-size: 0.875rem;
+}

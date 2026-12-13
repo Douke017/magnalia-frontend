@@ -30,6 +30,7 @@ export class ReferenceConfirmationService implements ReferenceConfirmationPort {
       ejercicioId: edit.exerciseId,
       referenciaVersionBase: edit.baseVersion,
       pasos: [...edit.steps],
+      ...(edit.resultCriterion === undefined ? {} : { criterioResultado: edit.resultCriterion }),
     };
     const headers: ConfirmarReferenciaFase1Data['headers'] = {
       'Idempotency-Key': edit.idempotencyKey,

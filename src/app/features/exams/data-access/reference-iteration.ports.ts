@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import type { Observable } from 'rxjs';
-import type { Phase1ExamDetail, ReferenceStep } from './exams-contract.types';
+import type { Phase1ExamDetail, ReferenceStep, ResultCriterion } from './exams-contract.types';
 
 export interface ExamScope {
   readonly sectionId: string;
@@ -12,6 +12,7 @@ export interface ReferenceEdit {
   readonly exerciseId: string;
   readonly idempotencyKey: string;
   readonly steps: readonly ReferenceStep[];
+  readonly resultCriterion?: ResultCriterion | null;
 }
 
 export type ReferenceConfirmation =

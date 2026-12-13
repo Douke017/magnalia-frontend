@@ -88,8 +88,8 @@
 
 <ng-template #transcription let-steps>
   <ul>
-    @for (step of steps; track step.pagina + ':' + step.paso) {
-      <li class="transcription-line">
+    @for (step of steps; track stepId(step)) {
+      <li class="transcription-line" [id]="stepId(step)" tabindex="-1">
         @if (step.lectura === 'DUDOSA') {
           <span class="state-badge state-badge--warning">Lectura dudosa</span>
         }

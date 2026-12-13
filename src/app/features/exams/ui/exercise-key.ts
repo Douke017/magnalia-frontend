@@ -1,11 +1,16 @@
 export function exerciseKey(exercise: string): string {
-  // Keep in sync with exerciseKey in the Backend arithmetic comparator.
+  // Match exerciseIdentity in Backend. Original labels still identify evidence rows.
   const label = exercise
     .normalize('NFC')
     .trim()
     .toLowerCase()
     .replace(/^(?:ejercicio|problema|inciso)\s+/u, '');
-  return /^(\d+[a-z]?(?:\.\d+[a-z]?)*)(?:$|\s*[.:)–—-]\s*|\s+)/u.exec(label)?.[1] ?? label;
+  const subpart = /^(\d+(?:\.\d+)*)(?:\s*\(\s*([a-z])\s*\)|\.([a-z]))(?=$|[\s.:)–—-])/u.exec(label);
+  if (subpart) return subpart[1] + (subpart[2] ?? subpart[3]);
+  if (/^\d+(?:\.\d+)*\s*\(\s*(?:\?|[a-z]\s*\?|[a-z](?:\s*[/,]\s*[a-z])+)\s*\)/u.test(label)) {
+    return label;
+  }
+  return /^(\d+[a-z]?(?:\.\d+[a-z]?)*)(?=$|[\s.:)–—-])/u.exec(label)?.[1] ?? label;
 }
 
 export function exerciseParent(key: string): string | undefined {
