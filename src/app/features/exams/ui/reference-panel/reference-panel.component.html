@@ -3,7 +3,13 @@
     <h2 id="solucion-referencia" tabindex="-1">Solución de referencia</h2>
     <p>{{ entries().length }} {{ entries().length === 1 ? 'ejercicio' : 'ejercicios' }}</p>
     @if (confirmed()) {
-      <p role="status">Puntaje del ejercicio guardado.</p>
+      <p role="status">
+        {{
+          confirmedAllWeights()
+            ? 'Todas las ponderaciones por ejercicio quedaron completas.'
+            : 'Puntaje del ejercicio guardado.'
+        }}
+      </p>
     }
   </header>
 
@@ -20,6 +26,14 @@
           Asignado: {{ assignedWeightTotal() }} de {{ examMax }} pts.
         }
       </p>
+      <progress
+        class="weights-banner__progress"
+        [value]="assignedWeightCount()"
+        [max]="scoreableEntries().length"
+        [attr.aria-label]="
+          assignedWeightCount() + ' de ' + scoreableEntries().length + ' ejercicios ponderados'
+        "
+      ></progress>
       @if (exam().referenciaVersion) {
         <div class="actions">
           @for (missing of missingWeightEntries(); track missing.anchor) {
@@ -159,59 +173,66 @@
           <app-math-expression [expression]="expected" />
         </p>
       }
-      <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
-        <legend>Puntaje máximo del ejercicio</legend>
-        <label>
-          Puntos
-          <input
-            #maximumInput
-            type="text"
-            inputmode="decimal"
-            placeholder="Ej.: 4 o 2,5"
-            [value]="maximumDraft()"
-            [attr.aria-invalid]="maximumError() ? 'true' : null"
-            [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
-            (input)="updateMaximum(maximumInput.value)"
-          />
-        </label>
-        @if (maximumError()) {
-          <p id="criterion-maximum-error" role="alert">
-            Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
-            ejemplo 1,5.
-          </p>
+      <form (submit)="$event.preventDefault(); confirm()">
+        <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
+          <legend>Puntaje máximo del ejercicio</legend>
+          <label>
+            Puntos
+            <input
+              #maximumInput
+              type="text"
+              inputmode="decimal"
+              placeholder="Ej.: 4 o 2,5"
+              [value]="maximumDraft()"
+              [attr.aria-invalid]="maximumError() ? 'true' : null"
+              [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
+              (input)="updateMaximum(maximumInput.value)"
+            />
+          </label>
+          @if (maximumError()) {
+            <p id="criterion-maximum-error" role="alert">
+              Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
+              ejemplo 1,5.
+            </p>
+          }
+          @if (criterionConflict()) {
+            <p role="alert">
+              El puntaje también cambió en otra sesión. Elige qué valor conservar.
+            </p>
+            <div class="actions">
+              <button type="button" (click)="resolveCriterion(false)">
+                Conservar valor actual
+              </button>
+              <button type="button" (click)="resolveCriterion(true)">Conservar mi valor</button>
+            </div>
+          }
+        </fieldset>
+        @if (message()) {
+          <p role="alert">{{ message() }}</p>
         }
-        @if (criterionConflict()) {
-          <p role="alert">
-            El puntaje también cambió en otra sesión. Elige qué valor conservar.
-          </p>
-          <div class="actions">
-            <button type="button" (click)="resolveCriterion(false)">
-              Conservar valor actual
-            </button>
-            <button type="button" (click)="resolveCriterion(true)">Conservar mi valor</button>
-          </div>
-        }
-      </fieldset>
-      @if (message()) {
-        <p role="alert">{{ message() }}</p>
-      }
-      <div class="actions">
-        <button
-          type="button"
-          class="primary"
-          [disabled]="
-            !available ||
-            saving() ||
-            conflicting() ||
-            criterionConflict() ||
-            maximumError()
-          "
-          (click)="confirm()"
-        >
-          {{ saving() ? 'Guardando…' : 'Guardar' }}
-        </button>
-        <button type="button" [disabled]="saving()" (click)="cancel()">Cancelar</button>
-      </div>
+        <div class="actions">
+          <button
+            type="submit"
+            class="primary"
+            [disabled]="
+              !available ||
+              saving() ||
+              conflicting() ||
+              criterionConflict() ||
+              maximumError()
+            "
+          >
+            {{
+              saving()
+                ? 'Guardando…'
+                : hasNextMissingWeight()
+                  ? 'Guardar y siguiente'
+                  : 'Guardar'
+            }}
+          </button>
+          <button type="button" [disabled]="saving()" (click)="cancel()">Cancelar</button>
+        </div>
+      </form>
     </section>
   }
 </ng-template>

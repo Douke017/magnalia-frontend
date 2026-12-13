@@ -208,6 +208,16 @@
         </div>
       }
 
+      @if (referenceUpdatedAfterEvaluation()) {
+        <div role="status" class="notice-warning" data-testid="notice-reference-updated">
+          <p class="issue-notice__title">Ponderaciones actualizadas en el examen</p>
+          <p class="issue-notice__text">
+            Los puntajes del examen cambiaron después de revisar este cuadernillo. Los resultados
+            mostrados corresponden a la configuración vigente cuando se procesó.
+          </p>
+        </div>
+      }
+
       @if (download.type === 'error' || download.type === 'pending') {
         <p role="alert" class="notice-issue" data-testid="error-download-report">
           {{ download.message }}

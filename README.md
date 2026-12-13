@@ -17,13 +17,30 @@ npm run contract:generate  # regenerar tipos desde contracts/openapi.json
 
 ## Configuración por entorno (12-Factor)
 
-- **Mismo origen (por defecto, Docker/Nginx o proxy local):** `MAGNALIA_API_URL` vacío → todas las llamadas usan `/api/...`.
-- **Origen separado (AWS Amplify Hosting):** define `MAGNALIA_API_URL=https://api.tu-dominio.com` en las variables de entorno de Amplify. El paso `npm run config:runtime` genera `public/runtime-config.js` durante el build sin modificar código fuente.
+- **Mismo origen (recomendado — AWS Amplify Rewrite Proxy, Docker/Nginx o proxy local):** deja `MAGNALIA_API_URL` vacío → todas las llamadas usan `/api/...` en el mismo origen HTTPS (mantiene cookies `HttpOnly; SameSite=Lax` compatibles con Safari/iOS, Android y escritorio).
+- **Origen separado:** si prefieres llamar al backend directamente sin proxy, define `MAGNALIA_API_URL=https://api.tu-dominio.com` en las variables de entorno de Amplify. El paso `npm run config:runtime` genera `public/runtime-config.js` durante el build sin modificar código fuente.
 
 ## Despliegue
 
 ### AWS Amplify Hosting
-El archivo `amplify.yml` configura automáticamente Node 22, `npm ci`, `npm run config:runtime`, `npm run build`, la salida `dist/frontend/browser` y cabeceras `no-cache` para la PWA. Añade la regla de rewrite SPA (`200`) hacia `/index.html` en Amplify Hosting.
+El archivo `amplify.yml` configura automáticamente Node 22, `npm ci`, `npm run config:runtime`, `npm run build`, la salida `dist/frontend/browser` y cabeceras `no-cache` para la PWA.
+
+En **Amplify Hosting → Rewrites and redirects**, configura estas dos reglas **en este orden exacto** (el destino del proxy debe usar HTTPS, por ejemplo Caddy):
+
+```json
+[
+  {
+    "source": "/api/<*>",
+    "target": "https://api.tu-dominio.com/api/<*>",
+    "status": "200"
+  },
+  {
+    "source": "</^[^.]+$|\\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webmanifest)$)([^.]+$)/>",
+    "target": "/index.html",
+    "status": "200"
+  }
+]
+```
 
 ### Docker / Nginx
 ```bash

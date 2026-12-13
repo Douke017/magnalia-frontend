@@ -95,6 +95,17 @@ export class BookletTrackingPageComponent implements OnInit {
     );
   });
 
+  protected readonly referenceUpdatedAfterEvaluation = computed(() => {
+    const detail = this.store.detail();
+    const exam = this.store.exam();
+    if (detail.type !== 'loaded' || !exam?.referenciaVersion) return false;
+    const comparedVersion =
+      detail.booklet.referenciaComparada?.referenciaVersion ??
+      detail.booklet.valoracionPorResultado?.referenciaVersion ??
+      null;
+    return comparedVersion !== null && comparedVersion !== exam.referenciaVersion;
+  });
+
   protected readonly sections = computed(() => {
     const detail = this.store.detail();
     if (detail.type !== 'loaded') return [];

@@ -99,6 +99,7 @@ export class ReferencePanelComponent {
   protected readonly saving = signal(false);
   protected readonly message = signal('');
   protected readonly confirmed = signal(false);
+  protected readonly confirmedAllWeights = signal(false);
   protected readonly available = this.confirmation !== null;
   protected readonly entries = computed<readonly ExerciseEntry[]>(() => {
     const reference = this.exam().referencia;
@@ -118,6 +119,14 @@ export class ReferencePanelComponent {
       (entry) => entry.exercise.criterioResultado?.puntajeMaximo == null,
     ),
   );
+  protected readonly assignedWeightCount = computed(
+    () => this.scoreableEntries().length - this.missingWeightEntries().length,
+  );
+  protected readonly hasNextMissingWeight = computed(() => {
+    const editingId = this.draft()?.entry.exercise.ejercicioId;
+    if (!editingId) return false;
+    return this.missingWeightEntries().some((entry) => entry.exercise.ejercicioId !== editingId);
+  });
   protected readonly assignedWeightTotal = computed(() => {
     const sum = this.scoreableEntries().reduce(
       (total, entry) => total + (entry.exercise.criterioResultado?.puntajeMaximo ?? 0),
@@ -182,6 +191,7 @@ export class ReferencePanelComponent {
     const version = this.exam().referenciaVersion;
     if (!version || !entry.scoreable || this.draft()) return;
     this.confirmed.set(false);
+    this.confirmedAllWeights.set(false);
     this.message.set('');
     this.attempt = undefined;
     this.maximumDraft.set(formatMaximumDraft(entry.exercise.criterioResultado));
@@ -311,11 +321,43 @@ export class ReferencePanelComponent {
             this.message.set('No se pudo guardar el puntaje. Conservamos tu valor.');
             return;
           }
+          const wasMissingWeight = draft.entry.exercise.criterioResultado?.puntajeMaximo == null;
           this.currentExam.emit(result.exam);
           if (result.type === 'confirmed') {
-            this.draft.set(null);
+            this.attempt = undefined;
             this.confirmed.set(true);
-            this.focusEditButton(draft.entry.anchor);
+            const parentKeys = new Set(result.exam.referencia.map(({ clavePadre }) => clavePadre));
+            const remainingMissing = result.exam.referencia
+              .filter(
+                (exercise) =>
+                  !parentKeys.has(exercise.claveEjercicio) &&
+                  exercise.criterioResultado?.puntajeMaximo == null,
+              )
+              .map((exercise): ExerciseEntry => ({
+                anchor: 'ejercicio-' + exercise.ejercicioId,
+                label: exerciseDisplayLabel(exercise.ejercicio),
+                exercise,
+                scoreable: true,
+              }));
+            const nextMissing = wasMissingWeight
+              ? remainingMissing.find(
+                  (entry) => entry.exercise.ejercicioId !== draft.entry.exercise.ejercicioId,
+                )
+              : undefined;
+            if (nextMissing && result.exam.referenciaVersion) {
+              this.confirmedAllWeights.set(false);
+              this.maximumDraft.set('');
+              this.criterionConflict.set(false);
+              this.draft.set({
+                entry: nextMissing,
+                baseVersion: result.exam.referenciaVersion,
+              });
+              this.focusMaximumInput();
+            } else {
+              this.confirmedAllWeights.set(wasMissingWeight && remainingMissing.length === 0);
+              this.draft.set(null);
+              this.focusEditButton(draft.entry.anchor);
+            }
           }
         },
         error: (error: unknown) => {

@@ -145,7 +145,7 @@ describe('ReferencePanelComponent', () => {
     maximum.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    click('Guardar');
+    click('Guardar y siguiente');
     expect(confirm).toHaveBeenCalledExactlyOnceWith(SCOPE, {
       baseVersion: BASE_VERSION,
       exerciseId: 'exercise-1',
@@ -163,7 +163,7 @@ describe('ReferencePanelComponent', () => {
     expect(element.textContent).not.toContain('Untrusted technical message');
 
     resetResponse();
-    click('Guardar');
+    click('Guardar y siguiente');
     expect(confirm.mock.calls[1]).toEqual(confirm.mock.calls[0]);
 
     const revised = structuredClone(EXAM);
@@ -175,7 +175,7 @@ describe('ReferencePanelComponent', () => {
     response().next({ type: 'confirmed', exam: revised });
     response().complete();
     fixture.detectChanges();
-    expect(element.querySelector('.criterion-fields')).toBeNull();
+    expect(element.querySelector('.editor h4')?.textContent).toContain('Ejercicio 3a');
     expect(element.textContent).toContain('4 puntos');
   });
 
@@ -194,10 +194,10 @@ describe('ReferencePanelComponent', () => {
     fixture.componentRef.setInput('exam', latest);
     fixture.detectChanges();
     click('Aplicar a los datos actuales');
-    click('Guardar');
+    click('Guardar y siguiente');
     expect(confirm).not.toHaveBeenCalled();
     click('Conservar mi valor');
-    click('Guardar');
+    click('Guardar y siguiente');
     expect(confirm).toHaveBeenCalledWith(
       SCOPE,
       expect.objectContaining({
@@ -256,7 +256,7 @@ describe('ReferencePanelComponent', () => {
     maximum.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    click('Guardar');
+    click('Guardar y siguiente');
     if (points === undefined) {
       expect(confirm).not.toHaveBeenCalled();
       expect(maximum.getAttribute('aria-invalid')).toBe('true');
