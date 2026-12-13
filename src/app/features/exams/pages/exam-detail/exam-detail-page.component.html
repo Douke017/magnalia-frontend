@@ -207,6 +207,19 @@
     <app-reference-panel [exam]="exam" [scope]="scope()"
       (openStatement)="store.openExamStatement()" (currentExam)="store.applyReferenceVersion($event)" />
 
+    @if (missingWeightsCount(); as missingCount) {
+      <div role="status" class="notice-warning" data-testid="capture-missing-weights-reminder">
+        <p class="issue-notice__title">
+          Aún faltan ponderaciones en {{ missingCount }}
+          {{ missingCount === 1 ? 'ejercicio' : 'ejercicios' }}
+        </p>
+        <p class="issue-notice__text">
+          Puedes subir cuadernillos ahora, pero conviene asignar los puntajes arriba primero para
+          emitir la calificación orientativa.
+        </p>
+      </div>
+    }
+
     <div class="exam-detail__grid">
       <app-booklet-capture-panel id="capturar-cuadernillo" tabindex="-1"
         [sectionId]="sectionId()"

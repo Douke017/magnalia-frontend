@@ -101,27 +101,31 @@
               >
             }
           </div>
-          @if (!booklet.valoracionPorResultado) {
-            <p class="booklet-summary__estimate">
-              @if (booklet.puntajeEstimado !== null) {
-                Estimación orientativa ·
-                <strong>{{
-                  booklet.puntajeMaximo === null
-                    ? formatPoints(booklet.puntajeEstimado) + ' puntos'
-                    : formatPoints(booklet.puntajeEstimado) +
-                      ' de ' +
-                      formatPoints(booklet.puntajeMaximo) +
-                      ' puntos'
-                }}</strong>
-              } @else {
-                <strong>{{
-                  booklet.estado === 'LISTO' && !booklet.incidencia.length
-                    ? 'Sin estimación'
-                    : 'Por revisar'
-                }}</strong>
-              }
-            </p>
-          }
+          <p class="booklet-summary__estimate" data-testid="booklet-header-estimate">
+            @if (booklet.puntajeEstimado !== null) {
+              Estimación orientativa ·
+              <strong>{{
+                maximumScore === null
+                  ? formatPoints(booklet.puntajeEstimado) + ' puntos'
+                  : formatPoints(booklet.puntajeEstimado) +
+                    ' de ' +
+                    formatPoints(maximumScore) +
+                    ' puntos'
+              }}</strong>
+            } @else if (booklet.valoracionPorResultado?.subtotal; as subtotal) {
+              Subtotal parcial ·
+              <strong>
+                {{ formatPoints(subtotal.puntos) }} de {{ formatPoints(subtotal.puntajeMaximo) }}
+                puntos
+              </strong>
+            } @else {
+              <strong>{{
+                booklet.estado === 'LISTO' && !booklet.incidencia.length
+                  ? 'Sin estimación'
+                  : 'Por revisar'
+              }}</strong>
+            }
+          </p>
         </div>
       </header>
 

@@ -92,6 +92,19 @@ export class ExamDetailPageComponent implements OnInit {
     return REFERENCE_STATUS_DISPLAY[state.exam.estadoReferencia];
   });
 
+  protected readonly missingWeightsCount = computed(() => {
+    const state = this.store.exam();
+    if (state.type !== 'loaded' || state.exam.estadoReferencia !== 'LISTA') {
+      return 0;
+    }
+    const parentKeys = new Set(state.exam.referencia.map(({ clavePadre }) => clavePadre));
+    return state.exam.referencia.filter(
+      (exercise) =>
+        !parentKeys.has(exercise.claveEjercicio) &&
+        exercise.criterioResultado?.puntajeMaximo == null,
+    ).length;
+  });
+
   protected readonly bookletItems = computed<
     readonly BookletListItem[]
   >(() => {
