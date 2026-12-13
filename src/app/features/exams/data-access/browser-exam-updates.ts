@@ -5,7 +5,7 @@ import type {
   SeguirExamenFase1Data,
 } from '../../../core/contracts/openapi.generated';
 import type { ExamScope, ExamUpdate, ExamUpdatesPort } from './reference-iteration.ports';
-import { getApiBaseUrl, resolveApiUrl } from '../../../core/config/api-url';
+import { getApiBaseUrl, getBearerSessionToken, resolveApiUrl } from '../../../core/config/api-url';
 
 interface EventStreamContract {
   readonly path: (scope: ExamScope) => string;
@@ -28,6 +28,10 @@ export function createBrowserExamUpdates(contract: EventStreamContract): ExamUpd
         if (address.origin !== expectedOrigin || !address.pathname.startsWith('/api/')) {
           subscriber.error(new Error('The exam event stream must use the configured API origin'));
           return;
+        }
+        const bearerToken = configuredBase ? getBearerSessionToken() : null;
+        if (bearerToken) {
+          address.searchParams.set('sesion', bearerToken);
         }
         const stream = new EventSource(address.href, { withCredentials: true });
         stream.addEventListener('open', () => subscriber.next({ type: 'reconnected' }));

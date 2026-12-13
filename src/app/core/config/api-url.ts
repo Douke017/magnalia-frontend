@@ -1,13 +1,46 @@
 import type { HttpInterceptorFn } from '@angular/common/http';
+import { LOGOUT_PENDING_STORAGE_KEY } from '../auth/logout-pending-storage.token';
 
 interface MagnaliaRuntimeConfig {
   readonly apiBaseUrl?: string;
 }
 
+const BEARER_SESSION_STORAGE_KEY = 'magnalia.session.bearer';
+
 export function getApiBaseUrl(): string {
   const raw = (globalThis as { __MAGNALIA_CONFIG__?: MagnaliaRuntimeConfig }).__MAGNALIA_CONFIG__
     ?.apiBaseUrl;
   return typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
+}
+
+export function captureSessionTokenFromHash(): string | null {
+  try {
+    const loc = globalThis.location;
+    if (loc?.hash?.startsWith('#sesion=')) {
+      const token = decodeURIComponent(loc.hash.slice('#sesion='.length)).trim();
+      if (token) {
+        globalThis.sessionStorage?.setItem(BEARER_SESSION_STORAGE_KEY, token);
+        globalThis.sessionStorage?.removeItem(LOGOUT_PENDING_STORAGE_KEY);
+      }
+      globalThis.history?.replaceState(null, '', `${loc.pathname}${loc.search}`);
+      return token || null;
+    }
+    return globalThis.sessionStorage?.getItem(BEARER_SESSION_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getBearerSessionToken(): string | null {
+  return captureSessionTokenFromHash();
+}
+
+export function clearBearerSessionToken(): void {
+  try {
+    globalThis.sessionStorage?.removeItem(BEARER_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore restricted storage environments.
+  }
 }
 
 export function resolveApiUrl(path: string): string {
@@ -20,8 +53,14 @@ export function resolveApiUrl(path: string): string {
 
 export const apiBaseUrlInterceptor: HttpInterceptorFn = (req, next) => {
   const resolved = resolveApiUrl(req.url);
-  if (resolved === req.url) {
+  const token = getApiBaseUrl() ? getBearerSessionToken() : null;
+  if (resolved === req.url && !token) {
     return next(req);
   }
-  return next(req.clone({ url: resolved }));
+  return next(
+    req.clone({
+      url: resolved,
+      ...(token ? { setHeaders: { Authorization: `Bearer ${token}` } } : {}),
+    }),
+  );
 };

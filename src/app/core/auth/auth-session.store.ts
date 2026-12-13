@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { AuthApiService } from './auth-api.service';
+import { captureSessionTokenFromHash, clearBearerSessionToken } from '../config/api-url';
 import { LOGOUT_PENDING_STORAGE } from './logout-pending-storage.token';
 
 export type LogoutState = 'idle' | 'logging-out' | 'error';
@@ -17,7 +18,7 @@ export class AuthSessionStore {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly _logoutState = signal<LogoutState>(
-    this.pendingStorage.hasPendingLogout() ? 'error' : 'idle',
+    !captureSessionTokenFromHash() && this.pendingStorage.hasPendingLogout() ? 'error' : 'idle',
   );
 
   readonly logoutState = this._logoutState.asReadonly();
@@ -54,6 +55,7 @@ export class AuthSessionStore {
       next: (response) => {
         if (response.status === 204) {
           this.pendingStorage.clearPendingLogout();
+          clearBearerSessionToken();
           void this.router
             .navigate(['/login'], {
               queryParams: { motivo: 'cerrada' },
@@ -70,6 +72,7 @@ export class AuthSessionStore {
       error: (err: unknown) => {
         if (err instanceof HttpErrorResponse && err.status === 401) {
           this.pendingStorage.clearPendingLogout();
+          clearBearerSessionToken();
           void this.router
             .navigate(['/login'], {
               queryParams: { motivo: 'sesion' },
@@ -88,6 +91,7 @@ export class AuthSessionStore {
 
   redirectOnUnauthorized(): void {
     this.pendingStorage.clearPendingLogout();
+    clearBearerSessionToken();
     this._logoutState.set('idle');
     void this.router.navigate(['/login'], {
       queryParams: { motivo: 'sesion' },
