@@ -44,51 +44,13 @@ interface ExerciseDraft {
   readonly entry: ExerciseEntry;
 }
 
-interface CriterionDraft {
-  readonly expected: string;
-  readonly maximum: string;
-}
-
-const MAX_EXPECTED_RESULT_LENGTH = 512;
-
-function toPlainExpectedText(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^\$\$([\s\S]+)\$\$$/u, '$1')
-    .replace(/^\$([\s\S]+)\$$/u, '$1')
-    .replace(/^\\\(([\s\S]+)\\\)$/u, '$1')
-    .replace(/^\\\[([\s\S]+)\\\]$/u, '$1')
-    .replace(/\\(?:left|right)\s*([()[\]|.]|\\[{}])/gu, (_, d: string) =>
-      d === '.' ? '' : d.replace(/^\\/u, ''),
-    )
-    .replace(/\\(?:d|t)?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/gu, '($1)/($2)')
-    .replace(/\\sqrt\s*\{([^{}]+)\}/gu, 'sqrt($1)')
-    .replace(/\\(?:text|mathrm|operatorname)\s*\{([^{}]*)\}/gu, '$1')
-    .replace(/\\mathbb\s*\{([A-Z])\}/gu, '$1')
-    .replace(/\\cdot\b/gu, '·')
-    .replace(/\\times\b/gu, '×')
-    .replace(/\\pm\b/gu, '±')
-    .replace(/\\leq?\b/gu, '≤')
-    .replace(/\\geq?\b/gu, '≥')
-    .replace(/\\neq?\b/gu, '≠')
-    .replace(/\\infty\b/gu, '∞')
-    .replace(/\\to\b|\\rightarrow\b/gu, '→')
-    .replace(/\\setminus\b/gu, '\\')
-    .replace(/\\in\b/gu, '∈')
-    .replace(/\\([{}%])/gu, '$1')
-    .replace(/\s+/gu, ' ')
-    .trim();
-}
-
-function toCriterionDraft(criterion?: ResultCriterion | null): CriterionDraft {
-  return {
-    expected: criterion?.resultadoEsperado ? toPlainExpectedText(criterion.resultadoEsperado) : '',
-    maximum:
-      criterion?.puntajeMaximo?.toLocaleString('en-US', {
-        useGrouping: false,
-        maximumSignificantDigits: 17,
-      }) ?? '',
-  };
+function formatMaximumDraft(criterion?: ResultCriterion | null): string {
+  return (
+    criterion?.puntajeMaximo?.toLocaleString('en-US', {
+      useGrouping: false,
+      maximumSignificantDigits: 17,
+    }) ?? ''
+  );
 }
 
 function parseCriterionMaximum(text: string): number | null | undefined {
@@ -99,11 +61,11 @@ function parseCriterionMaximum(text: string): number | null | undefined {
   return maximum > 0 && maximum <= EXAM_LIMITS.MAX_ALLOWED_SCORE ? maximum : undefined;
 }
 
-function criterionDraftKey(draft: CriterionDraft): string {
-  const expected = draft.expected.trim();
-  const maximum = draft.maximum.trim().replace(',', '.');
-  if (!expected && !maximum) return '';
-  return JSON.stringify([expected, maximum]);
+function resolvedExpectedResult(exercise: ReferenceExercise): string {
+  const existing = exercise.criterioResultado?.resultadoEsperado?.trim();
+  if (existing) return existing;
+  const lastStep = exercise.pasos.at(-1)?.latex?.trim() ?? '';
+  return lastStep.slice(0, 512);
 }
 
 @Component({
@@ -123,21 +85,16 @@ export class ReferencePanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
-  private readonly expectedInput = viewChild<ElementRef<HTMLInputElement>>('expectedInput');
   private readonly maximumInput = viewChild<ElementRef<HTMLInputElement>>('maximumInput');
   private attempt: { fingerprint: string; key: string } | undefined;
 
   private readonly logout$ = toObservable(this.auth.hideAcademicContent).pipe(filter(Boolean));
 
   protected readonly draft = signal<ExerciseDraft | null>(null);
-  protected readonly criterion = signal(toCriterionDraft());
+  protected readonly maximumDraft = signal('');
   protected readonly maximumError = computed(
-    () => parseCriterionMaximum(this.criterion().maximum) === undefined,
+    () => parseCriterionMaximum(this.maximumDraft()) === undefined,
   );
-  protected readonly expectedMissingError = computed(() => {
-    const { expected, maximum } = this.criterion();
-    return Boolean(maximum.trim()) && !expected.trim();
-  });
   protected readonly criterionConflict = signal(false);
   protected readonly saving = signal(false);
   protected readonly message = signal('');
@@ -211,8 +168,8 @@ export class ReferencePanelComponent {
     return this.entries().find((entry) => entry.exercise.ejercicioId === id);
   });
 
-  protected formatExpectedDisplay(value: string): string {
-    return toPlainExpectedText(value);
+  protected expectedResultFor(entry: ExerciseEntry): string {
+    return resolvedExpectedResult(entry.exercise);
   }
 
   protected readingEntry(entry: ExerciseEntry): boolean {
@@ -221,25 +178,22 @@ export class ReferencePanelComponent {
     return (this.conflicting() ? this.latestEntry()?.anchor : draft.entry.anchor) === entry.anchor;
   }
 
-  protected editCriterion(entry: ExerciseEntry, focusTarget: 'expected' | 'maximum' = 'expected'): void {
+  protected editWeight(entry: ExerciseEntry): void {
     const version = this.exam().referenciaVersion;
     if (!version || !entry.scoreable || this.draft()) return;
     this.confirmed.set(false);
     this.message.set('');
     this.attempt = undefined;
-    this.criterion.set(toCriterionDraft(entry.exercise.criterioResultado));
+    this.maximumDraft.set(formatMaximumDraft(entry.exercise.criterioResultado));
     this.criterionConflict.set(false);
     this.draft.set({ entry, baseVersion: version });
-    this.focusInput(focusTarget);
+    this.focusMaximumInput();
   }
 
-  private focusInput(target: 'expected' | 'maximum'): void {
+  private focusMaximumInput(): void {
     afterNextRender(
       () => {
-        const element =
-          target === 'maximum'
-            ? this.maximumInput()?.nativeElement
-            : this.expectedInput()?.nativeElement;
+        const element = this.maximumInput()?.nativeElement;
         if (element) {
           element.scrollIntoView?.({ block: 'center' });
           element.focus();
@@ -275,46 +229,30 @@ export class ReferencePanelComponent {
     const entry = this.latestEntry();
     const baseVersion = this.exam().referenciaVersion;
     if (!draft || !entry || !baseVersion || !this.conflicting() || this.saving()) return;
-    if (!entry.scoreable) {
-      this.criterion.set(toCriterionDraft());
-      this.criterionConflict.set(false);
-    } else {
-      const baseCriterion = criterionDraftKey(
-        toCriterionDraft(draft.entry.exercise.criterioResultado),
-      );
-      const newCriterion = toCriterionDraft(entry.exercise.criterioResultado);
-      const newKey = criterionDraftKey(newCriterion);
-      const localKey = criterionDraftKey(this.criterion());
-      if (localKey === baseCriterion && !this.criterionConflict()) this.criterion.set(newCriterion);
-      this.criterionConflict.set(
-        localKey !== newKey &&
-          (this.criterionConflict() || (localKey !== baseCriterion && newKey !== baseCriterion)),
-      );
+    const baseMax = formatMaximumDraft(draft.entry.exercise.criterioResultado);
+    const newMax = formatMaximumDraft(entry.exercise.criterioResultado);
+    const localMax = this.maximumDraft().trim().replace(',', '.');
+    if (localMax === baseMax && !this.criterionConflict()) {
+      this.maximumDraft.set(newMax);
     }
+    this.criterionConflict.set(
+      localMax !== newMax &&
+        (this.criterionConflict() || (localMax !== baseMax && newMax !== baseMax)),
+    );
     this.draft.set({ entry, baseVersion });
     this.message.set('');
-    this.focusInput('maximum');
+    this.focusMaximumInput();
   }
 
-  protected updateCriterion(field: keyof CriterionDraft, value: string): void {
-    this.criterion.update((criterion) => ({ ...criterion, [field]: value }));
+  protected updateMaximum(value: string): void {
+    this.maximumDraft.set(value);
   }
 
   protected resolveCriterion(keepLocal: boolean): void {
     if (!keepLocal) {
-      this.criterion.set(toCriterionDraft(this.draft()?.entry.exercise.criterioResultado));
+      this.maximumDraft.set(formatMaximumDraft(this.draft()?.entry.exercise.criterioResultado));
     }
     this.criterionConflict.set(false);
-  }
-
-  private buildCriterion(draft: CriterionDraft): ResultCriterion | null | undefined {
-    const expected = draft.expected.trim();
-    const maximum = parseCriterionMaximum(draft.maximum);
-    if (!expected && maximum === null) return null;
-    if (!expected || expected.length > MAX_EXPECTED_RESULT_LENGTH || maximum === undefined) {
-      return undefined;
-    }
-    return { resultadoEsperado: expected, puntajeMaximo: maximum };
   }
 
   protected confirm(): void {
@@ -325,17 +263,18 @@ export class ReferencePanelComponent {
       this.conflicting() ||
       this.criterionConflict() ||
       this.maximumError() ||
-      this.expectedMissingError() ||
       this.saving() ||
       this.auth.hideAcademicContent()
     )
       return;
-    const criterion = this.criterion();
-    const resultCriterion = this.buildCriterion(criterion);
-    if (resultCriterion === undefined) {
-      this.message.set('Revisa el resultado esperado y el puntaje máximo.');
+    const maximum = parseCriterionMaximum(this.maximumDraft());
+    const expected = resolvedExpectedResult(draft.entry.exercise);
+    if (maximum === undefined || (maximum !== null && !expected)) {
+      this.message.set('Revisa el puntaje máximo ingresado.');
       return;
     }
+    const resultCriterion: ResultCriterion | null =
+      expected ? { resultadoEsperado: expected, puntajeMaximo: maximum } : null;
     const scope = this.scope();
     const edit = {
       baseVersion: draft.baseVersion,
@@ -369,7 +308,7 @@ export class ReferencePanelComponent {
             !result.exam.referenciaVersion ||
             result.exam.referenciaVersion === draft.baseVersion
           ) {
-            this.message.set('No se pudo guardar el cambio. Conservamos tus datos.');
+            this.message.set('No se pudo guardar el puntaje. Conservamos tu valor.');
             return;
           }
           this.currentExam.emit(result.exam);
@@ -386,12 +325,12 @@ export class ReferencePanelComponent {
           }
           const { status, code } = readHttpError(error);
           if (status === 400) {
-            this.message.set('Revisa el resultado esperado y el puntaje máximo.');
+            this.message.set('Revisa el puntaje máximo ingresado.');
           } else if (code === 'REFERENCIA_NO_DISPONIBLE' || code === 'CLAVE_REUTILIZADA') {
             if (code === 'CLAVE_REUTILIZADA') this.attempt = undefined;
             this.message.set('No se pudo guardar con la referencia actual. Intenta de nuevo.');
           } else {
-            this.message.set('No se pudo guardar el cambio. Conservamos tus datos.');
+            this.message.set('No se pudo guardar el puntaje. Conservamos tu valor.');
           }
         },
       });

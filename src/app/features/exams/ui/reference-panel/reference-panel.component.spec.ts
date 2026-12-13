@@ -24,7 +24,10 @@ const EXAM: Phase1ExamDetail = {
   referencia: [
     {
       ejercicioId: 'exercise-1',
-      criterioResultado: null,
+      criterioResultado: {
+        resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
+        puntajeMaximo: null,
+      },
       claveEjercicio: '1',
       clavePadre: null,
       ejercicio: '1',
@@ -35,7 +38,7 @@ const EXAM: Phase1ExamDetail = {
     },
     {
       ejercicioId: 'exercise-3a',
-      criterioResultado: null,
+      criterioResultado: { resultadoEsperado: 'x = 2', puntajeMaximo: null },
       claveEjercicio: '3a',
       clavePadre: '3',
       ejercicio: '3a',
@@ -109,7 +112,7 @@ describe('ReferencePanelComponent', () => {
     };
   }
 
-  it('normalizes exercise labels consistently without showing version UUIDs or step editors', () => {
+  it('normalizes exercise labels, renders expected result as read-only math, and hides version UUIDs', () => {
     const { element, click } = mount();
     const buttons = [...element.querySelectorAll('nav button')];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
@@ -120,7 +123,8 @@ describe('ReferencePanelComponent', () => {
       'Ejercicio 5a',
     ]);
     expect(element.textContent).not.toContain(BASE_VERSION);
-    expect(element.textContent).not.toContain('Versión vigente');
+    expect(element.textContent).not.toContain('\\circ');
+    expect(element.textContent).not.toContain('\\frac');
     expect(element.querySelector('app-equation-editor')).toBeNull();
     click('Ejercicio 3b', 'nav button');
     expect(element.querySelector('nav [aria-current="location"]')).toBe(buttons[2]);
@@ -129,14 +133,14 @@ describe('ReferencePanelComponent', () => {
     expect(element.querySelector('munder')).not.toBeNull();
   });
 
-  it('saves plain expected result and weight while preserving steps untouched', () => {
+  it('edits only the exercise weight while displaying the expected result read-only', () => {
     const { element, click, confirm, response, resetResponse, fixture } = mount();
-    click('Asignar puntaje', '[aria-label="Editar puntaje y resultado de Ejercicio 1"]');
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
     expect(element.querySelector('app-equation-editor')).toBeNull();
-    const [expected, maximum] =
-      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
-    expected.value = 'x = 1/2';
-    expected.dispatchEvent(new Event('input'));
+    const inputs = element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
+    expect(inputs).toHaveLength(1);
+    const maximum = inputs[0];
+    expect(element.textContent).not.toContain('\\circ');
     maximum.value = '4';
     maximum.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -148,14 +152,14 @@ describe('ReferencePanelComponent', () => {
       idempotencyKey: expect.any(String),
       steps: EXAM.referencia[0].pasos,
       resultCriterion: {
-        resultadoEsperado: 'x = 1/2',
+        resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
         puntajeMaximo: 4,
       },
     });
 
     response().error(new Error('Untrusted technical message'));
     fixture.detectChanges();
-    expect(element.textContent).toContain('Conservamos tus datos');
+    expect(element.textContent).toContain('Conservamos tu valor');
     expect(element.textContent).not.toContain('Untrusted technical message');
 
     resetResponse();
@@ -164,7 +168,10 @@ describe('ReferencePanelComponent', () => {
 
     const revised = structuredClone(EXAM);
     revised.referenciaVersion = NEXT_VERSION;
-    revised.referencia[0].criterioResultado = { resultadoEsperado: 'x = 1/2', puntajeMaximo: 4 };
+    revised.referencia[0].criterioResultado = {
+      resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
+      puntajeMaximo: 4,
+    };
     response().next({ type: 'confirmed', exam: revised });
     response().complete();
     fixture.detectChanges();
@@ -172,19 +179,16 @@ describe('ReferencePanelComponent', () => {
     expect(element.textContent).toContain('4 puntos');
   });
 
-  it('requires a choice before publishing a criterion changed by both sessions', () => {
+  it('requires a choice before publishing a weight changed by both sessions', () => {
     const { element, click, confirm, fixture } = mount();
-    click('Asignar puntaje', '[aria-label="Editar puntaje y resultado de Ejercicio 1"]');
-    const [expected, maximum] =
-      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
-    expected.value = '3/4';
-    expected.dispatchEvent(new Event('input'));
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    const maximum = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
     maximum.value = '2,5';
     maximum.dispatchEvent(new Event('input'));
     const latest = structuredClone(EXAM);
     latest.referenciaVersion = NEXT_VERSION;
     latest.referencia[0].criterioResultado = {
-      resultadoEsperado: '1',
+      resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
       puntajeMaximo: 2,
     };
     fixture.componentRef.setInput('exam', latest);
@@ -192,24 +196,24 @@ describe('ReferencePanelComponent', () => {
     click('Aplicar a los datos actuales');
     click('Guardar');
     expect(confirm).not.toHaveBeenCalled();
-    click('Conservar mi criterio');
+    click('Conservar mi valor');
     click('Guardar');
     expect(confirm).toHaveBeenCalledWith(
       SCOPE,
       expect.objectContaining({
         baseVersion: NEXT_VERSION,
         resultCriterion: {
-          resultadoEsperado: '3/4',
+          resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
           puntajeMaximo: 2.5,
         },
       }),
     );
   });
 
-  it('does not offer criterion editing on a grouping exercise', () => {
+  it('does not offer weight editing on a grouping exercise', () => {
     const { element } = mount();
     expect(
-      element.querySelector('[aria-label="Editar puntaje y resultado de Ejercicio 5"]'),
+      element.querySelector('[aria-label="Asignar puntaje de Ejercicio 5"]'),
     ).toBeNull();
   });
 
@@ -218,7 +222,6 @@ describe('ReferencePanelComponent', () => {
     exam.puntajeMaximo = 20;
     exam.referencia[0].criterioResultado = { resultadoEsperado: '\\frac{1}{2}', puntajeMaximo: 5 };
     const { element, fixture } = mount(exam);
-    expect(element.textContent).toContain('(1)/(2)');
     const prompt = element.querySelector('[data-testid="missing-weights-prompt"]');
     expect(prompt?.textContent).toContain('3 de 4 ejercicios sin puntaje máximo');
     expect(prompt?.textContent).toContain('Asignado: 5 de 20 pts');
@@ -245,13 +248,10 @@ describe('ReferencePanelComponent', () => {
     ['0', undefined],
     ['-1', undefined],
     ['1000.01', undefined],
-  ])('validates a maximum entered as %j before sending the criterion', (text, points) => {
+  ])('validates a maximum entered as %j before saving', (text, points) => {
     const { element, click, confirm, fixture } = mount();
-    click('Asignar puntaje', '[aria-label="Editar puntaje y resultado de Ejercicio 1"]');
-    const [expected, maximum] =
-      element.querySelectorAll<HTMLInputElement>('.criterion-fields input');
-    expected.value = '3/4';
-    expected.dispatchEvent(new Event('input'));
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    const maximum = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
     maximum.value = text;
     maximum.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -269,7 +269,7 @@ describe('ReferencePanelComponent', () => {
         SCOPE,
         expect.objectContaining({
           resultCriterion: {
-            resultadoEsperado: '3/4',
+            resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
             puntajeMaximo: points,
           },
         }),

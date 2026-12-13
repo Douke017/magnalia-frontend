@@ -3,7 +3,7 @@
     <h2 id="solucion-referencia" tabindex="-1">Solución de referencia</h2>
     <p>{{ entries().length }} {{ entries().length === 1 ? 'ejercicio' : 'ejercicios' }}</p>
     @if (confirmed()) {
-      <p role="status">Puntaje y resultado esperado guardados.</p>
+      <p role="status">Puntaje del ejercicio guardado.</p>
     }
   </header>
 
@@ -26,7 +26,7 @@
             <button
               type="button"
               [disabled]="!!draft()"
-              (click)="editCriterion(missing, 'maximum')"
+              (click)="editWeight(missing)"
             >
               Ponderar {{ missing.label }}
             </button>
@@ -74,13 +74,13 @@
                   <button
                     type="button"
                     [disabled]="!!draft()"
-                    [attr.aria-label]="'Editar puntaje y resultado de ' + entry.label"
-                    (click)="editCriterion(entry, entry.exercise.criterioResultado?.puntajeMaximo == null ? 'maximum' : 'expected')"
+                    [attr.aria-label]="'Asignar puntaje de ' + entry.label"
+                    (click)="editWeight(entry)"
                   >
                     {{
                       entry.exercise.criterioResultado?.puntajeMaximo == null
                         ? 'Asignar puntaje'
-                        : 'Editar criterio'
+                        : 'Editar puntaje'
                     }}
                   </button>
                 }
@@ -100,21 +100,19 @@
                   </ol>
                   @if (entry.scoreable) {
                     <div class="criterion-summary">
-                      @if (entry.exercise.criterioResultado; as criterion) {
+                      @if (expectedResultFor(entry); as expected) {
                         <p>
                           <strong>Resultado esperado:</strong>
-                          {{ formatExpectedDisplay(criterion.resultadoEsperado) }}
+                          <app-math-expression [expression]="expected" />
                         </p>
-                        <p>
-                          @if (criterion.puntajeMaximo !== null) {
-                            <strong>Puntaje máximo:</strong> {{ criterion.puntajeMaximo }} puntos
-                          } @else {
-                            <span class="weight-pending">Ponderación pendiente</span>
-                          }
-                        </p>
-                      } @else {
-                        <p class="weight-pending">Resultado esperado y ponderación pendientes.</p>
                       }
+                      <p>
+                        @if (entry.exercise.criterioResultado?.puntajeMaximo; as maxScore) {
+                          <strong>Puntaje máximo:</strong> {{ maxScore }} puntos
+                        } @else {
+                          <span class="weight-pending">Ponderación pendiente</span>
+                        }
+                      </p>
                     </div>
                   }
                 </section>
@@ -138,8 +136,8 @@
 
 <ng-template #editor>
   @if (draft(); as editing) {
-    <section class="editor" [attr.aria-label]="'Criterio de ' + editing.entry.label">
-      <h4>{{ editing.entry.label }} · Resultado y puntaje</h4>
+    <section class="editor" [attr.aria-label]="'Puntaje de ' + editing.entry.label">
+      <h4>{{ editing.entry.label }} · Ponderación</h4>
       @if (!available) {
         <p role="status">
           El guardado no está disponible en este momento.
@@ -155,44 +153,25 @@
           </button>
         }
       }
+      @if (expectedResultFor(editing.entry); as expected) {
+        <p>
+          <strong>Resultado esperado:</strong>
+          <app-math-expression [expression]="expected" />
+        </p>
+      }
       <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
-        <legend>Criterio de evaluación</legend>
-        @let fields = criterion();
+        <legend>Puntaje máximo del ejercicio</legend>
         <label>
-          Resultado esperado
-          <input
-            #expectedInput
-            type="text"
-            maxlength="512"
-            placeholder="Ej.: x = 1/2, e^(2/3), a = -5; b = -16"
-            [value]="fields.expected"
-            [attr.aria-invalid]="expectedMissingError() ? 'true' : null"
-            [attr.aria-describedby]="
-              expectedMissingError() ? 'criterion-expected-error' : 'criterion-help'
-            "
-            (input)="updateCriterion('expected', expectedInput.value)"
-          />
-        </label>
-        @if (expectedMissingError()) {
-          <p id="criterion-expected-error" role="alert">
-            Escribe el resultado esperado para poder asignar un puntaje máximo.
-          </p>
-        } @else {
-          <p id="criterion-help">
-            Escribe la respuesta final en texto normal (número, función, matriz, valor óptimo, etc.).
-          </p>
-        }
-        <label>
-          Puntaje máximo del ejercicio
+          Puntos
           <input
             #maximumInput
             type="text"
             inputmode="decimal"
             placeholder="Ej.: 4 o 2,5"
-            [value]="fields.maximum"
+            [value]="maximumDraft()"
             [attr.aria-invalid]="maximumError() ? 'true' : null"
             [attr.aria-describedby]="maximumError() ? 'criterion-maximum-error' : null"
-            (input)="updateCriterion('maximum', maximumInput.value)"
+            (input)="updateMaximum(maximumInput.value)"
           />
         </label>
         @if (maximumError()) {
@@ -203,13 +182,13 @@
         }
         @if (criterionConflict()) {
           <p role="alert">
-            El criterio también cambió en otra sesión. Elige qué criterio conservar.
+            El puntaje también cambió en otra sesión. Elige qué valor conservar.
           </p>
           <div class="actions">
             <button type="button" (click)="resolveCriterion(false)">
-              Conservar criterio actual
+              Conservar valor actual
             </button>
-            <button type="button" (click)="resolveCriterion(true)">Conservar mi criterio</button>
+            <button type="button" (click)="resolveCriterion(true)">Conservar mi valor</button>
           </div>
         }
       </fieldset>
@@ -225,8 +204,7 @@
             saving() ||
             conflicting() ||
             criterionConflict() ||
-            maximumError() ||
-            expectedMissingError()
+            maximumError()
           "
           (click)="confirm()"
         >
