@@ -2,8 +2,6 @@
 .gitignore
 .github
 .angular
-.agents
-.claude
 .vscode
 node_modules
 dist

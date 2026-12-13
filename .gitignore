@@ -38,13 +38,7 @@ __screenshots__/
 /libpeerconnection.log
 testem.log
 *.lcov
-
-# Local prototypes, agent directories, internal docs & scratch
-Magnalia___Prototipo_Completo_PWA_Docente__UCB_Cochabamba_.html
-/.agents/
-/.claude/
 /docs/
-/skills/
 scratch/
 *.tmp
 *.bak
