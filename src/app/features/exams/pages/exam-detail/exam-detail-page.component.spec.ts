@@ -217,17 +217,16 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
     const page: HTMLElement = fixture.nativeElement;
     expect(page.querySelector('[data-testid="booklets-empty"]')).not.toBeNull();
-    const navigation = page.querySelector('[aria-label="Secciones del examen"]')!;
-    const capture = navigation.querySelector<HTMLButtonElement>(
-      '[aria-controls="capturar-cuadernillo"]',
-    )!;
-    expect(navigation.querySelector('[aria-current="location"]')?.textContent).toContain(
-      'Solución',
-    );
-    capture.click();
+    const tablist = page.querySelector('[role="tablist"][aria-label="Secciones del examen"]')!;
+    const refTab = tablist.querySelector<HTMLButtonElement>('[data-testid="tab-exam-referencia"]')!;
+    const captureTab = tablist.querySelector<HTMLButtonElement>('[data-testid="tab-exam-captura"]')!;
+    expect(refTab.getAttribute('aria-selected')).toBe('true');
+    expect(captureTab.getAttribute('aria-selected')).toBe('false');
+    captureTab.click();
     fixture.detectChanges();
-    expect(navigation.querySelectorAll('[aria-current="location"]')).toHaveLength(1);
-    expect(navigation.querySelector('[aria-current="location"]')).toBe(capture);
+    expect(captureTab.getAttribute('aria-selected')).toBe('true');
+    expect(page.querySelector('#panel-exam-captura')?.hasAttribute('hidden')).toBe(false);
+    expect(page.querySelector('#panel-exam-referencia')?.hasAttribute('hidden')).toBe(true);
 
     updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     const booklet = {
@@ -853,5 +852,59 @@ describe('ExamDetailPageComponent', () => {
 
     expect(req.cancelled).toBe(true);
     expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('blocks booklet upload when reference is LISTA with missing exercise weights and links back to reference tab', () => {
+    const fixture = TestBed.createComponent(ExamDetailPageComponent);
+    fixture.detectChanges();
+
+    const examWithMissingWeight: Phase1ExamDetail = {
+      ...QUEUED_DETAIL,
+      estadoReferencia: 'LISTA',
+      referenciaVersion: 'ref-v1',
+      referencia: [
+        {
+          ejercicioId: 'e1',
+          claveEjercicio: '1',
+          clavePadre: null,
+          ejercicio: 'Ejercicio 1',
+          criterioResultado: { resultadoEsperado: 'x=2', puntajeMaximo: null },
+          pasos: [{ numero: 1, latex: 'x=2' }],
+        },
+      ],
+    };
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`)
+      .flush(examWithMissingWeight);
+    flushSection();
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
+      { id: ENROLLMENT_ID, nombre: 'Ana Pérez', correo: 'ana.perez@ucb.edu.bo' },
+    ]);
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos`)
+      .flush([]);
+    fixture.detectChanges();
+
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('[data-testid="tab-exam-captura"]')!.click();
+    fixture.detectChanges();
+
+    expect(page.querySelector('[data-testid="capture-weights-blocked"]')).not.toBeNull();
+    expect(
+      page.querySelector<HTMLButtonElement>('[data-testid="btn-submit-booklet"]')?.disabled,
+    ).toBe(true);
+    expect(
+      page.querySelector<HTMLButtonElement>('[data-testid="btn-attach-photos"]')?.disabled,
+    ).toBe(true);
+
+    page.querySelector<HTMLButtonElement>('[data-testid="btn-go-assign-weights"]')!.click();
+    fixture.detectChanges();
+    expect(
+      page
+        .querySelector('[data-testid="tab-exam-referencia"]')
+        ?.getAttribute('aria-selected'),
+    ).toBe('true');
   });
 });

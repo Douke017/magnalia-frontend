@@ -18,6 +18,27 @@
     </span>
   </header>
 
+  @if (weightsBlockedReason(); as blockReason) {
+    <div
+      role="alert"
+      class="capture-panel__alert capture-panel__alert--recoverable"
+      data-testid="capture-weights-blocked"
+    >
+      <p class="capture-panel__alert-title">Ponderaciones requeridas antes de calificar</p>
+      <p class="capture-panel__alert-text">{{ blockReason }}</p>
+      <div class="capture-panel__actions-recover">
+        <button
+          type="button"
+          class="capture-panel__btn-primary"
+          data-testid="btn-go-assign-weights"
+          (click)="goToWeights.emit()"
+        >
+          Asignar ponderaciones ahora →
+        </button>
+      </div>
+    </div>
+  }
+
   @if (draftEnrollmentMissing()) {
     <p role="alert" class="capture-panel__error-field" data-testid="draft-student-missing">
       La inscripción de este borrador ya no está en la nómina. Conservamos las fotos y el envío está
@@ -75,7 +96,28 @@
           (change)="onStudentChange(studentSelect.value)"
         >
           <option value="" disabled>Selecciona un estudiante</option>
-          @if (draftEnrollmentMissing()) {
+          @if (weightsBlockedReason(); as blockReason) {
+    <div
+      role="alert"
+      class="capture-panel__alert capture-panel__alert--recoverable"
+      data-testid="capture-weights-blocked"
+    >
+      <p class="capture-panel__alert-title">Ponderaciones requeridas antes de calificar</p>
+      <p class="capture-panel__alert-text">{{ blockReason }}</p>
+      <div class="capture-panel__actions-recover">
+        <button
+          type="button"
+          class="capture-panel__btn-primary"
+          data-testid="btn-go-assign-weights"
+          (click)="goToWeights.emit()"
+        >
+          Asignar ponderaciones ahora →
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (draftEnrollmentMissing()) {
             <option [value]="draftEnrollmentId()" disabled>
               Inscripción del borrador fuera de la nómina
             </option>
@@ -141,6 +183,7 @@
             type="button"
             class="capture-panel__btn-secondary"
             [disabled]="
+              weightsBlocked() ||
               submitting() ||
               pageLimitReached() ||
               validatingPhotos() ||
@@ -157,6 +200,7 @@
             type="button"
             class="capture-panel__btn-secondary"
             [disabled]="
+              weightsBlocked() ||
               submitting() ||
               pageLimitReached() ||
               validatingPhotos() ||

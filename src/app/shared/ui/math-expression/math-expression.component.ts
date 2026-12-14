@@ -27,14 +27,20 @@ import { appendMath, parseMath, type MathNode } from './math-expression';
       :host {
         display: inline-block;
         max-inline-size: 100%;
-        vertical-align: middle;
+        vertical-align: baseline;
         min-inline-size: 0;
+        overflow-wrap: anywhere;
       }
       .expression {
         display: inline-block;
         max-inline-size: 100%;
         overflow-x: auto;
-        white-space: pre-wrap;
+        overflow-y: hidden;
+        padding-block: 0.3em;
+        line-height: 1.5;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        scrollbar-width: thin;
       }
       .expression[hidden] {
         display: none;

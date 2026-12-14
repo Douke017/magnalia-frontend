@@ -198,15 +198,15 @@
               id="exam-score"
               type="number"
               formControlName="maximumScore"
-              min="0"
+              min="0.01"
               max="1000"
-              step="any"
+              step="0.01"
               placeholder="Ej. 100"
               class="exams-form__input exams-form__input--mono"
               [attr.aria-invalid]="showFieldError('maximumScore')"
               [attr.aria-describedby]="
                 showFieldError('maximumScore')
-                  ? 'ayuda-examen-puntaje error-examen-puntaje'
+                  ? 'help-exam-score error-exam-score'
                   : 'help-exam-score'
               "
               data-testid="input-score-exam"
@@ -214,7 +214,7 @@
             />
             <p id="help-exam-score" class="exams-form__help">
               Déjalo vacío si no deseas estimación numérica; si lo indicas, debe
-              estar entre 0 y 1000.
+              estar entre 0 y 1000 con hasta dos decimales.
             </p>
             @if (showFieldError('maximumScore')) {
               <p
@@ -223,7 +223,7 @@
                 class="exams-form__error"
                 data-testid="error-exam-score"
               >
-                Ingresa un número mayor a 0 y hasta 1000.
+                Ingresa un número mayor a 0 y hasta 1000, con hasta dos decimales.
               </p>
             }
           </div>
@@ -276,7 +276,7 @@
     </section>
 
     <section
-      class="exams-card"
+      class="exams-card exams-card--list"
       aria-labelledby="title-list-exams"
       data-testid="panel-list-exams"
     >
@@ -340,9 +340,12 @@
                     {{ item.statusLabel }}
                   </span>
                 </div>
-                <span class="exam-list__meta">
-                  {{ item.elementName }} · {{ item.scoreText }}
-                </span>
+                <div class="exam-list__footer">
+                  <span class="exam-list__meta">
+                    {{ item.elementName }} · {{ item.scoreText }}
+                  </span>
+                  <span class="exam-list__cta">Abrir →</span>
+                </div>
               </a>
             </li>
           }

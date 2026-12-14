@@ -17,8 +17,8 @@ npm run contract:generate  # regenerar tipos desde contracts/openapi.json
 
 ## Configuración por entorno (12-Factor)
 
-- **Mismo origen (recomendado — AWS Amplify Rewrite Proxy, Docker/Nginx o proxy local):** deja `MAGNALIA_API_URL` vacío → todas las llamadas usan `/api/...` en el mismo origen HTTPS (mantiene cookies `HttpOnly; SameSite=Lax` compatibles con Safari/iOS, Android y escritorio).
-- **Origen separado:** si prefieres llamar al backend directamente sin proxy, define `MAGNALIA_API_URL=https://api.tu-dominio.com` en las variables de entorno de Amplify. El paso `npm run config:runtime` genera `public/runtime-config.js` durante el build sin modificar código fuente.
+- **Mismo origen (obligatorio para OpenAPI `0.6.1` — AWS Amplify Rewrite Proxy, Docker/Nginx o proxy local):** deja `MAGNALIA_API_URL` vacío → todas las llamadas (`/api/...`, SSE y `/api/auth/google/callback`) viajan por el mismo origen HTTPS de la PWA. El contrato `0.6.1` entrega la sesión exclusivamente en la cookie `HttpOnly` `sesion_docente`, por lo que servir `/api` desde el mismo origen evita fallos en navegadores que bloquean cookies de terceros (Safari/iOS, Firefox, Chrome).
+- **Entornos controlados:** `MAGNALIA_API_URL` solo debe configurarse si se usa un subdominio del mismo sitio compatible con el atributo de cookie del servidor; nunca para despliegues cross-site con cookies de terceros bloqueadas. El paso `npm run config:runtime` genera `public/runtime-config.js` durante el build sin modificar código fuente.
 
 ## Despliegue
 

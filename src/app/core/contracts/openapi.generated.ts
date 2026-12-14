@@ -141,7 +141,7 @@ export type ConfirmacionReferencia = {
          */
         resultadoEsperado: string;
         /**
-         * Ponderación máxima asignada al ítem o null si todavía no se ha definido.
+         * Ponderación máxima asignada al ítem con hasta dos decimales al confirmar, o null si todavía no se ha definido.
          */
         puntajeMaximo: number | null;
     } | null;
@@ -156,7 +156,7 @@ export type EjercicioReferencia = {
          */
         resultadoEsperado: string;
         /**
-         * Ponderación máxima asignada al ítem o null si todavía no se ha definido.
+         * Ponderación máxima asignada al ítem con hasta dos decimales al confirmar, o null si todavía no se ha definido.
          */
         puntajeMaximo: number | null;
     } | null;
@@ -212,6 +212,9 @@ export type CargaEnunciado = {
     elementoId: string;
     titulo: string;
     archivo: Blob | File;
+    /**
+     * Escala del examen con hasta dos decimales.
+     */
     puntajeMaximo?: number;
 };
 

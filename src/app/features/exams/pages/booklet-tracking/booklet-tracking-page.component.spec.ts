@@ -226,6 +226,7 @@ describe('BookletTrackingPageComponent', () => {
 
     const [original, fragment] = rows[0].querySelectorAll('button');
     fragment.click();
+    fixture.detectChanges();
     expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-Ejercicio%203a-pagina-2-paso-1');
     original.click();
     httpTesting
@@ -234,6 +235,7 @@ describe('BookletTrackingPageComponent', () => {
     fixture.detectChanges();
     expect(page.querySelector('[data-testid="img-page-2"]')).not.toBeNull();
     page.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    fixture.detectChanges();
     expect(document.activeElement).toBe(original);
   });
 
@@ -285,6 +287,7 @@ describe('BookletTrackingPageComponent', () => {
       expect(original.textContent.trim()).toBe('Ver página original');
       if (present) {
         fragment.click();
+        fixture.detectChanges();
         expect(document.activeElement?.textContent).toContain('Fragmento ilegible');
         expect(document.activeElement?.id).toBe(
           'cuadernillo-ejercicio-Sin%20identificar-pagina-1-paso-1',
@@ -409,6 +412,7 @@ describe('BookletTrackingPageComponent', () => {
       expect(subpart.querySelectorAll('.assessment__values msup mfrac')).toHaveLength(2);
       const [viewPage, viewStep] = subpart.querySelectorAll('button');
       viewStep.click();
+      fixture.detectChanges();
       expect(document.activeElement?.id).toBe(
         'cuadernillo-ejercicio-Sin%20identificar-pagina-2-paso-7',
       );
@@ -511,6 +515,7 @@ describe('BookletTrackingPageComponent', () => {
       ratedItem
         .querySelector<HTMLButtonElement>('button[aria-label^="Ver fragmento transcrito"]')!
         .click();
+      fixture.detectChanges();
       expect(document.activeElement?.id).toBe(
         `cuadernillo-ejercicio-${encodeURIComponent(label)}-pagina-1-paso-1`,
       );
@@ -534,8 +539,10 @@ describe('BookletTrackingPageComponent', () => {
       [...original.querySelectorAll('button')]
         .find((button) => button.textContent.trim() === 'Ver fragmento transcrito')!
         .click();
+      fixture.detectChanges();
       expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a-pagina-1-paso-2');
       original.querySelector<HTMLButtonElement>('.page-list__return')!.click();
+      fixture.detectChanges();
       expect(document.activeElement).toBe(openEvidence);
     },
   );
@@ -590,12 +597,9 @@ describe('BookletTrackingPageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="notice-waiting-reference"]'),
     ).not.toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-booklet"]')).toBeNull();
-    const nav: HTMLElement = fixture.nativeElement.querySelector(
-      'nav[aria-label="Secciones del cuadernillo"]',
-    );
-    expect([...nav.querySelectorAll('button')].map((button) => button.textContent.trim())).toEqual([
-      'Páginas originales',
-    ]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="panel-pages-received"]'),
+    ).not.toBeNull();
 
     // Check ascending page order and distinct accessible names.
     const pageItems = Array.from(
@@ -722,12 +726,9 @@ describe('BookletTrackingPageComponent', () => {
 
     // The 202 hides the retry button and shows the queued state before reconciliation.
     expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-booklet"]')).toBeNull();
-    const nav: HTMLElement = fixture.nativeElement.querySelector(
-      'nav[aria-label="Secciones del cuadernillo"]',
-    );
-    expect([...nav.querySelectorAll('button')].map((button) => button.textContent.trim())).toEqual([
-      'Páginas originales',
-    ]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="panel-pages-received"]'),
+    ).not.toBeNull();
 
     httpTesting
       .expectOne(`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}`)
@@ -1112,6 +1113,7 @@ describe('BookletTrackingPageComponent', () => {
     )!;
     observation.focus();
     observation.click();
+    fixture.detectChanges();
     expect(document.activeElement).toBe(photo);
     httpTesting
       .expectOne(`${BOOKLET_URL}/paginas/2`)
@@ -1122,6 +1124,7 @@ describe('BookletTrackingPageComponent', () => {
     ).toContain('Página 2');
     expect(photo?.querySelector('img')?.getAttribute('src')).toBe('blob:original');
     photo?.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    fixture.detectChanges();
     expect(document.activeElement).toBe(observation);
     const exercisePage = page.querySelector<HTMLButtonElement>(
       'app-transcription-panel .exercise__pages button',
@@ -1130,6 +1133,7 @@ describe('BookletTrackingPageComponent', () => {
     httpTesting.expectNone(`${BOOKLET_URL}/paginas/2`);
     fixture.detectChanges();
     photo?.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    fixture.detectChanges();
     expect(document.activeElement).toBe(exercisePage);
   });
 
@@ -1188,25 +1192,26 @@ describe('BookletTrackingPageComponent', () => {
     },
   );
 
-  it('shows the available section shortcuts, focuses their headings and restores the statement trigger', () => {
+  it('shows the available section tabs, switches panels cleanly and restores the statement trigger', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:enunciado-prueba');
     const revoke = vi.spyOn(URL, 'revokeObjectURL');
     const fixture = mount(READY_DETAIL);
     const page: HTMLElement = fixture.nativeElement;
-    const navigation = page.querySelector('nav[aria-label="Secciones del cuadernillo"]')!;
-    const shortcuts = [...navigation.querySelectorAll('button')];
-    expect(shortcuts.map((button) => button.textContent.trim())).toEqual([
-      'Transcripción',
-      'Observaciones',
-      'Páginas originales',
+    const tablist = page.querySelector('[role="tablist"][aria-label="Secciones del cuadernillo"]')!;
+    const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    expect(tabs.map((button) => button.id)).toEqual([
+      'tab-booklet-observaciones',
+      'tab-booklet-transcripcion',
+      'tab-booklet-paginas',
     ]);
     expect(page.textContent).toContain('Cálculo I · Paralelo 1');
     expect(page.textContent).toContain('Límites y continuidad');
     expect(page.textContent).toContain('Escala del examen · 100 puntos');
-    shortcuts[1].click();
+    tabs[1].click();
     fixture.detectChanges();
-    expect(document.activeElement?.id).toBe('cuadernillo-observaciones');
-    expect([...navigation.querySelectorAll('[aria-current]')]).toEqual([shortcuts[1]]);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(page.querySelector('#panel-booklet-transcripcion')?.hasAttribute('hidden')).toBe(false);
+    expect(page.querySelector('#panel-booklet-observaciones')?.hasAttribute('hidden')).toBe(true);
 
     const trigger = page.querySelector<HTMLButtonElement>('#booklet-view-statement')!;
     trigger.focus();
@@ -1220,51 +1225,8 @@ describe('BookletTrackingPageComponent', () => {
     page.querySelector<HTMLButtonElement>('dialog button')!.click();
     fixture.detectChanges();
     expect(document.activeElement).toBe(trigger);
-    expect([...navigation.querySelectorAll('[aria-current]')]).toEqual([shortcuts[1]]);
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
     expect(revoke).toHaveBeenCalledWith('blob:enunciado-prueba');
-  });
-
-  it('tracks manual scrolling and preserves the explicit shortcut at a shared scroll position', async () => {
-    const fixture = mount(READY_DETAIL);
-    const page: HTMLElement = fixture.nativeElement;
-    const navigation = page.querySelector('nav[aria-label="Secciones del cuadernillo"]')!;
-    const shortcuts = [...navigation.querySelectorAll('button')];
-    const headings = shortcuts.map((button) =>
-      page.querySelector<HTMLElement>('#' + button.getAttribute('aria-controls'))!,
-    );
-    let scrollTop = 250;
-    const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')!;
-    const scrollingElement = Object.getOwnPropertyDescriptor(document, 'scrollingElement');
-    try {
-      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollTop });
-      Object.defineProperty(document, 'scrollingElement', {
-        configurable: true,
-        get: () => ({ scrollTop, scrollHeight: 1400, clientHeight: 500 }),
-      });
-      headings.forEach((heading, index) => {
-        vi.spyOn(heading, 'getBoundingClientRect').mockImplementation(
-          () => new DOMRect(0, [100, 500, 1000][index] - scrollTop, 300, 20),
-        );
-      });
-      const scroll = async (top: number) => {
-        scrollTop = top;
-        window.dispatchEvent(new Event('scroll'));
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        fixture.detectChanges();
-      };
-      await scroll(520);
-      expect(navigation.querySelector('[aria-current]')).toBe(shortcuts[1]);
-      await scroll(900);
-      expect(navigation.querySelector('[aria-current]')).toBe(shortcuts[2]);
-      shortcuts[1].click();
-      await scroll(900);
-      expect(navigation.querySelector('[aria-current]')).toBe(shortcuts[1]);
-      expect(document.activeElement).toBe(headings[1]);
-    } finally {
-      Object.defineProperty(window, 'scrollY', scrollY);
-      if (scrollingElement) Object.defineProperty(document, 'scrollingElement', scrollingElement);
-      else Reflect.deleteProperty(document, 'scrollingElement');
-    }
   });
 
   it('cancels download when the page is reused for another booklet', () => {
@@ -1302,5 +1264,150 @@ describe('BookletTrackingPageComponent', () => {
     await vi.waitFor(() => expect(inFlight.cancelled).toBe(true));
     fixture.detectChanges();
     expect(downloadButton(fixture.nativeElement)).toBeNull();
+  });
+
+  it('reconciles a newer exam reference version via SSE even when the local exam is already LISTA', () => {
+    const version1 = EXAM.referenciaVersion!;
+    const version2 = '205acfdc-0cda-4eb1-855d-d1dfacf43af9';
+    const fixture = mount(
+      {
+        ...READY_DETAIL,
+        valoracionPorResultado: {
+          referenciaVersion: version1,
+          cuadernilloVersion: 2,
+          puntajeMaximo: 100,
+          subtotal: { puntos: 72, puntajeMaximo: 100 },
+          items: [
+            {
+              ejercicioId: 'exercise-a',
+              ejercicio: 'Ejercicio A',
+              estado: 'INCORRECTO',
+              motivo: 'Diferencia de signo.',
+              resultadoEsperado: 'x=-1',
+              resultadoLeido: 'x=1',
+              puntos: 72,
+              puntajeMaximo: 100,
+              evidencia: { pagina: 2, paso: 1 },
+            },
+          ],
+        },
+      },
+      { ...EXAM, estadoReferencia: 'LISTA', referenciaVersion: version1 },
+    );
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[data-testid="notice-reference-updated"]')).toBeNull();
+    expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+      '72 de 100 puntos',
+    );
+
+    updates$.next({ type: 'reference' });
+    httpTesting.expectOne(EXAM_URL).flush({
+      ...EXAM,
+      estadoReferencia: 'LISTA',
+      referenciaVersion: version2,
+    });
+    fixture.detectChanges();
+
+    expect(page.querySelector('[data-testid="notice-reference-updated"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
+      '72 de 100 puntos',
+    );
+    expect(page.querySelector('app-review-observations-panel')?.textContent).toContain(
+      'Se perdió el signo menos.',
+    );
+  });
+
+  it('focuses the transcribed step and returns from original evidence only after the target tab is visible', () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    try {
+      const fixture = mount({
+        ...READY_DETAIL,
+        transcripcion: [
+          { ejercicio: 'Ejercicio A', pagina: 2, paso: 1, latex: 'x=1', lectura: 'LEGIBLE' },
+        ],
+        valoracionPorResultado: {
+          referenciaVersion: EXAM.referenciaVersion!,
+          cuadernilloVersion: 2,
+          puntajeMaximo: 100,
+          subtotal: { puntos: 72, puntajeMaximo: 100 },
+          items: [
+            {
+              ejercicioId: 'exercise-a',
+              ejercicio: 'Ejercicio A',
+              estado: 'INCORRECTO',
+              motivo: 'Diferencia de signo.',
+              resultadoEsperado: 'x=-1',
+              resultadoLeido: 'x=1',
+              puntos: 72,
+              puntajeMaximo: 100,
+              evidencia: { pagina: 2, paso: 1 },
+            },
+          ],
+        },
+      });
+      const page: HTMLElement = fixture.nativeElement;
+      const focusLog: { id: string; hiddenAncestor: boolean; hiddenMobilePages: boolean }[] = [];
+      const nativeFocus = HTMLElement.prototype.focus;
+      const focusSpy = vi
+        .spyOn(HTMLElement.prototype, 'focus')
+        .mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+          focusLog.push({
+            id: this.id || this.dataset['testid'] || this.tagName,
+            hiddenAncestor: this.closest('[hidden]') !== null,
+            hiddenMobilePages: this.closest('.booklet-workspace__pages--hidden-mobile') !== null,
+          });
+          nativeFocus.call(this, options);
+        });
+
+      const [viewPage, viewStep] = page.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="assessment-item"] button',
+      );
+      expect(page.querySelector('#panel-booklet-transcripcion')?.hasAttribute('hidden')).toBe(true);
+
+      viewStep.click();
+      expect(focusLog).toHaveLength(0);
+      fixture.detectChanges();
+
+      expect(document.activeElement?.id).toBe(
+        'cuadernillo-ejercicio-Ejercicio%20A-pagina-2-paso-1',
+      );
+      expect(focusLog.at(-1)).toEqual({
+        id: 'cuadernillo-ejercicio-Ejercicio%20A-pagina-2-paso-1',
+        hiddenAncestor: false,
+        hiddenMobilePages: false,
+      });
+
+      page.querySelector<HTMLButtonElement>('#tab-booklet-estimacion')!.click();
+      fixture.detectChanges();
+      viewPage.focus();
+      focusLog.length = 0;
+
+      viewPage.click();
+      expect(focusLog.some((entry) => entry.id === 'page-received-2')).toBe(false);
+      httpTesting
+        .expectOne(`${BOOKLET_URL}/paginas/2`)
+        .flush(new Blob(['png'], { type: 'image/png' }));
+      fixture.detectChanges();
+
+      const original = page.querySelector<HTMLElement>('[data-testid="page-received-2"]')!;
+      expect(document.activeElement).toBe(original);
+      expect(focusLog.at(-1)).toEqual({
+        id: 'page-received-2',
+        hiddenAncestor: false,
+        hiddenMobilePages: false,
+      });
+
+      focusLog.length = 0;
+      original.querySelector<HTMLButtonElement>('.page-list__return')!.click();
+      expect(document.activeElement).not.toBe(viewPage);
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(viewPage);
+      expect(focusLog.at(-1)?.hiddenAncestor).toBe(false);
+      focusSpy.mockRestore();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+    }
   });
 });

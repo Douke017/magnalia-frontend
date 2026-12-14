@@ -225,12 +225,34 @@
   overflow-wrap: anywhere;
 }
 
+.exams-card--list {
+  order: -1;
+}
+
+.exam-list__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .exam-list__meta {
   font-size: 0.84rem;
   color: var(--text-muted);
 }
 
+.exam-list__cta {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--burgundy-pro);
+}
+
 @media (min-width: 1024px) {
+  .exams-card--list {
+    order: 0;
+  }
+
   .exams-page__grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
     gap: 24px;

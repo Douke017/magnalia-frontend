@@ -84,9 +84,14 @@ export class BookletCameraComponent {
   }
 
   protected previewFailed(): void {
-    if (!this.destroyRef.destroyed && this.state() !== 'failed') {
-      this.fail('Se interrumpió la vista previa de la cámara.');
+    if (this.destroyRef.destroyed || this.state() === 'failed') {
+      return;
     }
+    if (this.state() === 'review' && this.image) {
+      this.stop();
+      return;
+    }
+    this.fail('Se interrumpió la vista previa de la cámara.');
   }
 
   protected takePhoto(): void {
@@ -128,7 +133,16 @@ export class BookletCameraComponent {
 
   protected retake(): void {
     this.clearPhoto();
-    this.state.set('live');
+    const hasActiveStream =
+      this.stream !== null &&
+      this.stream.getVideoTracks().some((track) => track.readyState !== 'ended');
+    if (hasActiveStream) {
+      this.state.set('live');
+      return;
+    }
+    this.stop();
+    this.state.set('opening');
+    void this.startPreview();
   }
 
   protected usePhoto(): void {

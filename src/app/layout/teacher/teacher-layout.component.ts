@@ -3,7 +3,9 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  HostListener,
   OnInit,
+  computed,
   inject,
   signal,
   viewChild,
@@ -19,6 +21,14 @@ import {
 import { filter } from 'rxjs';
 import { AuthSessionStore } from '../../core/auth/auth-session.store';
 import { QueryStateComponent } from '../../shared/ui/query-state/query-state.component';
+
+interface HeaderNavItem {
+  readonly id: string;
+  readonly label: string;
+  readonly link: readonly string[];
+  readonly active: boolean;
+  readonly testId?: string;
+}
 
 @Component({
   selector: 'app-teacher-layout',
@@ -37,6 +47,81 @@ export class TeacherLayoutComponent implements OnInit {
     viewChild<ElementRef<HTMLElement>>('mainContent');
 
   protected readonly showBackToList = signal<boolean>(false);
+  protected readonly currentPath = signal<string>('/paralelos');
+  protected readonly mobileMenuOpen = signal<boolean>(false);
+
+  protected readonly navItems = computed<readonly HeaderNavItem[]>(() => {
+    const cleanPath = this.currentPath().split(/[?#]/)[0] || '/paralelos';
+    const isDetail = this.showBackToList();
+    const isNew = cleanPath === '/paralelos/nuevo';
+    const match = cleanPath.match(
+      /^\/paralelos\/([^/]+)(?:\/examenes(?:\/([^/]+)(?:\/cuadernillos\/([^/]+))?)?)?/,
+    );
+    const sectionId = !isNew && match?.[1] ? decodeURIComponent(match[1]) : null;
+    const examId = match?.[2] ? decodeURIComponent(match[2]) : null;
+    const bookletId = match?.[3] ? decodeURIComponent(match[3]) : null;
+    const onExamsList = Boolean(
+      sectionId && !examId && /^\/paralelos\/[^/]+\/examenes\/?$/.test(cleanPath),
+    );
+
+    const items: HeaderNavItem[] = [
+      {
+        id: 'sections',
+        label: 'Mis paralelos',
+        link: ['/paralelos'],
+        active: !isDetail && !isNew,
+        testId: isDetail ? 'btn-back' : undefined,
+      },
+    ];
+
+    if (!sectionId) {
+      items.push({
+        id: 'new-section',
+        label: 'Nuevo paralelo',
+        link: ['/paralelos', 'nuevo'],
+        active: isNew,
+      });
+      return items;
+    }
+
+    items.push({
+      id: 'section-detail',
+      label: 'Paralelo',
+      link: ['/paralelos', sectionId],
+      active: !onExamsList && !examId,
+    });
+
+    items.push({
+      id: 'exams',
+      label: 'Exámenes',
+      link: ['/paralelos', sectionId, 'examenes'],
+      active: onExamsList,
+    });
+
+    if (examId) {
+      items.push({
+        id: 'exam-detail',
+        label: 'Examen',
+        link: ['/paralelos', sectionId, 'examenes', examId],
+        active: !bookletId,
+      });
+    }
+
+    if (examId && bookletId) {
+      items.push({
+        id: 'booklet',
+        label: 'Cuadernillo',
+        link: ['/paralelos', sectionId, 'examenes', examId, 'cuadernillos', bookletId],
+        active: true,
+      });
+    }
+
+    return items;
+  });
+
+  protected readonly currentSectionLabel = computed(
+    () => this.navItems().find((item) => item.active)?.label ?? 'Mis paralelos',
+  );
 
   ngOnInit(): void {
     this.refreshContextRoute();
@@ -47,12 +132,29 @@ export class TeacherLayoutComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
+        this.mobileMenuOpen.set(false);
         this.refreshContextRoute();
       });
   }
 
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.mobileMenuOpen()) {
+      this.mobileMenuOpen.set(false);
+    }
+  }
+
   protected refreshContextRoute(): void {
+    this.currentPath.set(this.router.url || '/paralelos');
     this.showBackToList.set(this.readDetailFlag());
+  }
+
+  protected toggleMobileMenu(): void {
+    this.mobileMenuOpen.update((open) => !open);
+  }
+
+  protected closeMobileMenu(): void {
+    this.mobileMenuOpen.set(false);
   }
 
   protected skipToContent(event: Event): void {
@@ -61,6 +163,7 @@ export class TeacherLayoutComponent implements OnInit {
   }
 
   protected logout(): void {
+    this.mobileMenuOpen.set(false);
     this.authStore.logout();
   }
 
@@ -69,7 +172,9 @@ export class TeacherLayoutComponent implements OnInit {
     while (current?.firstChild) {
       current = current.firstChild;
     }
-    const value = current?.snapshot?.data?.['mostrarVolverLista'];
+    const value =
+      current?.snapshot?.data?.['showBackToList'] ??
+      current?.snapshot?.data?.['mostrarVolverLista'];
     if (typeof value === 'boolean') {
       return value;
     }

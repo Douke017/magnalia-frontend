@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { EMPTY, Subject, catchError, exhaustMap, switchMap, tap } from 'rxjs';
+import { EMPTY, Subject, catchError, finalize, mergeMap, switchMap, tap } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type { ElementoFase1 as Phase1Element } from '../../../core/contracts/openapi.generated';
 import { readHttpError } from '../../../core/http/http-error.util';
@@ -59,9 +59,10 @@ function validateExamStatement(payload: ExamStatementUploadPayload): string | nu
     payload.maximumScore !== null &&
     (!Number.isFinite(payload.maximumScore) ||
       payload.maximumScore <= 0 ||
-      payload.maximumScore > EXAM_LIMITS.MAX_ALLOWED_SCORE)
+      payload.maximumScore > EXAM_LIMITS.MAX_ALLOWED_SCORE ||
+      Math.round(payload.maximumScore * 100) / 100 !== payload.maximumScore)
   ) {
-    return 'El puntaje máximo debe ser mayor a 0 y hasta 1000.';
+    return 'El puntaje máximo debe ser mayor a 0 y hasta 1000, con hasta dos decimales.';
   }
   return null;
 }
@@ -96,20 +97,26 @@ export class SectionExamsStore {
     readonly enrollmentId: string | null;
   }>();
 
-  private readonly _elements = signal<ElementSelectState>({
-    type: 'loading',
-  });
-  private readonly _exams = signal<ExamListState>({
-    type: 'loading',
-  });
-  private readonly _submission = signal<ExamSubmissionState>({ type: 'idle' });
+  private readonly _elements = signal<ElementSelectState>({ type: 'loading' });
+  private readonly _exams = signal<ExamListState>({ type: 'loading' });
+  private readonly _currentSectionId = signal('');
+  private readonly _submissionsBySection = signal<
+    Readonly<Record<string, ExamSubmissionState>>
+  >({});
 
-  private currentSectionId = '';
-  private currentAttempt: { fingerprint: string; key: string } | null = null;
+  private readonly attemptsBySection = new Map<
+    string,
+    { fingerprint: string; key: string }
+  >();
+  private readonly inFlightSections = new Set<string>();
 
   readonly elements = this._elements.asReadonly();
   readonly exams = this._exams.asReadonly();
-  readonly submission = this._submission.asReadonly();
+  readonly submission = computed<ExamSubmissionState>(() => {
+    const id = this._currentSectionId();
+    if (!id) return { type: 'idle' };
+    return this._submissionsBySection()[id] ?? { type: 'idle' };
+  });
 
   readonly elementNamesById = computed<ReadonlyMap<string, string>>(() => {
     const state = this._elements();
@@ -164,9 +171,11 @@ export class SectionExamsStore {
           this._exams.set({ type: 'loading' });
           return this.examsApi.listExams(sectionId).pipe(
             tap((list) => {
-              if (noticeToClear && this._submission() === noticeToClear) {
-                this._submission.set({ type: 'idle' });
-                this.currentAttempt = null;
+              if (
+                noticeToClear &&
+                this._submissionsBySection()[sectionId] === noticeToClear
+              ) {
+                this.setSectionSubmission(sectionId, { type: 'idle' });
               }
               if (list.length === 0) {
                 this._exams.set({ type: 'empty' });
@@ -196,27 +205,31 @@ export class SectionExamsStore {
 
     this.submitExam$
       .pipe(
-        exhaustMap(({ sectionId, payload, idempotencyKey, enrollmentId }) => {
+        mergeMap(({ sectionId, payload, idempotencyKey, enrollmentId }) => {
           if (this.authStore.hideAcademicContent()) {
             return EMPTY;
           }
 
           const errorBasico = validateExamStatement(payload);
           if (errorBasico) {
-            this._submission.set({ type: 'error', message: errorBasico });
+            this.setSectionSubmission(sectionId, {
+              type: 'error',
+              message: errorBasico,
+            });
             return EMPTY;
           }
 
-          this._submission.set({ type: 'submitting' });
+          this.inFlightSections.add(sectionId);
+          this.setSectionSubmission(sectionId, { type: 'submitting' });
           return this.examsApi
             .registerExam(sectionId, payload, idempotencyKey)
             .pipe(
               tap((exam) => {
-                if (sectionId !== this.currentSectionId) {
+                this.attemptsBySection.delete(sectionId);
+                this.setSectionSubmission(sectionId, { type: 'idle' });
+                if (sectionId !== this._currentSectionId()) {
                   return;
                 }
-                this.currentAttempt = null;
-                this._submission.set({ type: 'idle' });
                 const destination = [
                   '/paralelos',
                   sectionId,
@@ -238,7 +251,7 @@ export class SectionExamsStore {
                   return EMPTY;
                 }
                 if (errorHttp.status === 0 || errorHttp.status >= 500) {
-                  this._submission.set({
+                  this.setSectionSubmission(sectionId, {
                     type: 'unconfirmed',
                     message:
                       'No se recibió confirmación del servidor. Puedes reintentar con la misma clave o consultar la lista de exámenes para verificar si ya fue registrado.',
@@ -249,24 +262,29 @@ export class SectionExamsStore {
                   errorHttp.status === 409 &&
                   errorHttp.code === 'CLAVE_REUTILIZADA'
                 ) {
-                  this.currentAttempt = null;
-                  this._submission.set({
+                  this.attemptsBySection.delete(sectionId);
+                  this.setSectionSubmission(sectionId, {
                     type: 'error',
                     message:
                       errorHttp.message ??
                       'La clave de envío ya fue utilizada con otros datos. Revisa la lista de exámenes o vuelve a enviar como nuevo intento.',
                   });
-                  this.loadExams$.next({ sectionId });
+                  if (sectionId === this._currentSectionId()) {
+                    this.loadExams$.next({ sectionId });
+                  }
                   return EMPTY;
                 }
-                this.currentAttempt = null;
-                this._submission.set({
+                this.attemptsBySection.delete(sectionId);
+                this.setSectionSubmission(sectionId, {
                   type: 'error',
                   message:
                     errorHttp.message ??
                     'No se pudo registrar el examen. Revisa el enunciado y los datos ingresados.',
                 });
                 return EMPTY;
+              }),
+              finalize(() => {
+                this.inFlightSections.delete(sectionId);
               }),
             );
         }),
@@ -277,11 +295,7 @@ export class SectionExamsStore {
 
   load(sectionId: string): void {
     const trimmedId = sectionId.trim();
-    if (trimmedId !== this.currentSectionId) {
-      this.currentAttempt = null;
-      this._submission.set({ type: 'idle' });
-    }
-    this.currentSectionId = trimmedId;
+    this._currentSectionId.set(trimmedId);
     if (!trimmedId) {
       this._elements.set({ type: 'empty' });
       this._exams.set({ type: 'empty' });
@@ -292,18 +306,20 @@ export class SectionExamsStore {
   }
 
   retryElements(): void {
-    if (this.currentSectionId) {
-      this.loadElements$.next(this.currentSectionId);
+    const id = this._currentSectionId();
+    if (id) {
+      this.loadElements$.next(id);
     }
   }
 
   retryExams(): void {
-    if (!this.currentSectionId) {
+    const id = this._currentSectionId();
+    if (!id) {
       return;
     }
-    const current = this._submission();
+    const current = this.submission();
     this.loadExams$.next({
-      sectionId: this.currentSectionId,
+      sectionId: id,
       noticeToClear: current.type === 'unconfirmed' ? current : undefined,
     });
   }
@@ -312,29 +328,45 @@ export class SectionExamsStore {
     payload: ExamStatementUploadPayload,
     enrollmentId: string | null = null,
   ): boolean {
-    if (!this.currentSectionId || this._submission().type === 'submitting') {
+    const sectionId = this._currentSectionId();
+    if (
+      !sectionId ||
+      this.inFlightSections.has(sectionId) ||
+      this.submission().type === 'submitting'
+    ) {
       return false;
     }
     const fingerprint = fingerprintExamStatement(payload);
-    if (!this.currentAttempt || this.currentAttempt.fingerprint !== fingerprint) {
-      this.currentAttempt = { fingerprint, key: generateIdempotencyKey() };
-    }
+    const existing = this.attemptsBySection.get(sectionId);
+    const attempt =
+      existing && existing.fingerprint === fingerprint
+        ? existing
+        : { fingerprint, key: generateIdempotencyKey() };
+    this.attemptsBySection.set(sectionId, attempt);
     this.submitExam$.next({
-      sectionId: this.currentSectionId,
+      sectionId,
       payload,
-      idempotencyKey: this.currentAttempt.key,
+      idempotencyKey: attempt.key,
       enrollmentId: enrollmentId?.trim() || null,
     });
     return true;
   }
 
-  invalidateAttempt(): void {
-    this.currentAttempt = null;
-    if (
-      this._submission().type === 'error' ||
-      this._submission().type === 'unconfirmed'
-    ) {
-      this._submission.set({ type: 'idle' });
+  clearSubmissionError(): void {
+    const sectionId = this._currentSectionId();
+    if (!sectionId) return;
+    if (this.submission().type === 'error') {
+      this.setSectionSubmission(sectionId, { type: 'idle' });
     }
+  }
+
+  private setSectionSubmission(
+    sectionId: string,
+    state: ExamSubmissionState,
+  ): void {
+    this._submissionsBySection.update((prev) => ({
+      ...prev,
+      [sectionId]: state,
+    }));
   }
 }

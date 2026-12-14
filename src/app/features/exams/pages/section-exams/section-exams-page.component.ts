@@ -57,7 +57,8 @@ function optionalScoreValidator(
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
     value <= 0 ||
-    value > EXAM_LIMITS.MAX_ALLOWED_SCORE
+    value > EXAM_LIMITS.MAX_ALLOWED_SCORE ||
+    Math.round(value * 100) / 100 !== value
   ) {
     return { invalidScore: true };
   }
@@ -183,7 +184,7 @@ export class SectionExamsPageComponent implements OnInit {
   }
 
   protected onFieldEdit(): void {
-    this.store.invalidateAttempt();
+    this.store.clearSubmissionError();
   }
 
   protected onFileSelection(event: Event): void {
@@ -191,7 +192,7 @@ export class SectionExamsPageComponent implements OnInit {
     const file = inputEl?.files?.[0] ?? null;
     this.fileSelected.set(file);
     this.errorFile.set(null);
-    this.store.invalidateAttempt();
+    this.store.clearSubmissionError();
   }
 
   protected submit(event?: Event): void {

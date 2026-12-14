@@ -70,8 +70,18 @@ h3 {
   white-space: normal;
 }
 
+.observation__finding {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .observation__finding + .observation__finding {
-  padding-block-start: 8px;
+  padding-block-start: 10px;
   border-block-start: 1px solid var(--rule);
 }
 

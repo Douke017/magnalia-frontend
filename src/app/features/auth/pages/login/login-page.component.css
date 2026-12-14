@@ -13,9 +13,9 @@
   display: grid;
   grid-template-columns: 1fr;
   background: var(--surface);
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--rule-strong);
   border-radius: var(--radius-lg);
-  box-shadow: 6px 6px 0 var(--ink);
+  box-shadow: var(--shadow-editorial);
   overflow: hidden;
 }
 

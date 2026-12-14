@@ -29,6 +29,8 @@ export function createBrowserExamUpdates(contract: EventStreamContract): ExamUpd
           subscriber.error(new Error('The exam event stream must use the configured API origin'));
           return;
         }
+
+        const expectedEventName = contract.eventName ?? 'message';
         const bearerToken = configuredBase ? getBearerSessionToken() : null;
         if (bearerToken) {
           address.searchParams.set('sesion', bearerToken);
@@ -37,20 +39,17 @@ export function createBrowserExamUpdates(contract: EventStreamContract): ExamUpd
         stream.addEventListener('open', () => subscriber.next({ type: 'reconnected' }));
         stream.addEventListener('error', () => {
           if (typeof stream.readyState === 'number' && stream.readyState === EventSource.CLOSED) {
-            // EventSource does not expose the HTTP response. Reconcile through the authenticated GET.
-            subscriber.next({ type: 'reconnected' });
             subscriber.complete();
           }
         });
-        stream.addEventListener(contract.eventName ?? 'message', (event) => {
+        stream.addEventListener(expectedEventName, (event) => {
           try {
             const update = contract.decode(event as MessageEvent<string>, scope);
             if (update) subscriber.next(update);
           } catch {
-            // Ignore events that do not match the published schema.
+            return;
           }
         });
-        // EventSource reconnects automatically and emits open again on success.
         return () => stream.close();
       }).pipe(repeat({ delay: STREAM_RETRY_DELAY_MS })),
   };

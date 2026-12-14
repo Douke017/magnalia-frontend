@@ -125,17 +125,42 @@ li {
 }
 
 .criterion-fields input,
-.criterion-fields select {
+.criterion-fields select,
+.criterion-fields textarea {
   min-height: var(--touch-min);
   min-width: 0;
-  padding-inline: 0.5rem;
+  padding: 0.45rem 0.5rem;
   font: inherit;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.criterion-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.92rem;
+}
+.criterion-preview__label {
+  color: var(--ink-secondary);
+  font-weight: 600;
 }
 
 .criterion-summary {
   border-top: 1px solid var(--rule);
   margin-top: 0.75rem;
-  padding-top: 0.5rem;
+  padding-top: 0.65rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.criterion-summary__expected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .weights-banner {

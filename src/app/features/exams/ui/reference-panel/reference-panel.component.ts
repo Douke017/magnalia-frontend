@@ -56,16 +56,27 @@ function formatMaximumDraft(criterion?: ResultCriterion | null): string {
 function parseCriterionMaximum(text: string): number | null | undefined {
   const value = text.trim();
   if (!value) return null;
-  if (!/^\d+(?:[.,]\d+)?$/u.test(value)) return undefined;
+  if (!/^\d+(?:[.,]\d{1,2})?$/u.test(value)) return undefined;
   const maximum = Number(value.replace(',', '.'));
   return maximum > 0 && maximum <= EXAM_LIMITS.MAX_ALLOWED_SCORE ? maximum : undefined;
 }
 
-function resolvedExpectedResult(exercise: ReferenceExercise): string {
-  const existing = exercise.criterioResultado?.resultadoEsperado?.trim();
-  if (existing) return existing;
-  const lastStep = exercise.pasos.at(-1)?.latex?.trim() ?? '';
-  return lastStep.slice(0, 512);
+const MAX_EXPECTED_RESULT_LENGTH = 512;
+
+function explicitExpectedResult(exercise: ReferenceExercise): string | null {
+  const existing = exercise.criterioResultado?.resultadoEsperado?.trim() ?? '';
+  if (!existing || existing.length > MAX_EXPECTED_RESULT_LENGTH) {
+    return null;
+  }
+  return existing;
+}
+
+function parseExpectedResult(text: string): string | null {
+  const value = text.trim();
+  if (!value || value.length > MAX_EXPECTED_RESULT_LENGTH) {
+    return null;
+  }
+  return value;
 }
 
 @Component({
@@ -86,15 +97,24 @@ export class ReferencePanelComponent {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly maximumInput = viewChild<ElementRef<HTMLInputElement>>('maximumInput');
+  private readonly expectedInput = viewChild<ElementRef<HTMLTextAreaElement>>('expectedInput');
   private attempt: { fingerprint: string; key: string } | undefined;
 
   private readonly logout$ = toObservable(this.auth.hideAcademicContent).pipe(filter(Boolean));
 
   protected readonly draft = signal<ExerciseDraft | null>(null);
+  protected readonly expectedDraft = signal('');
+  protected readonly editingExpected = signal(false);
   protected readonly maximumDraft = signal('');
   protected readonly maximumError = computed(
     () => parseCriterionMaximum(this.maximumDraft()) === undefined,
   );
+  protected readonly expectedError = computed(() => {
+    const editing = this.draft();
+    if (!editing) return false;
+    return parseExpectedResult(this.expectedDraft()) === null;
+  });
+  protected readonly expectedPreview = computed(() => this.expectedDraft().trim());
   protected readonly criterionConflict = signal(false);
   protected readonly saving = signal(false);
   protected readonly message = signal('');
@@ -177,8 +197,8 @@ export class ReferencePanelComponent {
     return this.entries().find((entry) => entry.exercise.ejercicioId === id);
   });
 
-  protected expectedResultFor(entry: ExerciseEntry): string {
-    return resolvedExpectedResult(entry.exercise);
+  protected expectedResultFor(entry: ExerciseEntry): string | null {
+    return explicitExpectedResult(entry.exercise);
   }
 
   protected readingEntry(entry: ExerciseEntry): boolean {
@@ -194,16 +214,20 @@ export class ReferencePanelComponent {
     this.confirmedAllWeights.set(false);
     this.message.set('');
     this.attempt = undefined;
+    this.expectedDraft.set(entry.exercise.criterioResultado?.resultadoEsperado?.trim() ?? '');
+    this.editingExpected.set(explicitExpectedResult(entry.exercise) === null);
     this.maximumDraft.set(formatMaximumDraft(entry.exercise.criterioResultado));
     this.criterionConflict.set(false);
     this.draft.set({ entry, baseVersion: version });
-    this.focusMaximumInput();
+    this.focusEditorInput();
   }
 
-  private focusMaximumInput(): void {
+  private focusEditorInput(): void {
     afterNextRender(
       () => {
-        const element = this.maximumInput()?.nativeElement;
+        const element = this.editingExpected()
+          ? (this.expectedInput()?.nativeElement ?? this.maximumInput()?.nativeElement)
+          : this.maximumInput()?.nativeElement;
         if (element) {
           element.scrollIntoView?.({ block: 'center' });
           element.focus();
@@ -213,9 +237,19 @@ export class ReferencePanelComponent {
     );
   }
 
+  protected enableExpectedEdit(): void {
+    this.editingExpected.set(true);
+    this.focusEditorInput();
+  }
+
+  protected updateExpected(value: string): void {
+    this.expectedDraft.set(value);
+  }
+
   protected cancel(): void {
     const anchor = this.draft()?.entry.anchor;
     this.draft.set(null);
+    this.editingExpected.set(false);
     this.attempt = undefined;
     this.message.set('');
     if (anchor) this.focusEditButton(anchor);
@@ -242,16 +276,31 @@ export class ReferencePanelComponent {
     const baseMax = formatMaximumDraft(draft.entry.exercise.criterioResultado);
     const newMax = formatMaximumDraft(entry.exercise.criterioResultado);
     const localMax = this.maximumDraft().trim().replace(',', '.');
+    const baseExpected = draft.entry.exercise.criterioResultado?.resultadoEsperado?.trim() ?? '';
+    const newExpected = entry.exercise.criterioResultado?.resultadoEsperado?.trim() ?? '';
+    const localExpected = this.expectedDraft().trim();
+
     if (localMax === baseMax && !this.criterionConflict()) {
       this.maximumDraft.set(newMax);
     }
+    if (localExpected === baseExpected && !this.criterionConflict()) {
+      this.expectedDraft.set(newExpected);
+    }
+    const maxChangedByBoth = localMax !== newMax && localMax !== baseMax && newMax !== baseMax;
+    const expectedChangedByBoth =
+      localExpected !== newExpected &&
+      localExpected !== baseExpected &&
+      newExpected !== baseExpected;
     this.criterionConflict.set(
-      localMax !== newMax &&
-        (this.criterionConflict() || (localMax !== baseMax && newMax !== baseMax)),
+      (localMax !== newMax || localExpected !== newExpected) &&
+        (this.criterionConflict() || maxChangedByBoth || expectedChangedByBoth),
     );
+    if (explicitExpectedResult(entry.exercise) === null) {
+      this.editingExpected.set(true);
+    }
     this.draft.set({ entry, baseVersion });
     this.message.set('');
-    this.focusMaximumInput();
+    this.focusEditorInput();
   }
 
   protected updateMaximum(value: string): void {
@@ -260,7 +309,9 @@ export class ReferencePanelComponent {
 
   protected resolveCriterion(keepLocal: boolean): void {
     if (!keepLocal) {
-      this.maximumDraft.set(formatMaximumDraft(this.draft()?.entry.exercise.criterioResultado));
+      const criterion = this.draft()?.entry.exercise.criterioResultado;
+      this.maximumDraft.set(formatMaximumDraft(criterion));
+      this.expectedDraft.set(criterion?.resultadoEsperado?.trim() ?? '');
     }
     this.criterionConflict.set(false);
   }
@@ -273,18 +324,27 @@ export class ReferencePanelComponent {
       this.conflicting() ||
       this.criterionConflict() ||
       this.maximumError() ||
+      this.expectedError() ||
       this.saving() ||
       this.auth.hideAcademicContent()
     )
       return;
     const maximum = parseCriterionMaximum(this.maximumDraft());
-    const expected = resolvedExpectedResult(draft.entry.exercise);
-    if (maximum === undefined || (maximum !== null && !expected)) {
+    const expected = parseExpectedResult(this.expectedDraft());
+    if (maximum === undefined) {
       this.message.set('Revisa el puntaje máximo ingresado.');
       return;
     }
-    const resultCriterion: ResultCriterion | null =
-      expected ? { resultadoEsperado: expected, puntajeMaximo: maximum } : null;
+    if (!expected) {
+      this.message.set(
+        'Ingresa un resultado esperado válido (entre 1 y 512 caracteres) antes de guardar.',
+      );
+      return;
+    }
+    const resultCriterion: ResultCriterion = {
+      resultadoEsperado: expected,
+      puntajeMaximo: maximum,
+    };
     const scope = this.scope();
     const edit = {
       baseVersion: draft.baseVersion,
@@ -346,15 +406,20 @@ export class ReferencePanelComponent {
               : undefined;
             if (nextMissing && result.exam.referenciaVersion) {
               this.confirmedAllWeights.set(false);
+              this.expectedDraft.set(
+                nextMissing.exercise.criterioResultado?.resultadoEsperado?.trim() ?? '',
+              );
+              this.editingExpected.set(explicitExpectedResult(nextMissing.exercise) === null);
               this.maximumDraft.set('');
               this.criterionConflict.set(false);
               this.draft.set({
                 entry: nextMissing,
                 baseVersion: result.exam.referenciaVersion,
               });
-              this.focusMaximumInput();
+              this.focusEditorInput();
             } else {
               this.confirmedAllWeights.set(wasMissingWeight && remainingMissing.length === 0);
+              this.editingExpected.set(false);
               this.draft.set(null);
               this.focusEditButton(draft.entry.anchor);
             }

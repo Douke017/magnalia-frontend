@@ -92,4 +92,59 @@ describe('BookletCameraComponent', () => {
     );
     expect(element.textContent).toContain('Adjuntar fotos');
   });
+
+  it('keeps the captured photo and Usar foto available when the video track ends during review', async () => {
+    const stop = vi.fn();
+    const track = Object.assign(new EventTarget(), { stop, readyState: 'live' });
+    const stream = {
+      getTracks: () => [track],
+      getVideoTracks: () => [track],
+    } as unknown as MediaStream;
+    const request = vi.fn().mockResolvedValue(stream);
+    mediaDevices(request);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
+      callback(new Blob(['captured-photo'], { type: 'image/jpeg' })),
+    );
+
+    const fixture = TestBed.createComponent(BookletCameraComponent);
+    const received = vi.fn();
+    fixture.componentInstance.photo.subscribe(received);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element: HTMLElement = fixture.nativeElement;
+    const video = element.querySelector('video')!;
+    Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 480 } });
+    video.dispatchEvent(new Event('playing'));
+    fixture.detectChanges();
+
+    const findButton = (label: string) =>
+      [...element.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+
+    findButton('Tomar')!.click();
+    fixture.detectChanges();
+    expect(findButton('Usar foto')).toBeDefined();
+
+    track.readyState = 'ended';
+    track.dispatchEvent(new Event('ended'));
+    fixture.detectChanges();
+
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelector('img')).not.toBeNull();
+    const useButton = findButton('Usar foto');
+    expect(useButton).toBeDefined();
+
+    useButton!.click();
+    expect(received).toHaveBeenCalledTimes(1);
+    expect(await received.mock.calls[0][0].text()).toBe('captured-photo');
+
+    findButton('Repetir')!.click();
+    await fixture.whenStable();
+    expect(request).toHaveBeenCalledTimes(2);
+    fixture.destroy();
+  });
 });

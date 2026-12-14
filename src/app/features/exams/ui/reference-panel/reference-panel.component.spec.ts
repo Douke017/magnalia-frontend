@@ -240,9 +240,10 @@ describe('ReferencePanelComponent', () => {
 
   it.each<[string, number | null | undefined]>([
     ['1,5', 1.5],
-    ['1.5', 1.5],
+    ['1.25', 1.25],
     ['', null],
     ['1000', 1000],
+    ['1.234', undefined],
     ['0x10', undefined],
     ['1e2', undefined],
     ['0', undefined],
@@ -265,15 +266,125 @@ describe('ReferencePanelComponent', () => {
       );
     } else {
       expect(maximum.getAttribute('aria-invalid')).toBeNull();
-      expect(confirm).toHaveBeenCalledWith(
-        SCOPE,
-        expect.objectContaining({
-          resultCriterion: {
-            resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
-            puntajeMaximo: points,
-          },
-        }),
-      );
+        expect(confirm).toHaveBeenCalledWith(
+          SCOPE,
+          expect.objectContaining({
+            resultCriterion: {
+              resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
+              puntajeMaximo: points,
+            },
+          }),
+        );
+      }
+    });
+
+  it('allows confirming expected result and maximum together when criterioResultado is null and reopens with the new version', () => {
+    const exam = structuredClone(EXAM);
+    exam.referencia[2].criterioResultado = null;
+    exam.referencia[2].pasos = [{ numero: 1, latex: 'x+'.repeat(300) + '1' }];
+
+    const { element, click, confirm, response, resetResponse, fixture } = mount(exam);
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 3b"]');
+
+    const expectedInput = element.querySelector<HTMLTextAreaElement>(
+      '[data-testid="input-expected-result"]',
+    )!;
+    expect(expectedInput).not.toBeNull();
+    expect(expectedInput.value).toBe('');
+    expect(element.querySelector('[data-testid="criterion-expected-missing"]')).not.toBeNull();
+
+    const maximum = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
+    maximum.value = '4';
+    maximum.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const submit = [...element.querySelectorAll<HTMLButtonElement>('.editor button')].find(
+      (btn) => btn.type === 'submit',
+    )!;
+    expect(submit.disabled).toBe(true);
+    submit.click();
+    fixture.detectChanges();
+    expect(confirm).not.toHaveBeenCalled();
+
+    expectedInput.value = '\\frac{1}{2}';
+    expectedInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(element.querySelector('[data-testid="criterion-expected-missing"]')).toBeNull();
+    expect(
+      element.querySelector('[data-testid="criterion-expected-preview"] mfrac'),
+    ).not.toBeNull();
+    expect(submit.disabled).toBe(false);
+
+    submit.click();
+    fixture.detectChanges();
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(SCOPE, {
+      baseVersion: BASE_VERSION,
+      exerciseId: 'exercise-3b',
+      idempotencyKey: expect.any(String),
+      steps: exam.referencia[2].pasos,
+      resultCriterion: {
+        resultadoEsperado: '\\frac{1}{2}',
+        puntajeMaximo: 4,
+      },
+    });
+
+    const revised = structuredClone(exam);
+    revised.referenciaVersion = NEXT_VERSION;
+    for (const item of revised.referencia) {
+      if (item.claveEjercicio !== '5') {
+        item.criterioResultado = {
+          resultadoEsperado:
+            item.ejercicioId === 'exercise-3b'
+              ? '\\frac{1}{2}'
+              : (item.criterioResultado?.resultadoEsperado ?? 'x = 1'),
+          puntajeMaximo: 4,
+        };
+      }
     }
+    response().next({ type: 'confirmed', exam: revised });
+    response().complete();
+    fixture.detectChanges();
+
+    resetResponse();
+    click('Editar puntaje', '[aria-label="Asignar puntaje de Ejercicio 3b"]');
+    const reopenedMaximum = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
+    expect(reopenedMaximum.value).toBe('4');
+    reopenedMaximum.value = '5';
+    reopenedMaximum.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('Guardar');
+
+    expect(confirm).toHaveBeenLastCalledWith(
+      SCOPE,
+      expect.objectContaining({
+        baseVersion: NEXT_VERSION,
+        exerciseId: 'exercise-3b',
+        resultCriterion: {
+          resultadoEsperado: '\\frac{1}{2}',
+          puntajeMaximo: 5,
+        },
+      }),
+    );
+  });
+
+  it('blocks saving a weight when the explicit resultadoEsperado exceeds 512 characters', () => {
+    const exam = structuredClone(EXAM);
+    exam.referencia[0].criterioResultado = {
+      resultadoEsperado: 'a'.repeat(513),
+      puntajeMaximo: null,
+    };
+
+    const { element, click, confirm, fixture } = mount(exam);
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+
+    expect(element.querySelector('[data-testid="criterion-expected-missing"]')).not.toBeNull();
+    const submit = [...element.querySelectorAll<HTMLButtonElement>('.editor button')].find(
+      (btn) => btn.type === 'submit',
+    )!;
+    expect(submit.disabled).toBe(true);
+    element.querySelector<HTMLFormElement>('.editor form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(confirm).not.toHaveBeenCalled();
   });
 });

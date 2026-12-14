@@ -139,6 +139,28 @@ export function parseMath(source: string): MathNode[] | null {
 
   if (!/[\\$^_{}]/u.test(value) && /\p{L}{3,}\s+\p{L}{2,}/u.test(value)) return [textNode(value)];
 
+  if (!/[\\$]/u.test(value) && (value.match(/\p{L}{3,}/gu)?.length ?? 0) >= 3) {
+    const inlineExpr =
+      /\([^()]*[\^_][^()]*\)|(?<![\p{L}\d])[\p{L}\d]+(?:[\^_](?:\{[^}]+\}|[\p{L}\d]+))+/gu;
+    const matches = Array.from(value.matchAll(inlineExpr));
+    if (matches.length) {
+      const mixed: MathNode[] = [];
+      let cursor = 0;
+      for (const match of matches) {
+        const before = value.slice(cursor, match.index);
+        if (before) mixed.push(textNode(before));
+        const parsed = parseMath(match[0]);
+        if (parsed) mixed.push(...parsed);
+        else mixed.push(textNode(match[0]));
+        cursor = match.index + match[0].length;
+      }
+      const after = value.slice(cursor);
+      if (after) mixed.push(textNode(after));
+      return mixed;
+    }
+    return [textNode(value)];
+  }
+
   const tokens = value.match(/\\(?:[A-Za-z]+|[\s\S])|[\s\S]/gu) ?? [];
   let index = 0;
 

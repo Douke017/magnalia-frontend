@@ -115,7 +115,7 @@
                   @if (entry.scoreable) {
                     <div class="criterion-summary">
                       @if (expectedResultFor(entry); as expected) {
-                        <p>
+                        <p class="criterion-summary__expected">
                           <strong>Resultado esperado:</strong>
                           <app-math-expression [expression]="expected" />
                         </p>
@@ -167,15 +167,58 @@
           </button>
         }
       }
-      @if (expectedResultFor(editing.entry); as expected) {
-        <p>
-          <strong>Resultado esperado:</strong>
-          <app-math-expression [expression]="expected" />
-        </p>
+      @if (!editingExpected() && expectedPreview(); as expected) {
+        <div class="criterion-summary__expected">
+          <p>
+            <strong>Resultado esperado:</strong>
+            <app-math-expression [expression]="expected" />
+          </p>
+          <button
+            type="button"
+            class="btn-mini"
+            [disabled]="saving() || conflicting()"
+            data-testid="btn-edit-expected-result"
+            (click)="enableExpectedEdit()"
+          >
+            Editar resultado
+          </button>
+        </div>
       }
       <form (submit)="$event.preventDefault(); confirm()">
         <fieldset class="criterion-fields" [disabled]="saving() || conflicting()">
-          <legend>Puntaje máximo del ejercicio</legend>
+          <legend>Criterio y puntaje máximo</legend>
+          @if (editingExpected()) {
+            <label>
+              Resultado esperado (hasta 512 caracteres)
+              <textarea
+                #expectedInput
+                rows="2"
+                placeholder="Ej.: x = 2"
+                data-testid="input-expected-result"
+                [value]="expectedDraft()"
+                [attr.aria-invalid]="expectedError() ? 'true' : null"
+                [attr.aria-describedby]="expectedError() ? 'criterion-expected-error' : null"
+                (input)="updateExpected(expectedInput.value)"
+              ></textarea>
+            </label>
+            @if (expectedPreview(); as preview) {
+              <div class="criterion-preview" data-testid="criterion-expected-preview">
+                <span class="criterion-preview__label">Vista previa:</span>
+                <app-math-expression [expression]="preview" />
+              </div>
+            }
+            @if (expectedError()) {
+              <p
+                id="criterion-expected-error"
+                role="alert"
+                class="weight-pending"
+                data-testid="criterion-expected-missing"
+              >
+                Ingresa el resultado esperado del ejercicio (entre 1 y 512 caracteres) para guardar
+                el criterio.
+              </p>
+            }
+          }
           <label>
             Puntos
             <input
@@ -191,13 +234,13 @@
           </label>
           @if (maximumError()) {
             <p id="criterion-maximum-error" role="alert">
-              Escribe un número mayor que 0 y hasta 1000. Usa coma o punto para los decimales, por
-              ejemplo 1,5.
+              Escribe un número mayor que 0 y hasta 1000, con hasta dos decimales. Usa coma o punto,
+              por ejemplo 1,5.
             </p>
           }
           @if (criterionConflict()) {
             <p role="alert">
-              El puntaje también cambió en otra sesión. Elige qué valor conservar.
+              El criterio también cambió en otra sesión. Elige qué valor conservar.
             </p>
             <div class="actions">
               <button type="button" (click)="resolveCriterion(false)">
@@ -219,7 +262,8 @@
               saving() ||
               conflicting() ||
               criterionConflict() ||
-              maximumError()
+              maximumError() ||
+              expectedError()
             "
           >
             {{

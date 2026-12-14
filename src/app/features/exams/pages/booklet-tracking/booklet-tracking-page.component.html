@@ -70,25 +70,35 @@
         <div class="booklet-summary__context">
           @if (store.section(); as section) {
             <p class="booklet-summary__subject">
-              {{ section.materia.nombre }} · {{ section.designacion }}
+              {{ section.materia.codigo }} · {{ section.materia.nombre }} · {{ section.designacion }}
             </p>
           }
           <h1 class="booklet-summary__title">{{ exam?.titulo ?? 'Cuadernillo recibido' }}</h1>
-          @if (store.nameElement(); as element) {
-            <p>Elemento de competencia · {{ element }}</p>
-          }
-          @if (maximumScore !== null) {
-            <p>Escala del examen · {{ formatPoints(maximumScore) }} puntos</p>
-          }
-        </div>
-        <div class="booklet-summary__student">
-          <div>
-            <h2 data-testid="booklet-student">{{ student?.nombre ?? 'Cuadernillo recibido' }}</h2>
-            @if (student) {
-              <p class="booklet-summary__subtitle">{{ student.correo }}</p>
+          <div class="booklet-summary__meta-row">
+            @if (store.nameElement(); as element) {
+              <span>{{ element }}</span>
             }
+            @if (maximumScore !== null) {
+              <span>Escala del examen · {{ formatPoints(maximumScore) }} puntos</span>
+            }
+            <span data-testid="booklet-receipt">
+              {{ booklet.paginas.length }}
+              {{ booklet.paginas.length === 1 ? 'página guardada' : 'páginas guardadas' }}
+              @if (booklet.hojasCompletas) {
+                · Hojas completas
+              }
+            </span>
           </div>
-          <div class="booklet-summary__chips">
+        </div>
+
+        <div class="booklet-summary__student">
+          <div class="booklet-summary__student-top">
+            <div>
+              <h2 data-testid="booklet-student">{{ student?.nombre ?? 'Cuadernillo recibido' }}</h2>
+              @if (student) {
+                <p class="booklet-summary__subtitle">{{ student.correo }}</p>
+              }
+            </div>
             @if (meta) {
               <span
                 class="state-badge"
@@ -97,10 +107,12 @@
                 [class.state-badge--warning]="meta.tone === 'warning'"
                 [class.state-badge--error]="meta.tone === 'error'"
                 data-testid="booklet-state-badge"
-                >{{ meta.label }}</span
               >
+                {{ meta.label }}
+              </span>
             }
           </div>
+
           <p class="booklet-summary__estimate" data-testid="booklet-header-estimate">
             @if (booklet.puntajeEstimado !== null) {
               Estimación orientativa ·
@@ -129,68 +141,60 @@
         </div>
       </header>
 
-      <div class="booklet-stages" data-testid="booklet-stages">
-        <p class="booklet-stages__value" data-testid="booklet-receipt">
-          {{ booklet.paginas.length }}
-          {{ booklet.paginas.length === 1 ? 'página guardada' : 'páginas guardadas' }} en el
-          servidor.
-          @if (booklet.hojasCompletas) {
-            Hojas completas confirmadas.
-          }
-        </p>
+      <div class="booklet-summary__bar">
         @if (meta) {
           <p class="booklet-stages__value" role="status" data-testid="booklet-processing">
             <strong>{{ meta.label }}:</strong> {{ meta.description }}
           </p>
         }
-      </div>
 
-      <div class="booklet-summary__actions">
-        <button
-          type="button"
-          id="booklet-view-statement"
-          class="btn-secondary"
-          [attr.aria-disabled]="statement.type === 'loading' ? 'true' : null"
-          (click)="openStatement($event)"
-        >
-          {{ statement.type === 'loading' ? 'Abriendo enunciado…' : 'Ver enunciado' }}
-        </button>
-
-        @if (store.showReportDownload()) {
+        <div class="booklet-summary__actions">
           <button
+            id="booklet-view-statement"
             type="button"
-            class="btn-primary"
-            [disabled]="!store.canDownloadReport()"
-            data-testid="btn-download-report"
-            (click)="store.requestDownloadReport()"
+            class="btn-secondary"
+            [attr.aria-disabled]="statement.type === 'loading' ? 'true' : null"
+            (click)="openStatement($event)"
           >
-            {{ download.type === 'downloading' ? 'Descargando…' : 'Descargar informe PDF' }}
+            {{ statement.type === 'loading' ? 'Abriendo enunciado…' : 'Ver enunciado' }}
           </button>
-        }
 
-        @if (store.canRetry()) {
-          <button
-            type="button"
-            class="btn-primary"
-            [disabled]="stateRetry.type === 'submitting'"
-            data-testid="btn-retry-booklet"
-            (click)="store.requestRetry()"
-          >
-            @if (stateRetry.type === 'submitting') {
-              Solicitando reintento…
-            } @else if (compilationFailure()) {
-              Reintentar generación del PDF
-            } @else {
-              Reintentar procesamiento
-            }
-          </button>
-        }
+          @if (store.showReportDownload()) {
+            <button
+              type="button"
+              class="btn-primary"
+              [disabled]="!store.canDownloadReport()"
+              data-testid="btn-download-report"
+              (click)="store.requestDownloadReport()"
+            >
+              {{ download.type === 'downloading' ? 'Descargando…' : 'Descargar informe PDF' }}
+            </button>
+          }
+
+          @if (store.canRetry()) {
+            <button
+              type="button"
+              class="btn-primary"
+              [disabled]="stateRetry.type === 'submitting'"
+              data-testid="btn-retry-booklet"
+              (click)="store.requestRetry()"
+            >
+              @if (stateRetry.type === 'submitting') {
+                Solicitando reintento…
+              } @else if (compilationFailure()) {
+                Reintentar generación del PDF
+              } @else {
+                Reintentar procesamiento
+              }
+            </button>
+          }
+        </div>
       </div>
 
       @if (booklet.estado === 'ESPERA_REFERENCIA') {
         <div role="status" class="notice-info" data-testid="notice-waiting-reference">
           El cuadernillo completó su lectura inicial y espera la solución de referencia del examen.
-          <a class="notice-info__link" [routerLink]="linkExam()"> Revisar referencia del examen </a>
+          <a class="notice-info__link" [routerLink]="linkExam()">Revisar referencia del examen</a>
         </div>
       }
 
@@ -251,151 +255,193 @@
       <p role="alert" class="notice-issue">{{ statement.message }}</p>
     }
 
-    @if (sections().length) {
-      <nav
-        class="booklet-page__shortcuts"
-        aria-label="Secciones del cuadernillo"
-        [appSectionNavigation]="sectionIds()"
-        #navigation="sectionNavigation"
-      >
-        @for (section of sections(); track section.id) {
-          <button
-            type="button"
-            class="section-nav__button"
-            [attr.aria-controls]="section.id"
-            [attr.aria-current]="navigation.current() === section.id ? 'location' : null"
-            (click)="navigation.goTo(section.id)"
-          >
-            {{ section.label }}
-          </button>
-        }
-      </nav>
-    }
-
-    @if (booklet.valoracionPorResultado; as assessment) {
-      <app-result-assessment-panel
-        [assessment]="assessment"
-        [total]="booklet.puntajeEstimado"
-        [transcription]="booklet.transcripcion"
-        [comparedReference]="booklet.referenciaComparada"
-        [pageNumbers]="pageNumbers()"
-        (showPage)="selectPage($event, true, true)"
-        (showStep)="focusStep($event)"
-      />
-    }
-
-    @if (booklet.transcripcion.length) {
-      <app-transcription-panel
-        [steps]="booklet.transcripcion"
-        [activePage]="activePage()"
-        (selectPage)="selectPage($event, true)"
-      />
-    }
-
-    @if (
-      booklet.observaciones.length ||
-      booklet.estado === 'GENERANDO_PDF' ||
-      booklet.estado === 'LISTO' ||
-      compilationFailure()
-    ) {
-      <app-review-observations-panel
-        [observations]="booklet.observaciones"
-        [contextInHeader]="true"
-        [hasAssessment]="!!booklet.valoracionPorResultado"
-        [state]="booklet.estado"
-        [estimatedScore]="booklet.puntajeEstimado"
-        [maximumScore]="booklet.puntajeMaximo"
-        [issue]="booklet.incidencia"
-        (selectPage)="selectPage($event, true)"
-        (selectEvidence)="openObservation($event)"
-      />
-    }
-
-    @if (booklet.paginas.length) {
-      <section
-        class="pages-panel"
-        aria-labelledby="title-pages-received"
-        data-testid="panel-pages-received"
-      >
-        <header class="pages-panel__header">
-          <h2 id="title-pages-received" class="pages-panel__title" tabindex="-1">
-            Páginas originales
-          </h2>
-        </header>
-        <ol class="page-list" data-testid="list-pages-received">
-          @for (page of pageViews(); track page.number) {
-            <li
-              #originalPage
-              class="page-list__item"
-              tabindex="-1"
-              [attr.aria-label]="'Original de la página ' + page.number"
-              [attr.data-pagina]="page.number"
-              [attr.data-testid]="'page-received-' + page.number"
-            >
-              <div class="page-list__header">
-                <span class="page-list__number"> Página {{ page.number }} </span>
-                <span class="page-list__type">{{ page.typeLabel }}</span>
-                @if (page.stateType === 'loading') {
-                  <span class="page-list__loading" role="status">Cargando…</span>
-                } @else {
-                  <button
-                    type="button"
-                    class="btn-mini"
-                    [attr.aria-label]="
-                      (page.url ? 'Cerrar fotografía' : 'Ver fotografía') +
-                      ' de la página ' +
-                      page.number
-                    "
-                    [attr.aria-expanded]="!!page.url"
-                    [attr.aria-controls]="'fotografia-original-' + page.number"
-                    [attr.data-testid]="'btn-view-page-' + page.number"
-                    (click)="togglePhoto(page)"
-                  >
-                    {{ page.url ? 'Cerrar fotografía' : 'Ver fotografía' }}
-                  </button>
+    <div
+      class="booklet-workspace"
+      [class.booklet-workspace--split]="hasPrimaryContent() && booklet.paginas.length > 0"
+    >
+      @if (hasPrimaryContent()) {
+        <div class="booklet-workspace__main">
+          <div class="ui-tabs" role="tablist" aria-label="Secciones del cuadernillo">
+            @for (tab of tabs(); track tab.id) {
+              <button
+                type="button"
+                role="tab"
+                class="ui-tabs__tab"
+                [id]="'tab-booklet-' + tab.id"
+                [class.ui-tabs__tab--active]="activeTab() === tab.id"
+                [class.booklet-tabs__tab--mobile-only]="tab.mobileOnly"
+                [attr.aria-selected]="activeTab() === tab.id"
+                [attr.aria-controls]="'panel-booklet-' + tab.id"
+                [attr.data-testid]="'tab-booklet-' + tab.id"
+                (click)="selectTab(tab.id)"
+              >
+                <span>{{ tab.label }}</span>
+                @if (tab.badge !== null) {
+                  <span class="ui-tabs__badge">{{ tab.badge }}</span>
                 }
-              </div>
+              </button>
+            }
+          </div>
 
-              @if (originalObservation(); as observation) {
-                @if (page.number === observation.pagina) {
-                  <div>
-                    <p>Evidencia · Paso {{ observation.paso }}</p>
-                    @if (originalObservationStep(); as step) {
-                      <button type="button" class="btn-mini" (click)="focusStep(step)">
-                        Ver fragmento transcrito
+          @if (booklet.valoracionPorResultado; as assessment) {
+            <div
+              id="panel-booklet-estimacion"
+              role="tabpanel"
+              aria-labelledby="tab-booklet-estimacion"
+              class="booklet-workspace__tabpanel"
+              [hidden]="activeTab() !== 'estimacion'"
+            >
+              <app-result-assessment-panel
+                [assessment]="assessment"
+                [total]="booklet.puntajeEstimado"
+                [transcription]="booklet.transcripcion"
+                [comparedReference]="booklet.referenciaComparada"
+                [pageNumbers]="pageNumbers()"
+                (showPage)="selectPage($event, true, true)"
+                (showStep)="focusStep($event)"
+              />
+            </div>
+          }
+
+          @if (hasObservationsPanel()) {
+            <div
+              id="panel-booklet-observaciones"
+              role="tabpanel"
+              aria-labelledby="tab-booklet-observaciones"
+              class="booklet-workspace__tabpanel"
+              [hidden]="activeTab() !== 'observaciones'"
+            >
+              <app-review-observations-panel
+                [observations]="booklet.observaciones"
+                [contextInHeader]="true"
+                [hasAssessment]="!!booklet.valoracionPorResultado"
+                [state]="booklet.estado"
+                [estimatedScore]="booklet.puntajeEstimado"
+                [maximumScore]="booklet.puntajeMaximo"
+                [issue]="booklet.incidencia"
+                (selectPage)="selectPage($event, true)"
+                (selectEvidence)="openObservation($event)"
+              />
+            </div>
+          }
+
+          @if (booklet.transcripcion.length) {
+            <div
+              id="panel-booklet-transcripcion"
+              role="tabpanel"
+              aria-labelledby="tab-booklet-transcripcion"
+              class="booklet-workspace__tabpanel"
+              [hidden]="activeTab() !== 'transcripcion'"
+            >
+              <app-transcription-panel
+                [steps]="booklet.transcripcion"
+                [activePage]="activePage()"
+                (selectPage)="selectPage($event, true)"
+              />
+            </div>
+          }
+        </div>
+      }
+
+      @if (booklet.paginas.length) {
+        <aside
+          id="panel-booklet-paginas"
+          class="booklet-workspace__pages"
+          [class.booklet-workspace__pages--hidden-mobile]="
+            hasPrimaryContent() && activeTab() !== 'paginas'
+          "
+          aria-labelledby="title-pages-received"
+        >
+          <section class="pages-panel" data-testid="panel-pages-received">
+            <header class="pages-panel__header">
+              <div>
+                <p class="pages-panel__eyebrow">Respaldo manuscrito</p>
+                <h2 id="title-pages-received" class="pages-panel__title" tabindex="-1">
+                  Páginas originales ({{ booklet.paginas.length }})
+                </h2>
+              </div>
+            </header>
+
+            <ol class="page-list" data-testid="list-pages-received">
+              @for (page of pageViews(); track page.number) {
+                <li
+                  #originalPage
+                  class="page-list__item"
+                  [class.page-list__item--active]="page.number === activePage()"
+                  tabindex="-1"
+                  [attr.aria-label]="'Original de la página ' + page.number"
+                  [attr.data-pagina]="page.number"
+                  [attr.data-testid]="'page-received-' + page.number"
+                >
+                  <div class="page-list__header">
+                    <span class="page-list__number">Página {{ page.number }}</span>
+                    <span class="page-list__type">{{ page.typeLabel }}</span>
+                    @if (page.stateType === 'loading') {
+                      <span class="page-list__loading" role="status">Cargando…</span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn-mini"
+                        [attr.aria-label]="
+                          (page.url ? 'Cerrar fotografía' : 'Ver fotografía') +
+                          ' de la página ' +
+                          page.number
+                        "
+                        [attr.aria-expanded]="!!page.url"
+                        [attr.aria-controls]="'fotografia-original-' + page.number"
+                        [attr.data-testid]="'btn-view-page-' + page.number"
+                        (click)="togglePhoto(page)"
+                      >
+                        {{ page.url ? 'Cerrar fotografía' : 'Ver fotografía' }}
                       </button>
                     }
                   </div>
-                }
+
+                  @if (originalObservation(); as observation) {
+                    @if (page.number === observation.pagina) {
+                      <div class="page-list__evidence">
+                        <p class="page-list__evidence-label">
+                          Evidencia · Paso {{ observation.paso }}
+                        </p>
+                        @if (originalObservationStep(); as step) {
+                          <button type="button" class="btn-mini" (click)="focusStep(step)">
+                            Ver fragmento transcrito
+                          </button>
+                        }
+                      </div>
+                    }
+                  }
+
+                  @if (page.number === activePage() && canReturnFromOriginal()) {
+                    <button
+                      type="button"
+                      class="btn-mini page-list__return"
+                      (click)="returnFromOriginal()"
+                    >
+                      {{ returnToEvidence() ? '← Volver a la evidencia' : '← Volver al ejercicio' }}
+                    </button>
+                  }
+
+                  <div [id]="'fotografia-original-' + page.number" [hidden]="!page.url">
+                    @if (page.url) {
+                      <img
+                        class="page-list__image"
+                        [alt]="'Fotografía original de la página ' + page.number"
+                        [src]="page.url"
+                        [attr.data-testid]="'img-page-' + page.number"
+                      />
+                    }
+                  </div>
+
+                  @if (page.stateType === 'error' && page.errorMessage) {
+                    <p role="alert" class="page-list__error">{{ page.errorMessage }}</p>
+                  }
+                </li>
               }
-              @if (page.number === activePage() && canReturnFromOriginal()) {
-                <button
-                  type="button"
-                  class="btn-mini page-list__return"
-                  (click)="returnFromOriginal()"
-                >
-                  {{ returnToEvidence() ? 'Volver a la evidencia' : 'Volver al ejercicio' }}
-                </button>
-              }
-              <div [id]="'fotografia-original-' + page.number" [hidden]="!page.url">
-                @if (page.url) {
-                  <img
-                    class="page-list__image"
-                    [alt]="'Fotografía original de la página ' + page.number"
-                    [src]="page.url"
-                    [attr.data-testid]="'img-page-' + page.number"
-                  />
-                }
-              </div>
-              @if (page.stateType === 'error' && page.errorMessage) {
-                <p role="alert" class="page-list__error">
-                  {{ page.errorMessage }}
-                </p>
-              }
-            </li>
-          }
-        </ol>
-      </section>
-    }
+            </ol>
+          </section>
+        </aside>
+      }
+    </div>
   }
 </section>

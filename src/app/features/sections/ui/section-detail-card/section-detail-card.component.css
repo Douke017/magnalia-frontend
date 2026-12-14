@@ -1,17 +1,16 @@
 .detail-card {
   background: var(--surface);
-  border: 1.5px solid var(--ink);
+  border: 1.5px solid var(--rule-strong);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-editorial);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
 .detail-header {
   padding: 20px 18px 18px;
-  border-bottom: 1.5px solid var(--rule);
   background:
-    linear-gradient(to right, rgba(92, 22, 40, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(92, 22, 40, 0.05) 1px, transparent 1px),
+    linear-gradient(to right, rgba(92, 22, 40, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(92, 22, 40, 0.04) 1px, transparent 1px),
     var(--surface);
   background-size: 20px 20px;
   border-left: 6px solid var(--burgundy-pro);

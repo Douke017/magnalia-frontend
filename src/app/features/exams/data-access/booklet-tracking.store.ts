@@ -575,8 +575,9 @@ export class BookletTrackingStore {
         ) {
           this.loadDetail$.next({ context, silent: true });
         }
-        if (event.type !== 'booklet' && this._exam()?.estadoReferencia !== 'LISTA')
+        if (event.type !== 'booklet') {
           this.loadExam$.next(context);
+        }
       });
 
     if (!this.updates)

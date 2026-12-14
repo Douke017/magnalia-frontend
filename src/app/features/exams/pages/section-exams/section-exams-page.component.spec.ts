@@ -334,7 +334,7 @@ describe('SectionExamsPageComponent', () => {
       new File(['%PDF-1.7'], 'parcial-dec.pdf', { type: 'application/pdf' }),
     );
 
-    // Reject 0 and 1000.01 on the client before sending a POST.
+    // Reject 0, 1000.01 and values with more than two decimals on the client before sending a POST.
     inputScore.value = '0';
     inputScore.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -346,6 +346,16 @@ describe('SectionExamsPageComponent', () => {
     ).not.toBeNull();
 
     inputScore.value = '1000.01';
+    inputScore.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    httpTesting.expectNone(`/api/paralelos/${SECTION_ID}/examenes`);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="error-exam-score"]'),
+    ).not.toBeNull();
+
+    inputScore.value = '0.005';
     inputScore.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     form.dispatchEvent(new Event('submit'));
@@ -371,8 +381,8 @@ describe('SectionExamsPageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="error-exam-score"]'),
     ).toBeNull();
 
-    // A positive decimal of 0.005 sends a multipart POST and navigates on 202.
-    inputScore.value = '0.005';
+    // A positive decimal with up to two decimals sends a multipart POST and navigates on 202.
+    inputScore.value = '0.05';
     inputScore.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(
@@ -386,14 +396,14 @@ describe('SectionExamsPageComponent', () => {
       `/api/paralelos/${SECTION_ID}/examenes`,
     );
     expect((postReq.request.body as FormData).get('puntajeMaximo')).toBe(
-      '0.005',
+      '0.05',
     );
     postReq.flush(
       {
         id: EXAM_ID,
         elementoId: ELEMENT_ID,
         titulo: 'Parcial decimal',
-        puntajeMaximo: 0.005,
+        puntajeMaximo: 0.05,
         estadoReferencia: 'EN_COLA',
         actualizadoEn: '2026-12-08T02:45:00Z',
       },
@@ -406,5 +416,276 @@ describe('SectionExamsPageComponent', () => {
       'examenes',
       EXAM_ID,
     ]);
+  });
+
+  it('submits an exam in section B even while a previous upload in section A is still in flight', () => {
+    const sectionB = 'bbbb3333-3333-4333-8333-333333333333';
+    const elementB = 'e2222222-2222-4222-8222-222222222222';
+    const examB = 'f3333333-3333-4333-8333-333333333333';
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SectionExamsPageComponent);
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/elementos`)
+      .flush([{ id: ELEMENT_ID, nombre: 'Límites' }]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    const fillAndSubmit = (elementId: string, title: string, filename: string) => {
+      const selectEl = fixture.nativeElement.querySelector(
+        '[data-testid="select-element-exam"]',
+      ) as HTMLSelectElement;
+      const inputTitle = fixture.nativeElement.querySelector(
+        '[data-testid="input-title-exam"]',
+      ) as HTMLInputElement;
+      const inputFile = fixture.nativeElement.querySelector(
+        '[data-testid="input-file-exam-statement"]',
+      ) as HTMLInputElement;
+      const form = fixture.nativeElement.querySelector(
+        '[data-testid="form-register-exam"]',
+      ) as HTMLFormElement;
+
+      selectEl.value = elementId;
+      selectEl.dispatchEvent(new Event('change'));
+      inputTitle.value = title;
+      inputTitle.dispatchEvent(new Event('input'));
+      selectFile(inputFile, new File(['%PDF-1.7 ' + title], filename, { type: 'application/pdf' }));
+      fixture.detectChanges();
+      form.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+    };
+
+    fillAndSubmit(ELEMENT_ID, 'Parcial A', 'parcial-a.pdf');
+    const postA = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`);
+    const keyA = postA.request.headers.get('Idempotency-Key');
+
+    paramMap$.next(convertToParamMap({ id: sectionB }));
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${sectionB}/elementos`)
+      .flush([{ id: elementB, nombre: 'Integrales' }]);
+    httpTesting.expectOne(`/api/paralelos/${sectionB}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    fillAndSubmit(elementB, 'Parcial B', 'parcial-b.pdf');
+    const postB = httpTesting.expectOne(`/api/paralelos/${sectionB}/examenes`);
+    expect(postB.request.method).toBe('POST');
+    expect(postB.request.headers.get('Idempotency-Key')).not.toBe(keyA);
+
+    postA.flush(
+      {
+        id: EXAM_ID,
+        elementoId: ELEMENT_ID,
+        titulo: 'Parcial A',
+        puntajeMaximo: null,
+        estadoReferencia: 'EN_COLA',
+        actualizadoEn: '2026-12-10T10:00:00Z',
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    postB.flush(
+      {
+        id: examB,
+        elementoId: elementB,
+        titulo: 'Parcial B',
+        puntajeMaximo: null,
+        estadoReferencia: 'EN_COLA',
+        actualizadoEn: '2026-12-10T10:01:00Z',
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
+    expect(navigateSpy).toHaveBeenCalledWith(['/paralelos', sectionB, 'examenes', examB]);
+  });
+
+  it('reuses the same Idempotency-Key when returning A -> B -> A after a lost response and reselecting the same PDF', () => {
+    const sectionB = 'bbbb4444-4444-4444-8444-444444444444';
+    const elementB = 'e3333333-3333-4333-8333-333333333333';
+    const examB = 'f4444444-4444-4444-8444-444444444444';
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SectionExamsPageComponent);
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/elementos`)
+      .flush([{ id: ELEMENT_ID, nombre: 'Límites' }]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    const fillAndSubmit = (elementId: string, title: string, file: File) => {
+      const selectEl = fixture.nativeElement.querySelector(
+        '[data-testid="select-element-exam"]',
+      ) as HTMLSelectElement;
+      const inputTitle = fixture.nativeElement.querySelector(
+        '[data-testid="input-title-exam"]',
+      ) as HTMLInputElement;
+      const inputFile = fixture.nativeElement.querySelector(
+        '[data-testid="input-file-exam-statement"]',
+      ) as HTMLInputElement;
+      const form = fixture.nativeElement.querySelector(
+        '[data-testid="form-register-exam"]',
+      ) as HTMLFormElement;
+
+      selectEl.value = elementId;
+      selectEl.dispatchEvent(new Event('change'));
+      inputTitle.value = title;
+      inputTitle.dispatchEvent(new Event('input'));
+      selectFile(inputFile, file);
+      fixture.detectChanges();
+      form.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+    };
+
+    const fileA = new File(['%PDF-1.7 parcial A'], 'parcial-a.pdf', {
+      type: 'application/pdf',
+      lastModified: 1700000000000,
+    });
+    const fileB = new File(['%PDF-1.7 parcial B'], 'parcial-b.pdf', {
+      type: 'application/pdf',
+      lastModified: 1700000001000,
+    });
+
+    fillAndSubmit(ELEMENT_ID, 'Parcial A', fileA);
+    const postA1 = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`);
+    const keyA1 = postA1.request.headers.get('Idempotency-Key');
+
+    paramMap$.next(convertToParamMap({ id: sectionB }));
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`/api/paralelos/${sectionB}/elementos`)
+      .flush([{ id: elementB, nombre: 'Integrales' }]);
+    httpTesting.expectOne(`/api/paralelos/${sectionB}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    postA1.error(new ProgressEvent('error'));
+    fixture.detectChanges();
+
+    fillAndSubmit(elementB, 'Parcial B', fileB);
+    const postB = httpTesting.expectOne(`/api/paralelos/${sectionB}/examenes`);
+    const keyB = postB.request.headers.get('Idempotency-Key');
+    expect(keyB).not.toBe(keyA1);
+
+    paramMap$.next(convertToParamMap({ id: SECTION_ID }));
+    fixture.detectChanges();
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/elementos`)
+      .flush([{ id: ELEMENT_ID, nombre: 'Límites' }]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="exam-without-confirm"]'),
+    ).not.toBeNull();
+
+    fillAndSubmit(ELEMENT_ID, 'Parcial A', fileA);
+    const postA2 = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`);
+    expect(postA2.request.headers.get('Idempotency-Key')).toBe(keyA1);
+
+    postB.flush(
+      {
+        id: examB,
+        elementoId: elementB,
+        titulo: 'Parcial B',
+        puntajeMaximo: null,
+        estadoReferencia: 'EN_COLA',
+        actualizadoEn: '2026-12-10T10:01:00Z',
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    postA2.flush(
+      {
+        id: EXAM_ID,
+        elementoId: ELEMENT_ID,
+        titulo: 'Parcial A',
+        puntajeMaximo: null,
+        estadoReferencia: 'EN_COLA',
+        actualizadoEn: '2026-12-10T10:02:00Z',
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
+    expect(navigateSpy).toHaveBeenCalledWith(['/paralelos', SECTION_ID, 'examenes', EXAM_ID]);
+  });
+
+  it('preserves the Idempotency-Key when checking exams returns empty after a lost response', () => {
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SectionExamsPageComponent);
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/elementos`)
+      .flush([{ id: ELEMENT_ID, nombre: 'Derivadas parciales' }]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    const selectEl = fixture.nativeElement.querySelector(
+      '[data-testid="select-element-exam"]',
+    ) as HTMLSelectElement;
+    const inputTitle = fixture.nativeElement.querySelector(
+      '[data-testid="input-title-exam"]',
+    ) as HTMLInputElement;
+    const inputFile = fixture.nativeElement.querySelector(
+      '[data-testid="input-file-exam-statement"]',
+    ) as HTMLInputElement;
+    const form = fixture.nativeElement.querySelector(
+      '[data-testid="form-register-exam"]',
+    ) as HTMLFormElement;
+
+    const file = new File(['%PDF-1.7 parcial'], 'parcial-1.pdf', {
+      type: 'application/pdf',
+      lastModified: 1700000002000,
+    });
+
+    selectEl.value = ELEMENT_ID;
+    selectEl.dispatchEvent(new Event('change'));
+    inputTitle.value = 'Primer Parcial';
+    inputTitle.dispatchEvent(new Event('input'));
+    selectFile(inputFile, file);
+    fixture.detectChanges();
+
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const post1 = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`);
+    const key1 = post1.request.headers.get('Idempotency-Key');
+    post1.error(new ProgressEvent('error'));
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="exam-without-confirm"]'),
+    ).not.toBeNull();
+
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="btn-check-exams-without-confirm"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`).flush([]);
+    fixture.detectChanges();
+
+    form.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+
+    const post2 = httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/examenes`);
+    expect(post2.request.headers.get('Idempotency-Key')).toBe(key1);
+    post2.flush(
+      {
+        id: EXAM_ID,
+        elementoId: ELEMENT_ID,
+        titulo: 'Primer Parcial',
+        puntajeMaximo: null,
+        estadoReferencia: 'EN_COLA',
+        actualizadoEn: '2026-12-14T10:00:00Z',
+      },
+      { status: 202, statusText: 'Accepted' },
+    );
+
+    expect(navigateSpy).toHaveBeenCalledWith(['/paralelos', SECTION_ID, 'examenes', EXAM_ID]);
   });
 });

@@ -3,6 +3,7 @@
   flex-direction: column;
   gap: 24px;
   max-width: 780px;
+  margin: 0 auto;
 }
 
 .new-header {

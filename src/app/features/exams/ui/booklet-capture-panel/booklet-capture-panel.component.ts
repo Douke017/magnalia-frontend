@@ -70,11 +70,13 @@ export class BookletCapturePanelComponent {
   readonly roster = input.required<CaptureRosterState>();
   readonly submissionState = input.required<BookletSubmissionState>();
   readonly preselectedEnrollment = input<string>('');
+  readonly weightsBlockedReason = input<string | null>(null);
 
   readonly submit = output<BookletUploadPayload>();
   readonly retryRoster = output<void>();
   readonly checkBooklets = output<void>();
   readonly draftChange = output<void>();
+  readonly goToWeights = output<void>();
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly cameraButton = viewChild<ElementRef<HTMLButtonElement>>('cameraButton');
@@ -129,8 +131,11 @@ export class BookletCapturePanelComponent {
       : undefined;
   });
 
+  protected readonly weightsBlocked = computed(() => Boolean(this.weightsBlockedReason()));
+
   protected readonly submissionBlocked = computed(
     () =>
+      this.weightsBlocked() ||
       this.submitting() ||
       this.validatingPhotos() ||
       this.cameraOpen() ||
@@ -174,7 +179,7 @@ export class BookletCapturePanelComponent {
     });
 
     effect(() => {
-      if (this.submitting() || this.validatingPhotos() || this.cameraOpen()) {
+      if (this.weightsBlocked() || this.submitting() || this.validatingPhotos() || this.cameraOpen()) {
         this.enrollmentControl.disable({ emitEvent: false });
       } else {
         this.enrollmentControl.enable({ emitEvent: false });
@@ -231,6 +236,7 @@ export class BookletCapturePanelComponent {
 
   private canAddPhotos(enrollmentId: string): boolean {
     if (
+      this.weightsBlocked() ||
       this.submitting() ||
       this.validatingPhotos() ||
       this.pendingEnrollmentId() ||
