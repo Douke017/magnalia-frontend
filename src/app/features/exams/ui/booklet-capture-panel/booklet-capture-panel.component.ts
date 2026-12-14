@@ -14,6 +14,7 @@ import {
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BookletCameraComponent } from './booklet-camera.component';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
+import { materializeBrowserFile } from '../../../../shared/util/materialize-file';
 import {
   type BookletUploadPayload,
   EXAM_LIMITS,
@@ -292,12 +293,15 @@ export class BookletCapturePanelComponent {
   protected async onPhotoSelection(event: Event): Promise<void> {
     const inputEl = event.target as HTMLInputElement | null;
     const files = inputEl?.files ? Array.from(inputEl.files) : [];
-    if (inputEl) {
-      inputEl.value = '';
-    }
     const enrollmentId = this.galleryEnrollmentId || this.enrollmentControl.value;
     this.cancelGallery();
-    await this.addPhotos(files, enrollmentId);
+    try {
+      await this.addPhotos(files, enrollmentId);
+    } finally {
+      if (inputEl) {
+        inputEl.value = '';
+      }
+    }
   }
 
   protected cancelGallery(): void {
@@ -345,15 +349,16 @@ export class BookletCapturePanelComponent {
         continue;
       }
 
+      const stableFile = await materializeBrowserFile(file);
       if (this.destroyRef.destroyed) return;
       this.sequencePage += 1;
       current.push({
         key: `pag-${this.sequencePage}`,
-        file,
-        sizeText: formatBinarySize(file.size),
+        file: stableFile,
+        sizeText: formatBinarySize(stableFile.size),
         previewUrl: null,
       });
-      accumulatedBytes += file.size;
+      accumulatedBytes += stableFile.size;
       added += 1;
     }
 

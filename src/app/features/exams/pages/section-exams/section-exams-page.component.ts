@@ -21,6 +21,7 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
+import { materializeBrowserFile } from '../../../../shared/util/materialize-file';
 import {
   REFERENCE_STATUS_DISPLAY,
   type Phase1Exam,
@@ -85,6 +86,7 @@ export class SectionExamsPageComponent implements OnInit {
   protected readonly sectionId = signal('');
   protected readonly enrollmentId = signal('');
   protected readonly fileSelected = signal<File | null>(null);
+  private fileSelectionSeq = 0;
   protected readonly errorFile = signal<string | null>(null);
 
   protected readonly form = this.fb.group({
@@ -190,9 +192,17 @@ export class SectionExamsPageComponent implements OnInit {
   protected onFileSelection(event: Event): void {
     const inputEl = event.target as HTMLInputElement | null;
     const file = inputEl?.files?.[0] ?? null;
+    const seq = ++this.fileSelectionSeq;
     this.fileSelected.set(file);
     this.errorFile.set(null);
     this.store.clearSubmissionError();
+    if (file) {
+      void materializeBrowserFile(file).then((detached) => {
+        if (this.fileSelectionSeq === seq && this.fileSelected() === file) {
+          this.fileSelected.set(detached);
+        }
+      });
+    }
   }
 
   protected submit(event?: Event): void {

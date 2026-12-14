@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
+import { materializeBrowserFile } from '../../../../shared/util/materialize-file';
 import { SectionRosterStore } from '../../data-access/section-roster.store';
 
 interface RejectedRowView {
@@ -66,6 +67,7 @@ export class RosterPanelComponent {
     viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
   protected readonly fileSelected = signal<File | null>(null);
+  private fileSelectionSeq = 0;
 
   protected readonly selectedFileSize = computed(() => {
     const file = this.fileSelected();
@@ -113,10 +115,18 @@ export class RosterPanelComponent {
     effect(() => {
       const id = this.sectionId();
       untracked(() => {
+        this.fileSelectionSeq += 1;
         this.fileSelected.set(null);
         this.clearInputFile();
       });
       this.store.load(id);
+    });
+
+    effect(() => {
+      const state = this.store.import();
+      if (state.type !== 'idle' && state.type !== 'uploading') {
+        untracked(() => this.clearInputFile());
+      }
     });
   }
 
@@ -127,9 +137,15 @@ export class RosterPanelComponent {
   protected onFileSelection(event: Event): void {
     const inputEl = event.target as HTMLInputElement | null;
     const file = inputEl?.files?.[0] ?? null;
+    const seq = ++this.fileSelectionSeq;
     this.fileSelected.set(file);
     if (file) {
       this.store.clearResultImport();
+      void materializeBrowserFile(file).then((detached) => {
+        if (this.fileSelectionSeq === seq && this.fileSelected() === file) {
+          this.fileSelected.set(detached);
+        }
+      });
     }
   }
 
@@ -140,8 +156,8 @@ export class RosterPanelComponent {
     }
 
     if (this.store.importFile(file)) {
+      this.fileSelectionSeq += 1;
       this.fileSelected.set(null);
-      this.clearInputFile();
     }
   }
 
