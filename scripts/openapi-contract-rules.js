@@ -161,11 +161,18 @@ function hasCookieSecurity(operation) {
   return (
     Array.isArray(operation?.security) &&
     operation.security.length > 0 &&
-    operation.security.every(
+    operation.security.some(
       (entry) =>
         entry &&
         typeof entry === 'object' &&
         Object.prototype.hasOwnProperty.call(entry, 'sesion_docente'),
+    ) &&
+    operation.security.every(
+      (entry) =>
+        entry &&
+        typeof entry === 'object' &&
+        (Object.prototype.hasOwnProperty.call(entry, 'sesion_docente') ||
+          Object.prototype.hasOwnProperty.call(entry, 'sesion_docente_bearer')),
     )
   );
 }

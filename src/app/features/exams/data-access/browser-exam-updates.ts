@@ -15,6 +15,33 @@ interface EventStreamContract {
 
 const STREAM_RETRY_DELAY_MS = 3_000;
 
+function parseSseFrames(
+  buffer: string,
+  expectedEventName: string,
+  onEvent: (data: string) => void,
+): string {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  const blocks = normalized.split('\n\n');
+  const remainder = blocks.pop() ?? '';
+  for (const block of blocks) {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of block.split('\n')) {
+      if (!line || line.startsWith(':')) continue;
+      if (line.startsWith('event:')) {
+        eventName = line.slice('event:'.length).trim();
+      } else if (line.startsWith('data:')) {
+        const value = line.slice('data:'.length);
+        dataLines.push(value.startsWith(' ') ? value.slice(1) : value);
+      }
+    }
+    if (dataLines.length > 0 && eventName === expectedEventName) {
+      onEvent(dataLines.join('\n'));
+    }
+  }
+  return remainder;
+}
+
 export function createBrowserExamUpdates(contract: EventStreamContract): ExamUpdatesPort {
   return {
     watch: (scope) =>
@@ -32,9 +59,59 @@ export function createBrowserExamUpdates(contract: EventStreamContract): ExamUpd
 
         const expectedEventName = contract.eventName ?? 'message';
         const bearerToken = configuredBase ? getBearerSessionToken() : null;
+
+        // Cross-origin deployments send the session token exclusively in the Authorization header
+        // via fetch streaming, never in the URL query string.
         if (bearerToken) {
-          address.searchParams.set('sesion', bearerToken);
+          const controller = new AbortController();
+          let active = true;
+          void (async () => {
+            try {
+              const response = await fetch(address.href, {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                  Accept: 'text/event-stream',
+                  Authorization: `Bearer ${bearerToken}`,
+                },
+                signal: controller.signal,
+              });
+              if (!active) return;
+              if (!response.ok || !response.body) {
+                subscriber.complete();
+                return;
+              }
+              subscriber.next({ type: 'reconnected' });
+              const reader = response.body.getReader();
+              const decoder = new TextDecoder();
+              let buffer = '';
+              while (active) {
+                const { done, value } = await reader.read();
+                if (done || !active) break;
+                buffer += decoder.decode(value, { stream: true });
+                buffer = parseSseFrames(buffer, expectedEventName, (data) => {
+                  try {
+                    const update = contract.decode(
+                      new MessageEvent(expectedEventName, { data }),
+                      scope,
+                    );
+                    if (update) subscriber.next(update);
+                  } catch {
+                    return;
+                  }
+                });
+              }
+              if (active) subscriber.complete();
+            } catch {
+              if (active) subscriber.complete();
+            }
+          })();
+          return () => {
+            active = false;
+            controller.abort();
+          };
         }
+
         const stream = new EventSource(address.href, { withCredentials: true });
         stream.addEventListener('open', () => subscriber.next({ type: 'reconnected' }));
         stream.addEventListener('error', () => {

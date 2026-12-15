@@ -967,7 +967,7 @@ export type SeguirExamenFase1Error = SeguirExamenFase1Errors[keyof SeguirExamenF
 
 export type SeguirExamenFase1Responses = {
     /**
-     * Flujo privado autenticado por cookie.
+     * Flujo privado autenticado por cookie HttpOnly o cabecera Authorization Bearer (sin credenciales en URL).
      */
     200: string;
 };
