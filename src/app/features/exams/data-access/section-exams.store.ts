@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { EMPTY, Subject, catchError, finalize, mergeMap, switchMap, tap } from 'rxjs';
+import { EMPTY, Subject, catchError, filter, finalize, mergeMap, switchMap, takeUntil, tap } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type { ElementoFase1 as Phase1Element } from '../../../core/contracts/openapi.generated';
 import { readHttpError } from '../../../core/http/http-error.util';
@@ -86,6 +86,7 @@ export class SectionExamsStore {
   private readonly router = inject(Router);
 
   private readonly loadElements$ = new Subject<string>();
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
   private readonly loadExams$ = new Subject<{
     readonly sectionId: string;
     readonly noticeToClear?: ExamSubmissionState;
@@ -135,6 +136,7 @@ export class SectionExamsStore {
           }
           this._elements.set({ type: 'loading' });
           return this.sectionsApi.listElements(sectionId).pipe(
+            takeUntil(this.logout$),
             tap((list) => {
               if (list.length === 0) {
                 this._elements.set({ type: 'empty' });
@@ -170,6 +172,7 @@ export class SectionExamsStore {
           }
           this._exams.set({ type: 'loading' });
           return this.examsApi.listExams(sectionId).pipe(
+            takeUntil(this.logout$),
             tap((list) => {
               if (
                 noticeToClear &&
@@ -210,11 +213,11 @@ export class SectionExamsStore {
             return EMPTY;
           }
 
-          const errorBasico = validateExamStatement(payload);
-          if (errorBasico) {
+          const basicError = validateExamStatement(payload);
+          if (basicError) {
             this.setSectionSubmission(sectionId, {
               type: 'error',
-              message: errorBasico,
+              message: basicError,
             });
             return EMPTY;
           }
@@ -224,10 +227,14 @@ export class SectionExamsStore {
           return this.examsApi
             .registerExam(sectionId, payload, idempotencyKey)
             .pipe(
+              takeUntil(this.logout$),
               tap((exam) => {
                 this.attemptsBySection.delete(sectionId);
                 this.setSectionSubmission(sectionId, { type: 'idle' });
-                if (sectionId !== this._currentSectionId()) {
+                if (
+                  sectionId !== this._currentSectionId() ||
+                  this.authStore.hideAcademicContent()
+                ) {
                   return;
                 }
                 const destination = [

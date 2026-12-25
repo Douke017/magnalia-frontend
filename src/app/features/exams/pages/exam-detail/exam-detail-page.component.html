@@ -168,7 +168,12 @@
       }
     </article>
 
-    <div class="ui-tabs" role="tablist" aria-label="Secciones del examen">
+    <div
+      class="ui-tabs"
+      role="tablist"
+      aria-label="Secciones del examen"
+      (keydown)="onTabKeydown($event)"
+    >
       <button
         id="tab-exam-referencia"
         type="button"
@@ -176,6 +181,7 @@
         class="ui-tabs__tab"
         [class.ui-tabs__tab--active]="activeTab() === 'referencia'"
         [attr.aria-selected]="activeTab() === 'referencia'"
+        [attr.tabindex]="activeTab() === 'referencia' ? 0 : -1"
         aria-controls="panel-exam-referencia"
         data-testid="tab-exam-referencia"
         (click)="selectTab('referencia')"
@@ -193,6 +199,7 @@
         class="ui-tabs__tab"
         [class.ui-tabs__tab--active]="activeTab() === 'captura'"
         [attr.aria-selected]="activeTab() === 'captura'"
+        [attr.tabindex]="activeTab() === 'captura' ? 0 : -1"
         aria-controls="panel-exam-captura"
         data-testid="tab-exam-captura"
         (click)="selectTab('captura')"
@@ -207,6 +214,7 @@
         class="ui-tabs__tab"
         [class.ui-tabs__tab--active]="activeTab() === 'cuadernillos'"
         [attr.aria-selected]="activeTab() === 'cuadernillos'"
+        [attr.tabindex]="activeTab() === 'cuadernillos' ? 0 : -1"
         aria-controls="panel-exam-cuadernillos"
         data-testid="tab-exam-cuadernillos"
         (click)="selectTab('cuadernillos')"

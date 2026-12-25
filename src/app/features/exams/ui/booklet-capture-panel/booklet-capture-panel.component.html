@@ -96,28 +96,7 @@
           (change)="onStudentChange(studentSelect.value)"
         >
           <option value="" disabled>Selecciona un estudiante</option>
-          @if (weightsBlockedReason(); as blockReason) {
-    <div
-      role="alert"
-      class="capture-panel__alert capture-panel__alert--recoverable"
-      data-testid="capture-weights-blocked"
-    >
-      <p class="capture-panel__alert-title">Ponderaciones requeridas antes de calificar</p>
-      <p class="capture-panel__alert-text">{{ blockReason }}</p>
-      <div class="capture-panel__actions-recover">
-        <button
-          type="button"
-          class="capture-panel__btn-primary"
-          data-testid="btn-go-assign-weights"
-          (click)="goToWeights.emit()"
-        >
-          Asignar ponderaciones ahora →
-        </button>
-      </div>
-    </div>
-  }
-
-  @if (draftEnrollmentMissing()) {
+          @if (draftEnrollmentMissing()) {
             <option [value]="draftEnrollmentId()" disabled>
               Inscripción del borrador fuera de la nómina
             </option>

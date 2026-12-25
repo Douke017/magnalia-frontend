@@ -47,6 +47,7 @@ describe('RosterPanelComponent', () => {
 
   afterEach(() => {
     httpTesting.verify();
+    vi.restoreAllMocks();
   });
 
   it('uploads a multiline CSV with 1000 records in the archivo field and refreshes the roster', () => {
@@ -472,5 +473,55 @@ describe('RosterPanelComponent', () => {
       queryParams: { motivo: 'sesion' },
       replaceUrl: true,
     });
+  });
+
+  it('preserves the already-loaded roster table when the background GET refresh after a 200 import fails', () => {
+    const fixture = TestBed.createComponent(RosterPanelComponent);
+    fixture.componentRef.setInput('sectionId', SECTION_ID);
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/nomina`)
+      .flush(INITIAL_ROSTER);
+    fixture.detectChanges();
+
+    const input = fixture.nativeElement.querySelector(
+      '[data-testid="input-file-roster"]',
+    ) as HTMLInputElement;
+    selectFile(
+      input,
+      new File(['nombre,correo\nNuevo,nuevo@ucb.edu.bo\n'], 'nuevo.csv', {
+        type: 'text/csv',
+      }),
+    );
+    fixture.detectChanges();
+
+    (
+      fixture.nativeElement.querySelector(
+        '[data-testid="btn-import-roster"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/nomina/importaciones`)
+      .flush({ creadas: 1, existentes: 0 });
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne(`/api/paralelos/${SECTION_ID}/nomina`)
+      .flush(
+        { statusCode: 503, codigo: 'DEPENDENCIA_NO_DISPONIBLE', message: 'Temporal' },
+        { status: 503, statusText: 'Service Unavailable' },
+      );
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="list-roster"]')
+        ?.textContent,
+    ).toContain('Ana Pérez');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="error-refresh-roster"]'),
+    ).not.toBeNull();
   });
 });

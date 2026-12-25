@@ -627,6 +627,10 @@ export class ExamDetailStore {
     ).subscribe((event) => {
       const context = this.currentContext;
       if (!context || this.authStore.hideAcademicContent()) return;
+      if (event.type === 'unauthorized') {
+        this.authStore.redirectOnUnauthorized();
+        return;
+      }
       if (this._exam().type !== 'loaded') return;
       if (event.type !== 'booklet') this.loadExam$.next({ context, silent: true });
       if (event.type !== 'reference') this.loadBooklets$.next({ context, silent: true });

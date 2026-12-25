@@ -168,6 +168,24 @@
     </div>
   }
 
+  @if (store.refreshError(); as errRefresh) {
+    <div
+      class="notice-error result-error"
+      role="alert"
+      data-testid="error-refresh-roster"
+    >
+      <p class="result-detail">{{ errRefresh }}</p>
+      <button
+        type="button"
+        class="btn-reselect"
+        data-testid="btn-retry-roster"
+        (click)="retryUpload()"
+      >
+        Actualizar nómina
+      </button>
+    </div>
+  }
+
   @if (stateList.type === 'loading') {
     <app-query-state
       variant="loading"

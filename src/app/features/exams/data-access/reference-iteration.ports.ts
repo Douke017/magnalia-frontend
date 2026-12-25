@@ -24,7 +24,7 @@ export interface ReferenceConfirmationPort {
 }
 
 export type ExamUpdate =
-  | { readonly type: 'reconnected' | 'reference' }
+  | { readonly type: 'reconnected' | 'reference' | 'unauthorized' | 'reconcile' }
   | { readonly type: 'booklet'; readonly bookletId: string };
 
 export interface ExamUpdatesPort {

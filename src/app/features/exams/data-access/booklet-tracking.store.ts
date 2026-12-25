@@ -567,10 +567,15 @@ export class BookletTrackingStore {
       )
       .subscribe((event) => {
         const context = this.currentContext;
-        if (!context || this.authStore.hideAcademicContent() || this._detail().type !== 'loaded')
+        if (!context || this.authStore.hideAcademicContent()) return;
+        if (event.type === 'unauthorized') {
+          this.authStore.redirectOnUnauthorized();
           return;
+        }
+        if (this._detail().type !== 'loaded') return;
         if (
           event.type === 'reconnected' ||
+          event.type === 'reconcile' ||
           (event.type === 'booklet' && event.bookletId === context.bookletId)
         ) {
           this.loadDetail$.next({ context, silent: true });

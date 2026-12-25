@@ -46,7 +46,6 @@ function transcriptionKey(label: string): string {
 
 @Component({
   selector: 'app-transcription-panel',
-  standalone: true,
   imports: [NgTemplateOutlet, MathExpressionComponent, SectionNavigationDirective],
   templateUrl: './transcription-panel.component.html',
   styleUrl: './transcription-panel.component.css',

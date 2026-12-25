@@ -271,6 +271,32 @@ export class BookletTrackingPageComponent implements OnInit {
     this.selectedTab.set(tab);
   }
 
+  protected onTabKeydown(event: KeyboardEvent): void {
+    const compact = this.isCompactViewport();
+    const visibleTabs = this.tabs().filter((tab) => compact || !tab.mobileOnly);
+    if (visibleTabs.length === 0) return;
+
+    const currentIndex = visibleTabs.findIndex((tab) => tab.id === this.activeTab());
+    const baseIndex = currentIndex >= 0 ? currentIndex : 0;
+
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (baseIndex + 1) % visibleTabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (baseIndex - 1 + visibleTabs.length) % visibleTabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = visibleTabs.length - 1;
+    }
+    if (nextIndex === -1) return;
+
+    event.preventDefault();
+    const nextTab = visibleTabs[nextIndex]!;
+    this.selectTab(nextTab.id);
+    this.document.getElementById(`tab-booklet-${nextTab.id}`)?.focus();
+  }
+
   protected openStatement(event?: Event): void {
     if (this.store.statement().type === 'loading') return;
     this.statementReturnFocus =

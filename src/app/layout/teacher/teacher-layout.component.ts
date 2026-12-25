@@ -3,7 +3,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  HostListener,
   OnInit,
   computed,
   inject,
@@ -36,6 +35,9 @@ interface HeaderNavItem {
   templateUrl: './teacher-layout.component.html',
   styleUrl: './teacher-layout.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape()',
+  },
 })
 export class TeacherLayoutComponent implements OnInit {
   private readonly router = inject(Router);
@@ -137,7 +139,6 @@ export class TeacherLayoutComponent implements OnInit {
       });
   }
 
-  @HostListener('document:keydown.escape')
   protected onEscape(): void {
     if (this.mobileMenuOpen()) {
       this.mobileMenuOpen.set(false);

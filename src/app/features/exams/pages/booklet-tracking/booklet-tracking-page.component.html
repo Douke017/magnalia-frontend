@@ -261,7 +261,12 @@
     >
       @if (hasPrimaryContent()) {
         <div class="booklet-workspace__main">
-          <div class="ui-tabs" role="tablist" aria-label="Secciones del cuadernillo">
+          <div
+            class="ui-tabs"
+            role="tablist"
+            aria-label="Secciones del cuadernillo"
+            (keydown)="onTabKeydown($event)"
+          >
             @for (tab of tabs(); track tab.id) {
               <button
                 type="button"
@@ -271,6 +276,7 @@
                 [class.ui-tabs__tab--active]="activeTab() === tab.id"
                 [class.booklet-tabs__tab--mobile-only]="tab.mobileOnly"
                 [attr.aria-selected]="activeTab() === tab.id"
+                [attr.tabindex]="activeTab() === tab.id ? 0 : -1"
                 [attr.aria-controls]="'panel-booklet-' + tab.id"
                 [attr.data-testid]="'tab-booklet-' + tab.id"
                 (click)="selectTab(tab.id)"

@@ -9,10 +9,11 @@
     "test": "ng test",
     "test:ci": "ng test --watch=false",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "lint": "node scripts/verify-architecture-boundaries.js",
     "config:runtime": "node scripts/write-runtime-config.js",
     "contract:generate": "node scripts/generate-openapi-types.js",
     "contract:check": "node scripts/verify-openapi-contract.js",
-    "ci": "npm run contract:check && npm run test:ci && npm run build"
+    "ci": "npm run lint && npm run contract:check && npm run test:ci && npm run build"
   },
   "private": true,
   "type": "module",

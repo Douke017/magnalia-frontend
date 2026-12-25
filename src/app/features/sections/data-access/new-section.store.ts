@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { EMPTY, Subject, catchError, exhaustMap, switchMap, tap } from 'rxjs';
+import { EMPTY, Subject, catchError, exhaustMap, filter, switchMap, takeUntil, tap } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type {
   AltaParalelo as CreateSection,
@@ -33,6 +33,7 @@ export class NewSectionStore {
 
   private readonly loadSemesters$ = new Subject<void>();
   private readonly submitSection$ = new Subject<CreateSection>();
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
 
   private readonly _semesters = signal<SemesterListState>({ type: 'loading' });
   private readonly _submission = signal<SectionSubmissionState>({ type: 'idle' });
@@ -49,6 +50,7 @@ export class NewSectionStore {
           }
           this._semesters.set({ type: 'loading' });
           return this.api.listSemesters().pipe(
+            takeUntil(this.logout$),
             tap((list) => {
               if (list.length === 0) {
                 this._semesters.set({ type: 'empty' });
@@ -84,8 +86,12 @@ export class NewSectionStore {
           }
           this._submission.set({ type: 'submitting' });
           return this.api.createSection(payload).pipe(
+            takeUntil(this.logout$),
             tap((section) => {
               this._submission.set({ type: 'idle' });
+              if (this.authStore.hideAcademicContent()) {
+                return;
+              }
               void this.router.navigate(['/paralelos', section.id]);
             }),
             catchError((err: unknown) => {

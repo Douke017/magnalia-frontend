@@ -57,7 +57,6 @@ function findingsByCategory(observations: readonly Phase1Observation[]) {
 
 @Component({
   selector: 'app-review-observations-panel',
-  standalone: true,
   imports: [MathExpressionComponent],
   templateUrl: './review-observations-panel.component.html',
   styleUrl: './review-observations-panel.component.css',

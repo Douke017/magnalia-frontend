@@ -6,7 +6,6 @@ import {
   DOCUMENT,
   inject,
   input,
-  NgZone,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,7 +19,6 @@ export class SectionNavigationDirective {
   readonly targets = input.required<readonly string[]>({ alias: 'appSectionNavigation' });
 
   private readonly document = inject(DOCUMENT);
-  private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   private readonly selected = signal<string | undefined>(undefined);
   private jumpScrollTop: number | undefined;
@@ -36,12 +34,10 @@ export class SectionNavigationDirective {
       const viewport = this.document.defaultView;
       if (!viewport) return;
 
-      this.zone.runOutsideAngular(() => {
-        merge(fromEvent(viewport, 'scroll', { passive: true }), fromEvent(viewport, 'resize'))
-          .pipe(auditTime(0, animationFrameScheduler), takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => this.updateCurrent(viewport));
-        this.updateCurrent(viewport);
-      });
+      merge(fromEvent(viewport, 'scroll', { passive: true }), fromEvent(viewport, 'resize'))
+        .pipe(auditTime(0, animationFrameScheduler), takeUntilDestroyed(this.destroyRef))
+        .subscribe(() => this.updateCurrent(viewport));
+      this.updateCurrent(viewport);
     });
   }
 
@@ -78,6 +74,6 @@ export class SectionNavigationDirective {
       if (top <= margin + 1 || (atBottom && top < viewport.innerHeight)) current = id;
     }
 
-    if (current !== this.current()) this.zone.run(() => this.selected.set(current));
+    if (current !== this.current()) this.selected.set(current);
   }
 }

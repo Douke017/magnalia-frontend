@@ -4,6 +4,8 @@ import { createPublishedExamUpdates } from './browser-exam-updates';
 describe('createBrowserExamUpdates', () => {
   afterEach(() => {
     delete (globalThis as Record<string, unknown>)['__MAGNALIA_CONFIG__'];
+    sessionStorage.removeItem('magnalia.session.bearer');
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -154,5 +156,51 @@ describe('createBrowserExamUpdates', () => {
     subscriber.unsubscribe();
     expect(capturedSignal?.aborted).toBe(true);
     sessionStorage.removeItem('magnalia.session.bearer');
+  });
+
+  it('emits unauthorized without repeating on HTTP 401 and emits reconcile without repeating on HTTP 404 in fetch mode', async () => {
+    vi.useFakeTimers();
+    (globalThis as Record<string, unknown>)['__MAGNALIA_CONFIG__'] = {
+      apiBaseUrl: 'https://api.example.com',
+    };
+    sessionStorage.setItem('magnalia.session.bearer', 'token-expirado');
+
+    const fetch401 = vi.fn().mockResolvedValue({ ok: false, status: 401, body: null });
+    vi.stubGlobal('fetch', fetch401);
+
+    const port = createPublishedExamUpdates();
+    const unauthorizedEvents: unknown[] = [];
+    let completed401 = false;
+    port.watch({ sectionId: 'section', examId: 'exam' }).subscribe({
+      next: (ev) => unauthorizedEvents.push(ev),
+      complete: () => {
+        completed401 = true;
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(completed401).toBe(true);
+    });
+    expect(unauthorizedEvents).toEqual([{ type: 'unauthorized' }]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetch401).toHaveBeenCalledTimes(1);
+
+    const fetch404 = vi.fn().mockResolvedValue({ ok: false, status: 404, body: null });
+    vi.stubGlobal('fetch', fetch404);
+    const reconcileEvents: unknown[] = [];
+    let completed404 = false;
+    port.watch({ sectionId: 'section', examId: 'exam' }).subscribe({
+      next: (ev) => reconcileEvents.push(ev),
+      complete: () => {
+        completed404 = true;
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(completed404).toBe(true);
+    });
+    expect(reconcileEvents).toEqual([{ type: 'reconcile' }]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetch404).toHaveBeenCalledTimes(1);
   });
 });

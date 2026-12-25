@@ -393,6 +393,10 @@ export type ParalelosControllerListarMisParalelosErrors = {
      * Sesion docente ausente, expirada o revocada.
      */
     401: ApiErrorDto;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ApiErrorDto;
 };
 
 export type ParalelosControllerListarMisParalelosError = ParalelosControllerListarMisParalelosErrors[keyof ParalelosControllerListarMisParalelosErrors];
@@ -430,6 +434,10 @@ export type CrearParaleloFase1Errors = {
      * Conflicto de negocio, de versión o etapa.
      */
     409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type CrearParaleloFase1Error = CrearParaleloFase1Errors[keyof CrearParaleloFase1Errors];
@@ -468,6 +476,10 @@ export type ParalelosControllerObtenerDetalleParaleloErrors = {
      * Paralelo inexistente o asignado a otro docente (misma respuesta para ambos casos).
      */
     404: ApiErrorDto;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ApiErrorDto;
 };
 
 export type ParalelosControllerObtenerDetalleParaleloError = ParalelosControllerObtenerDetalleParaleloErrors[keyof ParalelosControllerObtenerDetalleParaleloErrors];
@@ -493,6 +505,10 @@ export type ListarSemestresFase1Errors = {
      * Sesión ausente, vencida o revocada.
      */
     401: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type ListarSemestresFase1Error = ListarSemestresFase1Errors[keyof ListarSemestresFase1Errors];
@@ -528,6 +544,10 @@ export type ListarElementosFase1Errors = {
      * Recurso inexistente o ajeno, con la misma respuesta.
      */
     404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type ListarElementosFase1Error = ListarElementosFase1Errors[keyof ListarElementosFase1Errors];
@@ -567,6 +587,10 @@ export type CrearElementoFase1Errors = {
      * El paralelo ya alcanzo el maximo de 4 elementos de competencia.
      */
     409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type CrearElementoFase1Error = CrearElementoFase1Errors[keyof CrearElementoFase1Errors];
@@ -607,6 +631,10 @@ export type EliminarElementoFase1Errors = {
      * El elemento tiene exámenes registrados y no puede eliminarse.
      */
     409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type EliminarElementoFase1Error = EliminarElementoFase1Errors[keyof EliminarElementoFase1Errors];
@@ -642,6 +670,10 @@ export type ListarNominaFase1Errors = {
      * Recurso inexistente o ajeno, con la misma respuesta.
      */
     404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type ListarNominaFase1Error = ListarNominaFase1Errors[keyof ListarNominaFase1Errors];
@@ -689,6 +721,10 @@ export type ImportarNominaFase1Errors = {
      * Archivo de nómina válido como formato, con filas o cabecera incompatibles.
      */
     422: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
 };
 
 export type ImportarNominaFase1Error = ImportarNominaFase1Errors[keyof ImportarNominaFase1Errors];
@@ -961,6 +997,7 @@ export type SeguirExamenFase1Errors = {
     400: ErrorFase1;
     401: ErrorFase1;
     404: ErrorFase1;
+    503: ErrorFase1;
 };
 
 export type SeguirExamenFase1Error = SeguirExamenFase1Errors[keyof SeguirExamenFase1Errors];

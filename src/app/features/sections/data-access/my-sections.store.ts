@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, switchMap, tap } from 'rxjs';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, filter, switchMap, takeUntil, tap } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type { SectionSummary } from './section-summary.model';
 import { SectionsApiService } from './sections-api.service';
@@ -21,6 +21,7 @@ export class MySectionsStore {
   private readonly authStore = inject(AuthSessionStore);
 
   private readonly reload$ = new Subject<void>();
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
   private readonly _state = signal<MySectionsState>({ type: 'loading' });
 
   readonly state = this._state.asReadonly();
@@ -39,6 +40,7 @@ export class MySectionsStore {
 
           this._state.set({ type: 'loading' });
           return this.api.listSections().pipe(
+            takeUntil(this.logout$),
             tap((list) => {
               this._state.set(
                 list.length === 0

@@ -52,8 +52,9 @@ export function resolveApiUrl(path: string): string {
 }
 
 export const apiBaseUrlInterceptor: HttpInterceptorFn = (req, next) => {
-  const resolved = resolveApiUrl(req.url);
-  const token = getApiBaseUrl() ? getBearerSessionToken() : null;
+  const isApiPath = req.url.startsWith('/api/');
+  const resolved = isApiPath ? resolveApiUrl(req.url) : req.url;
+  const token = isApiPath && getApiBaseUrl() ? getBearerSessionToken() : null;
   if (resolved === req.url && !token) {
     return next(req);
   }

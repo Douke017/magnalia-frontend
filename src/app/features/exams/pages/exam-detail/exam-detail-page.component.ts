@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   OnInit,
@@ -52,6 +53,7 @@ interface BookletListItem {
 })
 export class ExamDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ExamDetailStore);
   protected readonly formatProcessingIssue = formatProcessingIssue;
@@ -186,6 +188,29 @@ export class ExamDetailPageComponent implements OnInit {
 
   protected selectTab(tab: ExamDetailTab): void {
     this.activeTab.set(tab);
+  }
+
+  protected onTabKeydown(event: KeyboardEvent): void {
+    const order: readonly ExamDetailTab[] = ['referencia', 'captura', 'cuadernillos'];
+    const currentIndex = order.indexOf(this.activeTab());
+    if (currentIndex === -1) return;
+
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % order.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + order.length) % order.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = order.length - 1;
+    }
+    if (nextIndex === -1) return;
+
+    event.preventDefault();
+    const nextTab = order[nextIndex]!;
+    this.selectTab(nextTab);
+    this.document.getElementById(`tab-exam-${nextTab}`)?.focus();
   }
 
   protected closeStatement(): void {

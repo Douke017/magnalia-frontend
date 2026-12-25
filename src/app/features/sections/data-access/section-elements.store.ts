@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, exhaustMap, switchMap, tap } from 'rxjs';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, exhaustMap, filter, switchMap, takeUntil, tap } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type { ElementoFase1 as Phase1Element } from '../../../core/contracts/openapi.generated';
 import { readHttpError } from '../../../core/http/http-error.util';
@@ -55,6 +55,7 @@ export class SectionElementsStore {
   private readonly _creation = signal<ElementCreationState>({ type: 'idle' });
   private readonly _deletingId = signal<string | null>(null);
   private readonly _refreshError = signal<string | null>(null);
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
   private currentSectionId = '';
 
   readonly state = this._state.asReadonly();
@@ -93,6 +94,7 @@ export class SectionElementsStore {
           }
 
           return this.api.listElements(trimmedId).pipe(
+            takeUntil(this.logout$),
             tap((elements) => {
               if (elements.length === 0) {
                 this._state.set({ type: 'empty' });
@@ -138,6 +140,7 @@ export class SectionElementsStore {
           }
           this._creation.set({ type: 'saving', draftId });
           return this.api.createElement(sectionId, { nombre: name }).pipe(
+            takeUntil(this.logout$),
             tap((created) => {
               if (sectionId !== this.currentSectionId) {
                 return;
@@ -199,6 +202,7 @@ export class SectionElementsStore {
           }
           this._deletingId.set(elementId);
           return this.api.deleteElement(sectionId, elementId).pipe(
+            takeUntil(this.logout$),
             tap(() => {
               if (sectionId === this.currentSectionId) {
                 const current = this._state();

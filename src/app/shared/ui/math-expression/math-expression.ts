@@ -106,9 +106,6 @@ const formatting = new Set([
   'limits',
 ]);
 const spacing = new Set([',', ';', ':', '!', ' ', 'quad', 'qquad', 'enspace', '\\']);
-const plainMathCommand = new Map(
-  Object.entries(symbols).map(([command, glyph]) => [glyph, command]),
-);
 
 const textNode = (value: string): MathNode => ({ kind: 'text', value });
 const mathNode = (value: string): MathNode => ({ kind: 'math', value });
@@ -301,49 +298,6 @@ function mergeAtoms(nodes: MathNode[]): MathNode[] {
     else merged.push(node);
   }
   return merged;
-}
-
-export function serializeMath(nodes: readonly MathNode[]): string {
-  return nodes
-    .map((node) => {
-      if (node.kind === 'text')
-        return '\\text{' + node.value.replace(/([{}%$#&_])/gu, '\\$1').replaceAll('\\\\', '') + '}';
-      if (node.kind === 'math' && node.command && node.originalGlyph === node.value)
-        return '\\' + node.command + ' ';
-      if (node.kind === 'math')
-        return Array.from(node.value, (char) => {
-          if (char === '−') return '-';
-          if (char === '\\') return '';
-          if (/^[{}%$#&_~^]$/u.test(char))
-            return '\\text{' + char.replace(/([{}%$#&_])/gu, '\\$1') + '}';
-          return plainMathCommand.has(char) ? '\\' + plainMathCommand.get(char) + ' ' : char;
-        }).join('');
-      if (node.kind === 'table') {
-        const start = '\\begin{' + node.environment + '}';
-        const columns = node.environment === 'array' ? '{' + node.columns + '}' : '';
-        const rows = node.rows.map(
-          ({ cells, ruleAbove }) =>
-            (ruleAbove ? '\\hline ' : '') + cells.map(serializeMath).join(' & '),
-        );
-        return start + columns + rows.join(' \\\\ ') + '\\end{' + node.environment + '}';
-      }
-      const [first, second] = node.parts.map(serializeMath);
-      switch (node.kind) {
-        case 'group':
-          return (node.style ? '\\' + node.style : '') + '{' + first + '}';
-        case 'fraction':
-          return '\\frac{' + first + '}{' + second + '}';
-        case 'root':
-          return '\\sqrt' + (second === undefined ? '' : '[' + second + ']') + '{' + first + '}';
-        case 'power':
-          return '{' + first + '}^{' + second + '}';
-        case 'subscript':
-          return '{' + first + '}_{' + second + '}';
-        case 'limit':
-          return '\\lim_{' + second + '}';
-      }
-    })
-    .join('');
 }
 
 export function appendMath(

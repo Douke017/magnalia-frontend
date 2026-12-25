@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, exhaustMap, switchMap, tap } from 'rxjs';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject, catchError, exhaustMap, filter, switchMap, takeUntil, tap } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type {
   InscripcionFase1 as Phase1Enrollment,
@@ -114,10 +114,13 @@ export class SectionRosterStore {
   private readonly _import = signal<RosterImportState>({
     type: 'idle',
   });
+  private readonly _refreshError = signal<string | null>(null);
+  private readonly logout$ = toObservable(this.authStore.hideAcademicContent).pipe(filter(Boolean));
   private currentSectionId = '';
 
   readonly list = this._list.asReadonly();
   readonly import = this._import.asReadonly();
+  readonly refreshError = this._refreshError.asReadonly();
   readonly totalStudents = computed(() => {
     const current = this._list();
     return current.type === 'loaded' ? current.enrollments.length : 0;
@@ -134,6 +137,7 @@ export class SectionRosterStore {
           if (trimmedId !== this.currentSectionId) {
             this._import.set({ type: 'idle' });
           }
+          this._refreshError.set(null);
           this.currentSectionId = trimmedId;
           if (!trimmedId) {
             this._list.set({ type: 'empty' });
@@ -145,6 +149,7 @@ export class SectionRosterStore {
           }
 
           return this.api.listRoster(trimmedId).pipe(
+            takeUntil(this.logout$),
             tap((enrollments) => {
               if (noticeToClear && this._import() === noticeToClear) {
                 this._import.set({ type: 'idle' });
@@ -159,6 +164,16 @@ export class SectionRosterStore {
               const errorHttp = readHttpError(err);
               if (errorHttp.status === 401) {
                 this.authStore.redirectOnUnauthorized();
+                return EMPTY;
+              }
+              const currentState = this._list().type;
+              if (
+                keepCurrentList &&
+                (currentState === 'loaded' || currentState === 'empty')
+              ) {
+                this._refreshError.set(
+                  'No se pudo actualizar la nómina de estudiantes. Puedes reintentar la lectura sin volver a importar.',
+                );
                 return EMPTY;
               }
               this._list.set({
@@ -182,12 +197,12 @@ export class SectionRosterStore {
             return EMPTY;
           }
 
-          const errorBasico = validateRosterFile(file);
-          if (errorBasico) {
+          const basicError = validateRosterFile(file);
+          if (basicError) {
             this._import.set({
               type: 'rejected-error',
               title: `No se envió ${file.name}`,
-              message: errorBasico,
+              message: basicError,
               rows: [],
               fileAction: 'Seleccionar otro archivo',
             });
@@ -200,6 +215,7 @@ export class SectionRosterStore {
           });
 
           return this.api.importRoster(sectionId, file).pipe(
+            takeUntil(this.logout$),
             tap((result) => {
               if (sectionId !== this.currentSectionId) {
                 return;
@@ -270,9 +286,10 @@ export class SectionRosterStore {
 
   retryUpload(): void {
     const current = this._import();
+    const listState = this._list().type;
     this.load$.next({
       sectionId: this.currentSectionId,
-      keepCurrentList: false,
+      keepCurrentList: listState === 'loaded' || listState === 'empty',
       noticeToClear:
         current.type === 'unconfirmed-result' ? current : undefined,
     });
