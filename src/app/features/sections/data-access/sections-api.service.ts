@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
@@ -8,15 +8,23 @@ import type {
   CrearParaleloFase1Responses as CreatePhase1SectionResponses,
   EliminarElementoFase1Data as DeletePhase1ElementData,
   EliminarElementoFase1Responses as DeletePhase1ElementResponses,
+  GuardarRubricaAsignaturaFase1Data as SaveSubjectRubricData,
+  GuardarRubricaAsignaturaFase1Responses as SaveSubjectRubricResponses,
   ImportarNominaFase1Data as ImportPhase1RosterData,
   ImportarNominaFase1Responses as ImportPhase1RosterResponses,
   ListarElementosFase1Responses as ListPhase1ElementsResponses,
   ListarNominaFase1Responses as ListPhase1RosterResponses,
   ListarSemestresFase1Responses as ListPhase1SemestersResponses,
+  ObtenerRubricaAsignaturaFase1Data as GetSubjectRubricData,
+  ObtenerRubricaAsignaturaFase1Responses as GetSubjectRubricResponses,
+  PrevisualizarImpactoRubricaFase1Data as PreviewSubjectRubricImpactData,
+  PrevisualizarImpactoRubricaFase1Responses as PreviewSubjectRubricImpactResponses,
 } from '../../../core/contracts/openapi.generated';
 import type { SectionSummary } from './section-summary.model';
 
 const ROSTER_FILE_FIELD: keyof ImportPhase1RosterData['body'] = 'archivo';
+const RUBRIC_IDEMPOTENCY_HEADER: keyof SaveSubjectRubricData['headers'] =
+  'Idempotency-Key';
 
 @Injectable({
   providedIn: 'root',
@@ -102,6 +110,41 @@ export class SectionsApiService {
       `/api/paralelos/${encodeURIComponent(sectionId)}/nomina/importaciones`,
       formData,
       { withCredentials: true },
+    );
+  }
+
+  getSubjectRubric(
+    sectionId: GetSubjectRubricData['path']['id'],
+  ): Observable<GetSubjectRubricResponses[200]> {
+    return this.http.get<GetSubjectRubricResponses[200]>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/rubrica`,
+      { withCredentials: true },
+    );
+  }
+
+  previewSubjectRubricImpact(
+    sectionId: PreviewSubjectRubricImpactData['path']['id'],
+  ): Observable<PreviewSubjectRubricImpactResponses[200]> {
+    return this.http.get<PreviewSubjectRubricImpactResponses[200]>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/rubrica/impacto`,
+      { withCredentials: true },
+    );
+  }
+
+  saveSubjectRubric(
+    sectionId: SaveSubjectRubricData['path']['id'],
+    payload: SaveSubjectRubricData['body'],
+    idempotencyKey: string,
+  ): Observable<SaveSubjectRubricResponses[200]> {
+    return this.http.put<SaveSubjectRubricResponses[200]>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/rubrica`,
+      payload,
+      {
+        withCredentials: true,
+        headers: new HttpHeaders({
+          [RUBRIC_IDEMPOTENCY_HEADER]: idempotencyKey,
+        }),
+      },
     );
   }
 }

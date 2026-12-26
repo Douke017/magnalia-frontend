@@ -148,11 +148,13 @@ export class ReferencePanelComponent {
     return this.missingWeightEntries().some((entry) => entry.exercise.ejercicioId !== editingId);
   });
   protected readonly assignedWeightTotal = computed(() => {
-    const sum = this.scoreableEntries().reduce(
-      (total, entry) => total + (entry.exercise.criterioResultado?.puntajeMaximo ?? 0),
+    const sumCents = this.scoreableEntries().reduce(
+      (total, entry) =>
+        total +
+        Math.round((entry.exercise.criterioResultado?.puntajeMaximo ?? 0) * 100),
       0,
     );
-    return Math.round(sum * 1000) / 1000;
+    return sumCents / 100;
   });
   protected readonly weightSumMismatch = computed(() => {
     const examMax = this.exam().puntajeMaximo;
@@ -160,7 +162,7 @@ export class ReferencePanelComponent {
       examMax !== null &&
       this.scoreableEntries().length > 0 &&
       this.missingWeightEntries().length === 0 &&
-      Math.abs(this.assignedWeightTotal() - examMax) > 0.001
+      Math.round(this.assignedWeightTotal() * 100) !== Math.round(examMax * 100)
     );
   });
 

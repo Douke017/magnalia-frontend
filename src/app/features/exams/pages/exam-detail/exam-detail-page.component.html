@@ -91,6 +91,21 @@
                 {{ meta.label }}
               </span>
             }
+            @if (exam.estadoCiclo === 'REABIERTO') {
+              <span
+                data-testid="exam-cycle-badge"
+                class="state-badge state-badge--warning"
+              >
+                Reabierto para recalificación
+              </span>
+            } @else if (exam.estadoCiclo === 'CERRADO') {
+              <span
+                data-testid="exam-cycle-badge"
+                class="state-badge state-badge--ok"
+              >
+                Examen cerrado
+              </span>
+            }
             <span class="exam-summary__scale" data-testid="exam-scale">
               @if (exam.puntajeMaximo !== null) {
                 Escala: {{ exam.puntajeMaximo }} pts
@@ -256,6 +271,7 @@
         [submissionState]="store.submissionBooklet()"
         [preselectedEnrollment]="enrollmentId()"
         [weightsBlockedReason]="captureWeightsBlockReason()"
+        [preprocessPage]="preprocessBookletPage"
         (submit)="onBookletSubmit($event)"
         (retryRoster)="store.retryRoster()"
         (checkBooklets)="store.retryBooklets()"

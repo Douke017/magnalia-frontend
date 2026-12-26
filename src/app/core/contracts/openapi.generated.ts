@@ -123,6 +123,78 @@ export type ResultadoImportacion = {
     existentes: number;
 };
 
+export type CriterioRubricaFase1 = {
+    id: string;
+    grupoCodigo: string;
+    orden: number;
+    nombre: string;
+    descripcion: string;
+    activo: boolean;
+};
+
+export type RubricaAsignaturaFase1 = {
+    docenteMateriaId: string;
+    materia: MateriaResumenDto;
+    confirmada: boolean;
+    confirmadaEn: string | null;
+    rubricaHash: string | null;
+    criterios: Array<CriterioRubricaFase1>;
+};
+
+export type SemestreResumenImpacto = {
+    id: string;
+    periodo: string;
+};
+
+export type EstadoCicloExamen = 'ABIERTO' | 'REABIERTO' | 'CERRADO';
+
+export type ExamenImpactadoFase1 = {
+    examenId: string;
+    titulo: string;
+    paraleloId: string;
+    designacion: string;
+    estadoCiclo: EstadoCicloExamen;
+    puntajeTotal: number | null;
+};
+
+export type VistaPreviaImpactoRubricaFase1 = {
+    tipoCambio: 'RUBRICA_ASIGNATURA';
+    docenteMateriaId: string;
+    materia: MateriaResumenDto;
+    semestreVigente: SemestreResumenImpacto | null;
+    afectados: Array<ExamenImpactadoFase1>;
+    excluidosCerrados: Array<ExamenImpactadoFase1>;
+};
+
+export type EntradaCriterioRubrica = {
+    id?: string;
+    grupoCodigo: string;
+    orden: number;
+    nombre: string;
+    descripcion: string;
+    activo: boolean;
+};
+
+export type GuardarRubricaAsignatura = {
+    /**
+     * Huella SHA-256 vigente de la rubrica o null si aun no fue confirmada.
+     */
+    rubricaHashBase: string | null;
+    criterios: Array<EntradaCriterioRubrica>;
+};
+
+export type ResultadoGuardarRubricaFase1 = {
+    rubrica: RubricaAsignaturaFase1;
+    impacto: VistaPreviaImpactoRubricaFase1;
+};
+
+export type ConflictoRubricaAsignatura = {
+    statusCode: 409;
+    message: string;
+    codigo: 'RUBRICA_VERSION_OBSOLETA' | 'CLAVE_REUTILIZADA';
+    rubricaHashActual?: string | null;
+};
+
 export type PasoReferencia = {
     numero: number;
     latex: string;
@@ -179,6 +251,7 @@ export type DetalleExamenFase1 = {
     titulo: string;
     puntajeMaximo: number | null;
     estadoReferencia: EstadoReferencia;
+    estadoCiclo?: EstadoCicloExamen;
     actualizadoEn: string;
     referenciaVersion: string | null;
     referencia: Array<EjercicioReferencia>;
@@ -205,6 +278,7 @@ export type ExamenFase1 = {
     titulo: string;
     puntajeMaximo: number | null;
     estadoReferencia: EstadoReferencia;
+    estadoCiclo?: EstadoCicloExamen;
     actualizadoEn: string;
 };
 
@@ -213,9 +287,18 @@ export type CargaEnunciado = {
     titulo: string;
     archivo: Blob | File;
     /**
-     * Escala del examen con hasta dos decimales.
+     * Escala del examen con exactamente hasta dos decimales.
      */
     puntajeMaximo?: number;
+};
+
+export type VistaPreviaImpactoPonderacionFase1 = {
+    tipoCambio: 'PONDERACION_EXAMEN';
+    docenteMateriaId: string;
+    materia: MateriaResumenDto;
+    semestreVigente: SemestreResumenImpacto | null;
+    afectados: Array<ExamenImpactadoFase1>;
+    excluidosCerrados: Array<ExamenImpactadoFase1>;
 };
 
 export type EventoReferenciaExamen = {
@@ -738,6 +821,94 @@ export type ImportarNominaFase1Responses = {
 
 export type ImportarNominaFase1Response = ImportarNominaFase1Responses[keyof ImportarNominaFase1Responses];
 
+export type ObtenerRubricaAsignaturaFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/rubrica';
+};
+
+export type ObtenerRubricaAsignaturaFase1Errors = {
+    400: ErrorFase1;
+    401: ErrorFase1;
+    404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type ObtenerRubricaAsignaturaFase1Error = ObtenerRubricaAsignaturaFase1Errors[keyof ObtenerRubricaAsignaturaFase1Errors];
+
+export type ObtenerRubricaAsignaturaFase1Responses = {
+    200: RubricaAsignaturaFase1;
+};
+
+export type ObtenerRubricaAsignaturaFase1Response = ObtenerRubricaAsignaturaFase1Responses[keyof ObtenerRubricaAsignaturaFase1Responses];
+
+export type GuardarRubricaAsignaturaFase1Data = {
+    body: GuardarRubricaAsignatura;
+    headers: {
+        /**
+         * UUID reutilizado en reintentos del mismo guardado de rúbrica.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/rubrica';
+};
+
+export type GuardarRubricaAsignaturaFase1Errors = {
+    400: ErrorFase1;
+    401: ErrorFase1;
+    404: ErrorFase1;
+    409: ConflictoRubricaAsignatura;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type GuardarRubricaAsignaturaFase1Error = GuardarRubricaAsignaturaFase1Errors[keyof GuardarRubricaAsignaturaFase1Errors];
+
+export type GuardarRubricaAsignaturaFase1Responses = {
+    200: ResultadoGuardarRubricaFase1;
+};
+
+export type GuardarRubricaAsignaturaFase1Response = GuardarRubricaAsignaturaFase1Responses[keyof GuardarRubricaAsignaturaFase1Responses];
+
+export type PrevisualizarImpactoRubricaFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/rubrica/impacto';
+};
+
+export type PrevisualizarImpactoRubricaFase1Errors = {
+    400: ErrorFase1;
+    401: ErrorFase1;
+    404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type PrevisualizarImpactoRubricaFase1Error = PrevisualizarImpactoRubricaFase1Errors[keyof PrevisualizarImpactoRubricaFase1Errors];
+
+export type PrevisualizarImpactoRubricaFase1Responses = {
+    200: VistaPreviaImpactoRubricaFase1;
+};
+
+export type PrevisualizarImpactoRubricaFase1Response = PrevisualizarImpactoRubricaFase1Responses[keyof PrevisualizarImpactoRubricaFase1Responses];
+
 export type ConfirmarReferenciaFase1Data = {
     body: ConfirmacionReferencia;
     headers: {
@@ -898,6 +1069,31 @@ export type ObtenerExamenFase1Responses = {
 };
 
 export type ObtenerExamenFase1Response = ObtenerExamenFase1Responses[keyof ObtenerExamenFase1Responses];
+
+export type PrevisualizarImpactoPonderacionFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/impacto-ponderacion';
+};
+
+export type PrevisualizarImpactoPonderacionFase1Errors = {
+    400: ErrorFase1;
+    401: ErrorFase1;
+    404: ErrorFase1;
+    503: ErrorFase1;
+};
+
+export type PrevisualizarImpactoPonderacionFase1Error = PrevisualizarImpactoPonderacionFase1Errors[keyof PrevisualizarImpactoPonderacionFase1Errors];
+
+export type PrevisualizarImpactoPonderacionFase1Responses = {
+    200: VistaPreviaImpactoPonderacionFase1;
+};
+
+export type PrevisualizarImpactoPonderacionFase1Response = PrevisualizarImpactoPonderacionFase1Responses[keyof PrevisualizarImpactoPonderacionFase1Responses];
 
 export type DescargarEnunciadoFase1Data = {
     body?: never;

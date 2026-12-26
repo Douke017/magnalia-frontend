@@ -53,18 +53,26 @@
         Exámenes y captura
       </a>
       <a
-        class="shortcut-link"
         href="#seccion-elementos"
-        (click)="goToSection($event, 'seccion-elementos')"
         data-testid="shortcut-elements"
+        class="shortcut-link"
+        (click)="goToSection($event, 'seccion-elementos')"
       >
         Elementos de competencia
       </a>
       <a
+        href="#seccion-rubrica"
+        data-testid="shortcut-rubric"
         class="shortcut-link"
+        (click)="goToSection($event, 'seccion-rubrica')"
+      >
+        Rúbrica de asignatura
+      </a>
+      <a
         href="#seccion-nomina"
-        (click)="goToSection($event, 'seccion-nomina')"
         data-testid="shortcut-roster"
+        class="shortcut-link"
+        (click)="goToSection($event, 'seccion-nomina')"
       >
         Nómina de estudiantes
       </a>
@@ -72,6 +80,23 @@
 
     <div class="detail-panels">
       <app-elements-panel [sectionId]="state.section.id" />
+      <app-subject-rubric-panel
+        [state]="rubricStore.state()"
+        [drafts]="rubricStore.drafts()"
+        [preview]="rubricStore.preview()"
+        [save]="rubricStore.save()"
+        [activeCount]="rubricStore.activeCount()"
+        [validationError]="rubricStore.validationError()"
+        [hasDirtyChanges]="rubricStore.hasDirtyChanges()"
+        (retry)="rubricStore.retry()"
+        (addCriterion)="rubricStore.addCriterion()"
+        (patchCriterion)="patchRubricCriterion($event)"
+        (removeCriterion)="rubricStore.removeCriterion($event)"
+        (resetDrafts)="rubricStore.resetDrafts()"
+        (requestPreview)="rubricStore.requestImpactPreview()"
+        (closePreview)="rubricStore.closeImpactPreview()"
+        (confirmSave)="rubricStore.confirmSave()"
+      />
       <app-roster-panel [sectionId]="state.section.id" />
     </div>
   }

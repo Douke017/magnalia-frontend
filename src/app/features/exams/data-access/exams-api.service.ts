@@ -6,6 +6,8 @@ import type {
   ListarExamenesFase1Response as ListPhase1ExamsResponse,
   ObtenerCuadernilloFase1Response as GetPhase1BookletResponse,
   ObtenerExamenFase1Response as GetPhase1ExamResponse,
+  PrevisualizarImpactoPonderacionFase1Data as PreviewWeightImpactData,
+  PrevisualizarImpactoPonderacionFase1Responses as PreviewWeightImpactResponses,
   RecibirCuadernilloFase1Data as ReceivePhase1BookletData,
   RecibirCuadernilloFase1Response as ReceivePhase1BookletResponse,
   RegistrarExamenFase1Data as RegisterPhase1ExamData,
@@ -207,6 +209,16 @@ export class ExamsApiService {
     return this.http.post<RetryPhase1BookletResponse>(
       `/api/paralelos/${encodeURIComponent(sectionId)}/examenes/${encodeURIComponent(examId)}/cuadernillos/${encodeURIComponent(bookletId)}/reintentos`,
       null,
+      { withCredentials: true },
+    );
+  }
+
+  previewWeightImpact(
+    sectionId: PreviewWeightImpactData['path']['id'],
+    examId: PreviewWeightImpactData['path']['examenId'],
+  ): Observable<PreviewWeightImpactResponses[200]> {
+    return this.http.get<PreviewWeightImpactResponses[200]>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/examenes/${encodeURIComponent(examId)}/impacto-ponderacion`,
       { withCredentials: true },
     );
   }

@@ -72,6 +72,7 @@ export class BookletCapturePanelComponent {
   readonly submissionState = input.required<BookletSubmissionState>();
   readonly preselectedEnrollment = input<string>('');
   readonly weightsBlockedReason = input<string | null>(null);
+  readonly preprocessPage = input<((file: File) => Promise<File>) | null>(null);
 
   readonly submit = output<BookletUploadPayload>();
   readonly retryRoster = output<void>();
@@ -349,7 +350,10 @@ export class BookletCapturePanelComponent {
         continue;
       }
 
-      const stableFile = await materializeBrowserFile(file);
+      const preprocessor = this.preprocessPage();
+      const stableFile = preprocessor
+        ? await preprocessor(file)
+        : await materializeBrowserFile(file);
       if (this.destroyRef.destroyed) return;
       this.sequencePage += 1;
       current.push({

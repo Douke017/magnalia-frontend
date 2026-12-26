@@ -22,6 +22,7 @@ import {
   REFERENCE_STATUS_DISPLAY,
 } from '../../data-access/exams-contract.types';
 import { ExamDetailStore } from '../../data-access/exam-detail.store';
+import { ImagePreprocessingService } from '../../data-access/image-preprocessing.service';
 import { ReferencePanelComponent } from '../../ui/reference-panel/reference-panel.component';
 import { ExamStatementDialogComponent } from '../../ui/exam-statement-dialog.component';
 import { BookletCapturePanelComponent } from '../../ui/booklet-capture-panel/booklet-capture-panel.component';
@@ -55,8 +56,11 @@ export class ExamDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly imagePreprocessor = inject(ImagePreprocessingService);
   protected readonly store = inject(ExamDetailStore);
   protected readonly formatProcessingIssue = formatProcessingIssue;
+  protected readonly preprocessBookletPage = (file: File): Promise<File> =>
+    this.imagePreprocessor.preprocessPageFile(file);
   private readonly statementButton =
     viewChild<ElementRef<HTMLButtonElement>>('statementButton');
 
@@ -111,7 +115,16 @@ export class ExamDetailPageComponent implements OnInit {
 
   protected readonly captureWeightsBlockReason = computed<string | null>(() => {
     const state = this.store.exam();
-    if (state.type !== 'loaded' || state.exam.estadoReferencia !== 'LISTA') {
+    if (state.type !== 'loaded') {
+      return null;
+    }
+    if (state.exam.estadoCiclo === 'REABIERTO') {
+      return 'Este examen fue reabierto únicamente para recalificación general; no admite entregas nuevas.';
+    }
+    if (state.exam.estadoCiclo === 'CERRADO') {
+      return 'Este examen está cerrado y no admite entregas nuevas.';
+    }
+    if (state.exam.estadoReferencia !== 'LISTA') {
       return null;
     }
     const missing = this.missingWeightsCount();
@@ -121,12 +134,14 @@ export class ExamDetailPageComponent implements OnInit {
     const examMax = state.exam.puntajeMaximo;
     const scoreables = this.scoreableExercises();
     if (examMax !== null && scoreables.length > 0) {
-      const assignedTotal = scoreables.reduce(
-        (sum, ex) => sum + (ex.criterioResultado?.puntajeMaximo ?? 0),
+      const assignedTotalCents = scoreables.reduce(
+        (sum, ex) =>
+          sum + Math.round((ex.criterioResultado?.puntajeMaximo ?? 0) * 100),
         0,
       );
-      if (Math.abs(assignedTotal - examMax) > 0.001) {
-        return `La suma de ponderaciones (${formatPoints(assignedTotal)} pts) debe coincidir con la escala del examen (${formatPoints(examMax)} pts) antes de calificar cuadernillos.`;
+      const examMaxCents = Math.round(examMax * 100);
+      if (assignedTotalCents !== examMaxCents) {
+        return `La suma de ponderaciones (${formatPoints(assignedTotalCents / 100)} pts) debe coincidir con la escala del examen (${formatPoints(examMax)} pts) antes de calificar cuadernillos.`;
       }
     }
     return null;

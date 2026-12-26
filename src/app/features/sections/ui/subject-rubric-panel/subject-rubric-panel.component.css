@@ -1,0 +1,167 @@
+.rubric-panel__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rubric-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rubric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--rule-strong);
+  background: var(--surface-elevated);
+}
+
+.rubric-card--inactive {
+  opacity: 0.72;
+  background: var(--surface-subtle);
+}
+
+.rubric-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rubric-card__index {
+  font: 700 0.8rem/1.3 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--burgundy-pro);
+}
+
+.rubric-card__controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rubric-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-min);
+  padding: 0 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rubric-card__remove:hover:not(:disabled) {
+  border-color: var(--status-error-ink);
+  color: var(--status-error-ink);
+}
+
+.rubric-card__row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.rubric-card__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rubric-card__label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.rubric-card__input,
+.rubric-card__textarea {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--rule-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.rubric-card__textarea {
+  resize: vertical;
+}
+
+.rubric-panel__validation {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--status-error-ink);
+}
+
+.rubric-panel__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rubric-impact {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--burgundy-border);
+  background: var(--burgundy-tint);
+}
+
+.rubric-impact__title {
+  margin: 0;
+  font: 700 1.02rem/1.3 var(--font-serif);
+  color: var(--burgundy-pro);
+}
+
+.rubric-impact__text,
+.rubric-impact__muted {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.rubric-impact__muted {
+  color: var(--ink-secondary);
+}
+
+.rubric-impact__list {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rubric-impact__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rubric-impact__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (min-width: 680px) {
+  .rubric-card__row {
+    grid-template-columns: 180px 1fr;
+  }
+}

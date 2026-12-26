@@ -83,6 +83,25 @@ describe('SectionDetailPageComponent', () => {
           correo: 'ana.perez@ucb.edu.bo',
         },
       ]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/rubrica')
+      .flush({
+        docenteMateriaId: 'bbbb2222-2222-4222-8222-222222222222',
+        materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
+        confirmada: false,
+        confirmadaEn: null,
+        rubricaHash: null,
+        criterios: [
+          {
+            id: 'c1111111-1111-4111-8111-111111111111',
+            grupoCodigo: 'GENERAL',
+            orden: 1,
+            nombre: 'Planteamiento',
+            descripcion: 'Formula correctamente el modelo.',
+            activo: true,
+          },
+        ],
+      });
     fixture.detectChanges();
 
     expect(
@@ -199,6 +218,25 @@ describe('SectionDetailPageComponent', () => {
     httpTesting
       .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/nomina')
       .flush([]);
+    httpTesting
+      .expectOne('/api/paralelos/aaaa2222-2222-4222-8222-222222222222/rubrica')
+      .flush({
+        docenteMateriaId: 'bbbb2222-2222-4222-8222-222222222222',
+        materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
+        confirmada: true,
+        confirmadaEn: '2026-03-01T00:00:00.000Z',
+        rubricaHash: 'a'.repeat(64),
+        criterios: [
+          {
+            id: 'c1111111-1111-4111-8111-111111111111',
+            grupoCodigo: 'GENERAL',
+            orden: 1,
+            nombre: 'Planteamiento',
+            descripcion: 'Formula correctamente el modelo.',
+            activo: true,
+          },
+        ],
+      });
     fixture.detectChanges();
 
     expect(

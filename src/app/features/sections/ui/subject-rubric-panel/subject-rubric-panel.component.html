@@ -1,0 +1,295 @@
+<section
+  id="seccion-rubrica"
+  tabindex="-1"
+  aria-labelledby="title-subject-rubric"
+  data-testid="panel-subject-rubric"
+  class="panel-card"
+>
+  @let loadState = state();
+  @let saveState = save();
+  @let previewState = preview();
+
+  <header class="panel-header">
+    <div>
+      <p class="panel-eyebrow">Criterios transversales de la asignatura</p>
+      <h2 id="title-subject-rubric" class="panel-title">
+        Rúbrica de asignatura
+      </h2>
+      <p class="panel-subtitle">
+        Se comparte entre todos tus paralelos vigentes de la misma materia. Los exámenes cerrados no se recalifican salvo reapertura explícita.
+      </p>
+    </div>
+
+    @if (loadState.type === 'loaded') {
+      <div class="rubric-panel__badges">
+        <span
+          data-testid="rubric-status-badge"
+          class="state-badge"
+          [class.state-badge--ok]="loadState.rubric.confirmada"
+          [class.state-badge--warning]="!loadState.rubric.confirmada"
+        >
+          {{ loadState.rubric.confirmada ? 'Confirmada' : 'Plantilla editable' }}
+        </span>
+        <span data-testid="rubric-active-count" class="panel-count">
+          {{ activeCount() }} / {{ drafts().length }} activos
+        </span>
+      </div>
+    }
+  </header>
+
+  @if (saveState.type === 'saved') {
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="rubric-save-success"
+      class="notice-exito"
+    >
+      {{ saveState.message }}
+    </div>
+  } @else if (saveState.type === 'conflict' || saveState.type === 'error') {
+    <div
+      role="alert"
+      aria-live="assertive"
+      data-testid="rubric-save-error"
+      class="notice-error"
+    >
+      {{ saveState.message }}
+    </div>
+  }
+
+  @if (loadState.type === 'loading') {
+    <app-query-state
+      variant="loading"
+      title="Cargando rúbrica…"
+      message="Consultando los criterios configurados para esta asignatura."
+      headingLevel="p"
+      testId="rubric-loading"
+    />
+  } @else if (loadState.type === 'error') {
+    <app-query-state
+      variant="error"
+      title="No se pudo cargar la rúbrica"
+      actionText="Reintentar"
+      headingLevel="p"
+      testId="rubric-error"
+      actionTestId="btn-retry-rubric"
+      [message]="loadState.message"
+      (action)="retry.emit()"
+    />
+  } @else {
+    <ol
+      aria-label="Criterios de la rúbrica de asignatura"
+      data-testid="list-rubric-criteria"
+      class="rubric-panel__list"
+    >
+      @for (criterion of drafts(); track criterion.draftKey; let idx = $index) {
+        <li
+          class="rubric-card"
+          [class.rubric-card--inactive]="!criterion.activo"
+          [attr.data-testid]="'rubric-criterion-' + (idx + 1)"
+        >
+          <div class="rubric-card__top">
+            <span class="rubric-card__index">Criterio {{ idx + 1 }}</span>
+
+            <div class="rubric-card__controls">
+              <label class="rubric-card__toggle">
+                <input
+                  #activeBox
+                  type="checkbox"
+                  [checked]="criterion.activo"
+                  [disabled]="saving()"
+                  [attr.data-testid]="'toggle-rubric-active-' + (idx + 1)"
+                  (change)="onActiveToggle(criterion.draftKey, activeBox.checked)"
+                />
+                <span>Activo</span>
+              </label>
+
+              <button
+                type="button"
+                class="btn-mini rubric-card__remove"
+                [disabled]="!canRemove()"
+                [attr.aria-label]="'Quitar criterio ' + (idx + 1)"
+                [attr.data-testid]="'btn-remove-criterion-' + (idx + 1)"
+                (click)="removeCriterion.emit(criterion.draftKey)"
+              >
+                Quitar
+              </button>
+            </div>
+          </div>
+
+          <div class="rubric-card__row">
+            <label class="rubric-card__field rubric-card__field--group">
+              <span class="rubric-card__label">Grupo</span>
+              <input
+                #groupInput
+                type="text"
+                maxlength="32"
+                placeholder="GENERAL"
+                class="rubric-card__input"
+                [value]="criterion.grupoCodigo"
+                [disabled]="saving()"
+                [attr.data-testid]="'input-rubric-group-' + (idx + 1)"
+                (input)="onGroupInput(criterion.draftKey, groupInput.value)"
+              />
+            </label>
+
+            <label class="rubric-card__field rubric-card__field--name">
+              <span class="rubric-card__label">Nombre del criterio</span>
+              <input
+                #nameInput
+                type="text"
+                maxlength="120"
+                placeholder="Ej. Planteamiento matemático"
+                class="rubric-card__input"
+                [value]="criterion.nombre"
+                [disabled]="saving()"
+                [attr.data-testid]="'input-rubric-name-' + (idx + 1)"
+                (input)="onNameInput(criterion.draftKey, nameInput.value)"
+              />
+            </label>
+          </div>
+
+          <label class="rubric-card__field">
+            <span class="rubric-card__label">Descripción observable</span>
+            <textarea
+              #descInput
+              rows="2"
+              maxlength="1000"
+              placeholder="Describe qué evidencia debe presentar el desarrollo del estudiante."
+              class="rubric-card__textarea"
+              [value]="criterion.descripcion"
+              [disabled]="saving()"
+              [attr.data-testid]="'input-rubric-desc-' + (idx + 1)"
+              (input)="onDescriptionInput(criterion.draftKey, descInput.value)"
+            ></textarea>
+          </label>
+        </li>
+      }
+    </ol>
+
+    @if (validationError(); as errText) {
+      <p
+        role="alert"
+        data-testid="rubric-validation-error"
+        class="rubric-panel__validation"
+      >
+        {{ errText }}
+      </p>
+    }
+
+    <div class="rubric-panel__toolbar">
+      <button
+        type="button"
+        data-testid="btn-add-rubric-criterion"
+        class="btn-secondary"
+        [disabled]="saving() || drafts().length >= 40"
+        (click)="addCriterion.emit()"
+      >
+        + Agregar criterio
+      </button>
+
+      @if (loadState.rubric.confirmada && hasDirtyChanges()) {
+        <button
+          type="button"
+          data-testid="btn-reset-rubric"
+          class="btn-secondary"
+          [disabled]="saving()"
+          (click)="resetDrafts.emit()"
+        >
+          Restaurar guardada
+        </button>
+      }
+
+      <button
+        type="button"
+        data-testid="btn-preview-rubric-impact"
+        class="btn-primary"
+        [disabled]="!canRequestPreview()"
+        (click)="requestPreview.emit()"
+      >
+        {{
+          previewState.type === 'loading'
+            ? 'Consultando impacto…'
+            : 'Revisar impacto y confirmar'
+        }}
+      </button>
+    </div>
+
+    @if (previewState.type === 'error') {
+      <div
+        role="alert"
+        data-testid="rubric-preview-error"
+        class="notice-error"
+      >
+        {{ previewState.message }}
+      </div>
+    } @else if (previewState.type === 'ready') {
+      <section
+        aria-labelledby="title-rubric-impact"
+        data-testid="rubric-impact-dialog"
+        class="rubric-impact"
+      >
+        <h3 id="title-rubric-impact" class="rubric-impact__title">
+          Confirmación de alcance · {{ previewState.impact.materia.codigo }}
+          @if (previewState.impact.semestreVigente; as term) {
+            <span>({{ term.periodo }})</span>
+          }
+        </h3>
+
+        @if (previewState.impact.afectados.length === 0) {
+          <p data-testid="rubric-impact-empty" class="rubric-impact__text">
+            No existen exámenes abiertos ni reabiertos de esta asignatura en el semestre vigente. La rúbrica quedará activa para los próximos exámenes.
+          </p>
+        } @else {
+          <p class="rubric-impact__text">
+            Exámenes abiertos o reabiertos que adoptarán esta rúbrica ({{ previewState.impact.afectados.length }}):
+          </p>
+          <ul
+            data-testid="list-rubric-affected-exams"
+            class="rubric-impact__list"
+          >
+            @for (exam of previewState.impact.afectados; track exam.examenId) {
+              <li class="rubric-impact__item">
+                <strong>{{ exam.titulo }}</strong> · {{ exam.designacion }}
+                <span class="state-badge state-badge--progress">
+                  {{ exam.estadoCiclo === 'REABIERTO' ? 'Reabierto' : 'Abierto' }}
+                </span>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (previewState.impact.excluidosCerrados.length > 0) {
+          <p
+            data-testid="rubric-excluded-closed-count"
+            class="rubric-impact__muted"
+          >
+            Exámenes cerrados excluidos de recalificación automática:
+            {{ previewState.impact.excluidosCerrados.length }}.
+          </p>
+        }
+
+        <div class="rubric-impact__actions">
+          <button
+            type="button"
+            data-testid="btn-confirm-save-rubric"
+            class="btn-primary"
+            [disabled]="saving() || validationError() !== null"
+            (click)="confirmSave.emit()"
+          >
+            {{ saving() ? 'Guardando rúbrica…' : 'Confirmar y guardar rúbrica' }}
+          </button>
+          <button
+            type="button"
+            data-testid="btn-cancel-rubric-preview"
+            class="btn-secondary"
+            [disabled]="saving()"
+            (click)="closePreview.emit()"
+          >
+            Cancelar
+          </button>
+        </div>
+      </section>
+    }
+  }
+</section>

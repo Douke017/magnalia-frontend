@@ -250,6 +250,9 @@
             </div>
           }
         </fieldset>
+        <p data-testid="weight-impact-scope-notice" role="status">
+          Alcance del cambio: este puntaje afecta únicamente al examen «{{ exam().titulo }}» y no modifica otros paralelos de la asignatura.
+        </p>
         @if (message()) {
           <p role="alert">{{ message() }}</p>
         }
