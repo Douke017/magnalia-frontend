@@ -1,3 +1,4 @@
+import { ImagePreprocessingService } from '../../data-access/image-preprocessing.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -52,6 +53,16 @@ async function awaitSignatureRead(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+function chooseStudent(fixture:{nativeElement:HTMLElement;detectChanges:()=>void},name:string){
+  const root=fixture.nativeElement;
+  const input=root.querySelector<HTMLInputElement>('[data-testid="select-student-booklet"]')!;
+  input.value=name;
+  input.dispatchEvent(new Event('input'));
+  fixture.detectChanges();
+  root.querySelector<HTMLButtonElement>('[role=option]')!.click();
+  fixture.detectChanges();
+}
+
 describe('ExamDetailPageComponent', () => {
   let httpTesting: HttpTestingController;
   let updates$: Subject<ExamUpdate>;
@@ -60,6 +71,12 @@ describe('ExamDetailPageComponent', () => {
   let queryParamMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
 
   beforeEach(() => {
+    vi.spyOn(ImagePreprocessingService.prototype, 'preparePage').mockImplementation(async (source) => ({
+      file: new File([source], 'copia', { type: source.type }),
+      identity: { kind: 'unread' },
+      geometry: { turn: 0, corners: null, contrast: true },
+      masks: [],
+    }));
     updates$ = new Subject();
     paramMap$ = new BehaviorSubject(convertToParamMap({ id: SECTION_ID, examenId: EXAM_ID }));
     queryParamMap$ = new BehaviorSubject(convertToParamMap({}));
@@ -87,6 +104,7 @@ describe('ExamDetailPageComponent', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     httpTesting.verify();
   });
 
@@ -125,16 +143,14 @@ describe('ExamDetailPageComponent', () => {
 
     const page: HTMLElement = fixture.nativeElement;
     const select = () =>
-      page.querySelector<HTMLSelectElement>('[data-testid="select-student-booklet"]')!;
+      page.querySelector<HTMLInputElement>('[data-testid="select-student-booklet"]')!;
     const send = () => {
-      page
-        .querySelector('[data-testid="form-capture-booklet"]')!
-        .dispatchEvent(new Event('submit'));
+      page.querySelector<HTMLButtonElement>('[data-testid="btn-submit-booklet"]')?.click();
       fixture.detectChanges();
     };
     const chooseOther = () => {
-      select().value = otherStudent.id;
-      select().dispatchEvent(new Event('change'));
+      select().value = otherStudent.nombre;
+      select().dispatchEvent(new Event('input'));
       fixture.detectChanges();
     };
     const button = (label: string) =>
@@ -148,56 +164,62 @@ describe('ExamDetailPageComponent', () => {
     };
 
     const firstPhoto = createJpeg('hoja-a.jpg');
+    expect(select()).toBeNull();
     await attach(firstPhoto);
+    expect(select().value).toBe('');
+    send();
+    httpTesting.expectNone({method:'POST',url:bookletUrl});
+    chooseStudent(fixture,'Estudiante A');
     queryParamMap$.next(convertToParamMap({ inscripcionId: otherStudent.id }));
     fixture.detectChanges();
-    expect(select().value).toBe(ENROLLMENT_ID);
+    expect(select().value).toBe('Estudiante A');
 
     send();
     const firstPost = httpTesting.expectOne({ method: 'POST', url: bookletUrl });
     const firstBody = firstPost.request.body as FormData;
     expect(firstBody.get('inscripcionId')).toBe(ENROLLMENT_ID);
     const firstFiles = firstBody.getAll('paginas') as File[];
-    expect(firstFiles.map(({ name }) => name)).toEqual([firstPhoto.name]);
+    expect(firstFiles.map(({ name }) => name)).toEqual(['pagina-1.jpg']);
     expect(await firstFiles[0].arrayBuffer()).toEqual(await firstPhoto.arrayBuffer());
     firstPost.error(new ProgressEvent('error'));
     fixture.detectChanges();
 
     chooseOther();
-    expect(button('Enviar cuadernillo').disabled).toBe(true);
+    expect(button('Confirmar y enviar').disabled).toBe(true);
     send();
     httpTesting.expectNone({ method: 'POST', url: bookletUrl });
-    button('Conservar borrador').click();
+    button('Conservar Estudiante A').click();
     fixture.detectChanges();
-    expect(select().value).toBe(ENROLLMENT_ID);
+    expect(select().value).toBe('Estudiante A');
     expect(page.querySelector('[data-testid="list-pages-draft"]')?.textContent).toContain(
-      firstPhoto.name,
+      'Hoja 1',
     );
 
     fixture.debugElement.injector.get(ExamDetailStore).retryRoster();
     httpTesting.expectOne(rosterUrl).flush([otherStudent]);
     fixture.detectChanges();
     expect(page.querySelector('[data-testid="draft-student-missing"]')).not.toBeNull();
-    expect(button('Enviar cuadernillo').disabled).toBe(true);
+    expect(button('Confirmar y enviar').disabled).toBe(true);
     send();
     httpTesting.expectNone({ method: 'POST', url: bookletUrl });
 
-    chooseOther();
-    button('Descartar fotos y cambiar').click();
+    chooseStudent(fixture,otherStudent.nombre);
+    expect(select().value).toBe(otherStudent.nombre);
+    expect(page.querySelector('[data-testid="list-pages-draft"]')?.textContent).toContain('Hoja 1');
+    page.querySelector<HTMLButtonElement>('[data-testid="btn-remove-page-1"]')!.click();
     fixture.detectChanges();
-    expect(select().value).toBe(otherStudent.id);
-    expect(page.querySelector('[data-testid="list-pages-draft"]')).toBeNull();
+    expect(select()).toBeNull();
     send();
-    httpTesting.expectNone({ method: 'POST', url: bookletUrl });
-
+    httpTesting.expectNone({method:'POST',url:bookletUrl});
     const secondPhoto = createPng('hoja-b.png');
     await attach(secondPhoto);
+    chooseStudent(fixture,otherStudent.nombre);
     send();
     const secondPost = httpTesting.expectOne({ method: 'POST', url: bookletUrl });
     const secondBody = secondPost.request.body as FormData;
     expect(secondBody.get('inscripcionId')).toBe(otherStudent.id);
     const secondFiles = secondBody.getAll('paginas') as File[];
-    expect(secondFiles.map(({ name }) => name)).toEqual([secondPhoto.name]);
+    expect(secondFiles.map(({ name }) => name)).toEqual(['pagina-1.png']);
     expect(await secondFiles[0].arrayBuffer()).toEqual(await secondPhoto.arrayBuffer());
     expect(secondPost.request.headers.get('Idempotency-Key')).not.toBe(
       firstPost.request.headers.get('Idempotency-Key'),
@@ -280,12 +302,6 @@ describe('ExamDetailPageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="state-reference-badge"]')?.textContent,
     ).toContain('En cola');
 
-    const studentSelect = fixture.nativeElement.querySelector(
-      '[data-testid="select-student-booklet"]',
-    ) as HTMLSelectElement;
-    studentSelect.value = ENROLLMENT_ID;
-    studentSelect.dispatchEvent(new Event('change'));
-
     const inputGallery = fixture.nativeElement.querySelector(
       '[data-testid="input-gallery-booklet"]',
     ) as HTMLInputElement;
@@ -302,23 +318,17 @@ describe('ExamDetailPageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="notice-selection-booklet"]')?.textContent,
     ).toContain('HEIC/WebP');
 
+    chooseStudent(fixture,'ana perez');
     // Move page two to the first position.
     (
       fixture.nativeElement.querySelector('[data-testid="btn-move-page-up-2"]') as HTMLButtonElement
     ).click();
     fixture.detectChanges();
 
-    const completePages = fixture.nativeElement.querySelector(
-      '.capture-panel__integrity input',
-    ) as HTMLInputElement;
-    expect(completePages.checked).toBe(false);
-    completePages.click();
-    fixture.detectChanges();
-
-    // Submit the booklet.
-    (
-      fixture.nativeElement.querySelector('[data-testid="form-capture-booklet"]') as HTMLFormElement
-    ).dispatchEvent(new Event('submit'));
+    expect(fixture.nativeElement.querySelector('.capture-panel__integrity input')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#capture-privacy')?.textContent).toContain('datos personales');
+    httpTesting.expectNone({ method: 'POST', url: '/api/paralelos/' + SECTION_ID + '/examenes/' + EXAM_ID + '/cuadernillos' });
+    fixture.nativeElement.querySelector('[data-testid="btn-submit-booklet"]').click();
     fixture.detectChanges();
 
     const post1 = httpTesting.expectOne(
@@ -331,7 +341,7 @@ describe('ExamDetailPageComponent', () => {
     expect(form1.get('inscripcionId')).toBe(ENROLLMENT_ID);
     expect(form1.get('hojasCompletas')).toBe('true');
     const firstOrderNames = (form1.getAll('paginas') as File[]).map((f) => f.name);
-    expect(firstOrderNames).toEqual(['pagina-2.png', 'pagina-1.jpg']);
+    expect(firstOrderNames).toEqual(['pagina-1.png', 'pagina-2.jpg']);
 
     // Simulate a lost 202 response.
     post1.error(new ProgressEvent('error'));
@@ -344,7 +354,7 @@ describe('ExamDetailPageComponent', () => {
     // Retry with the same key and page order.
     (
       fixture.nativeElement.querySelector(
-        '[data-testid="btn-retry-submission-booklet"]',
+        '[data-testid="btn-submit-booklet"]',
       ) as HTMLButtonElement
     ).click();
     fixture.detectChanges();
@@ -357,7 +367,7 @@ describe('ExamDetailPageComponent', () => {
     const secondOrderNames = ((post2.request.body as FormData).getAll('paginas') as File[]).map(
       (f) => f.name,
     );
-    expect(secondOrderNames).toEqual(['pagina-2.png', 'pagina-1.jpg']);
+    expect(secondOrderNames).toEqual(['pagina-1.png', 'pagina-2.jpg']);
 
     post2.flush(
       {
@@ -439,7 +449,7 @@ describe('ExamDetailPageComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="btn-retry-reference"]')).toBeNull();
   });
 
-  it('preselects the student from the inscripcionId query parameter and opens the original exam statement', () => {
+  it('opens capture without assigning the inscripcionId query parameter and opens the original exam statement', () => {
     const createObjectUrlSpy = vi
       .spyOn(URL, 'createObjectURL')
       .mockReturnValue('blob:enunciado-privado');
@@ -476,8 +486,8 @@ describe('ExamDetailPageComponent', () => {
 
       const studentSelect = fixture.nativeElement.querySelector(
         '[data-testid="select-student-booklet"]',
-      ) as HTMLSelectElement;
-      expect(studentSelect.value).toBe(ENROLLMENT_ID);
+      ) as HTMLInputElement;
+      expect(studentSelect).toBeNull();
 
       const backLink = fixture.nativeElement.querySelector(
         '[data-testid="btn-back-exams"]',
@@ -545,14 +555,6 @@ describe('ExamDetailPageComponent', () => {
       .flush([]);
     fixture.detectChanges();
 
-    const studentSelect = fixture.nativeElement.querySelector(
-      '[data-testid="select-student-booklet"]',
-    ) as HTMLSelectElement;
-    expect(studentSelect.value).toBe(ENROLLMENT_ID);
-
-    studentSelect.value = otherId;
-    studentSelect.dispatchEvent(new Event('change'));
-
     const inputGallery = fixture.nativeElement.querySelector(
       '[data-testid="input-gallery-booklet"]',
     ) as HTMLInputElement;
@@ -562,8 +564,9 @@ describe('ExamDetailPageComponent', () => {
 
     expect(
       fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
-    ).toContain('hoja-luis.png');
+    ).toContain('Hoja 1');
 
+    chooseStudent(fixture,'Luis Rojas');
     updates$.next({ type: 'reference' });
     fixture.detectChanges();
 
@@ -573,12 +576,12 @@ describe('ExamDetailPageComponent', () => {
       (
         fixture.nativeElement.querySelector(
           '[data-testid="select-student-booklet"]',
-        ) as HTMLSelectElement
+        ) as HTMLInputElement
       ).value,
-    ).toBe(otherId);
+    ).toBe('Luis Rojas');
     expect(
       fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
-    ).toContain('hoja-luis.png');
+    ).toContain('Hoja 1');
 
     // Regaining focus with an active reference keeps the manual refresh active and shows its 503 warning.
     refreshGet.flush({
@@ -591,12 +594,12 @@ describe('ExamDetailPageComponent', () => {
       (
         fixture.nativeElement.querySelector(
           '[data-testid="select-student-booklet"]',
-        ) as HTMLSelectElement
+        ) as HTMLInputElement
       ).value,
-    ).toBe(otherId);
+    ).toBe('Luis Rojas');
     expect(
       fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
-    ).toContain('hoja-luis.png');
+    ).toContain('Hoja 1');
 
     updates$.next({ type: 'reference' });
     fixture.detectChanges();
@@ -624,12 +627,12 @@ describe('ExamDetailPageComponent', () => {
       (
         fixture.nativeElement.querySelector(
           '[data-testid="select-student-booklet"]',
-        ) as HTMLSelectElement
+        ) as HTMLInputElement
       ).value,
-    ).toBe(otherId);
+    ).toBe('Luis Rojas');
     expect(
       fixture.nativeElement.querySelector('[data-testid="list-pages-draft"]')?.textContent,
-    ).toContain('hoja-luis.png');
+    ).toContain('Hoja 1');
   });
 
   it('shows a sanitized booklet error on 404 and parses JSON errors in exam statement blobs', async () => {
@@ -739,12 +742,6 @@ describe('ExamDetailPageComponent', () => {
       .flush([]);
     fixture.detectChanges();
 
-    const studentSelect = fixture.nativeElement.querySelector(
-      '[data-testid="select-student-booklet"]',
-    ) as HTMLSelectElement;
-    studentSelect.value = ENROLLMENT_ID;
-    studentSelect.dispatchEvent(new Event('change'));
-
     const inputGallery = fixture.nativeElement.querySelector(
       '[data-testid="input-gallery-booklet"]',
     ) as HTMLInputElement;
@@ -772,11 +769,12 @@ describe('ExamDetailPageComponent', () => {
       ?.textContent as string;
     expect(notice).toContain('falso.jpg');
     expect(notice).toContain('8 MiB');
+    chooseStudent(fixture,'Ana Pérez');
 
     const form = fixture.nativeElement.querySelector(
       '[data-testid="form-capture-booklet"]',
-    ) as HTMLFormElement;
-    form.dispatchEvent(new Event('submit'));
+    ) as HTMLElement;
+    form.querySelector<HTMLButtonElement>('[data-testid="btn-submit-booklet"]')!.click();
     fixture.detectChanges();
 
     expect(
@@ -802,7 +800,7 @@ describe('ExamDetailPageComponent', () => {
     ).click();
     fixture.detectChanges();
 
-    form.dispatchEvent(new Event('submit'));
+    form.querySelector<HTMLButtonElement>('[data-testid="btn-submit-booklet"]')!.click();
     fixture.detectChanges();
 
     const req2 = httpTesting.expectOne(

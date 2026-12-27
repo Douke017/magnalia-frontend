@@ -1,158 +1,75 @@
-import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import {
-  type ImagePreprocessWorkerRequest,
-  type ImagePreprocessWorkerResponse,
-  normalizeGrayscaleContrastOnCpu,
-  stripJpegMetadataOnCpu,
-  stripPngMetadataOnCpu,
-} from './image-preprocessing.cpu';
-import {
-  CPU_IMAGE_WORKER_FACTORY,
-  type CpuImageWorkerPort,
-  ImagePreprocessingService,
-} from './image-preprocessing.service';
-import { handleCpuPreprocessWorkerMessage } from './image-preprocessing.worker';
+import { vi } from 'vitest';
+import { fullPage, outputSize, validCorners } from './image-preprocessing.cpu';
+import { bookletIdentity, checkIdentity } from './photo-identity';
+import { ImagePreprocessingService } from './image-preprocessing.service';
 
-function buildPngChunk(type: string, payload: readonly number[]): number[] {
-  const len = payload.length;
-  return [
-    (len >>> 24) & 0xff,
-    (len >>> 16) & 0xff,
-    (len >>> 8) & 0xff,
-    len & 0xff,
-    type.charCodeAt(0),
-    type.charCodeAt(1),
-    type.charCodeAt(2),
-    type.charCodeAt(3),
-    ...payload,
-    0xaa,
-    0xbb,
-    0xcc,
-    0xdd,
+describe('Preparación local de hojas', () => {
+  const roster = [
+    { id: 'a', nombre: 'Díaz Sol' },
+    { id: 'b', nombre: 'Otra Persona' },
   ];
-}
-
-describe('CPU image preprocessing Web Worker and metadata anonymization', () => {
-  it('strips EXIF APP1 and COM comment segments from JPEG bytes on CPU while keeping image payload intact', () => {
-    const jpegWithExifAndComment = new Uint8Array([
-      0xff, 0xd8,
-      0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46,
-      0xff, 0xe1, 0x00, 0x06, 0x45, 0x78, 0x69, 0x66,
-      0xff, 0xfe, 0x00, 0x05, 0x41, 0x6e, 0x61,
-      0xff, 0xda, 0x00, 0x03, 0x01, 0x99, 0x88,
-      0xff, 0xd9,
-    ]);
-
-    const result = stripJpegMetadataOnCpu(jpegWithExifAndComment);
-    expect(result.strippedSegments).toBe(2);
-    expect(Array.from(result.bytes)).toEqual([
-      0xff, 0xd8,
-      0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46,
-      0xff, 0xda, 0x00, 0x03, 0x01, 0x99, 0x88,
-      0xff, 0xd9,
-    ]);
-  });
-
-  it('strips ancillary eXIf and tEXt chunks from PNG bytes on CPU while keeping IHDR, IDAT, and IEND', () => {
-    const ihdr = buildPngChunk('IHDR', [0x01, 0x02]);
-    const text = buildPngChunk('tEXt', [0x41, 0x75, 0x74, 0x68]);
-    const exif = buildPngChunk('eXIf', [0x47, 0x50, 0x53]);
-    const idat = buildPngChunk('IDAT', [0x78, 0x9c]);
-    const iend = buildPngChunk('IEND', []);
-    const pngBytes = new Uint8Array([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      ...ihdr,
-      ...text,
-      ...exif,
-      ...idat,
-      ...iend,
-    ]);
-
-    const result = stripPngMetadataOnCpu(pngBytes);
-    expect(result.strippedChunks).toBe(2);
-    expect(Array.from(result.bytes)).toEqual([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      ...ihdr,
-      ...idat,
-      ...iend,
-    ]);
-  });
-
-  it('normalizes RGBA luminance and contrast on CPU without GPU dependencies', () => {
-    const sample = new Uint8ClampedArray([
-      40, 40, 40, 255,
-      200, 200, 200, 255,
-    ]);
-    const normalized = normalizeGrayscaleContrastOnCpu(sample);
-    expect(normalized[0]).toBe(0);
-    expect(normalized[1]).toBe(0);
-    expect(normalized[2]).toBe(0);
-    expect(normalized[3]).toBe(255);
-    expect(normalized[4]).toBe(255);
-    expect(normalized[5]).toBe(255);
-    expect(normalized[6]).toBe(255);
-    expect(normalized[7]).toBe(255);
-  });
-
-  it('dispatches page preprocessing through the off-main-thread CPU Web Worker port', async () => {
-    const messageListeners: Array<
-      (event: MessageEvent<ImagePreprocessWorkerResponse>) => void
-    > = [];
-    let terminated = false;
-
-    const fakeWorker: CpuImageWorkerPort = {
-      addEventListener(type, listener) {
-        if (type === 'message') {
-          messageListeners.push(
-            listener as (
-              event: MessageEvent<ImagePreprocessWorkerResponse>,
-            ) => void,
-          );
-        }
-      },
-      postMessage(request: ImagePreprocessWorkerRequest) {
-        handleCpuPreprocessWorkerMessage(request, (response) => {
-          for (const listener of messageListeners) {
-            listener({ data: response } as MessageEvent<ImagePreprocessWorkerResponse>);
-          }
-        });
-      },
-      terminate() {
-        terminated = true;
-      },
-    };
-
-    const parentInjector = TestBed.inject(EnvironmentInjector);
-    const childInjector = createEnvironmentInjector(
-      [
-        ImagePreprocessingService,
-        { provide: CPU_IMAGE_WORKER_FACTORY, useValue: () => fakeWorker },
-      ],
-      parentInjector,
+  const region = { left: 0.2, top: 0.02, right: 0.6, bottom: 0.1 };
+  const line = { text: 'Nombre: Sol Diaz', confidence: 90, region };
+  it('coteja nombres completos sin depender de tildes ni orden', () => {
+    expect(checkIdentity([line], roster)).toEqual({
+      identity: { kind: 'unique', id: 'a' },
+      masks: [region],
+    });
+    expect(checkIdentity([line], [...roster, { id: 'c', nombre: 'Sol Diaz' }]).identity.kind).toBe(
+      'ambiguous',
     );
-
-    const service = childInjector.get(ImagePreprocessingService);
-    const rawFile = new File(
-      [
-        new Uint8Array([
-          0xff, 0xd8,
-          0xff, 0xe1, 0x00, 0x05, 0x47, 0x50, 0x53,
-          0xff, 0xd9,
-        ]),
-      ],
-      'captura.jpg',
-      { type: 'image/jpeg' },
-    );
-
-    const processed = await service.preprocessPageFile(rawFile);
-    expect(processed.name).toBe('captura.jpg');
-    expect(processed.type).toBe('image/jpeg');
-    expect(Array.from(new Uint8Array(await processed.arrayBuffer()))).toEqual([
-      0xff, 0xd8, 0xff, 0xd9,
-    ]);
-
-    childInjector.destroy();
-    expect(terminated).toBe(true);
+  });
+  it('evita identificar por fragmentos, correo o lecturas de baja confianza', () => {
+    for (const reading of [
+      { ...line, text: 'Dia zzz aaa' },
+      { ...line, text: 'Sol' },
+      { ...line, confidence: 40 },
+      { ...line, confidence: NaN },
+    ]) {
+      expect(checkIdentity([reading], roster)).toEqual({
+        identity: { kind: 'unread' },
+        masks: [region],
+      });
+    }
+    const second = { ...region, top: 0.8, bottom: 0.9 };
+    expect(
+      checkIdentity([line, { ...line, text: 'local@example.invalid', region: second }], roster),
+    ).toEqual({ identity: { kind: 'unread' }, masks: [region, second] });
+  });
+  it('propone solo una inscripción para todo el cuadernillo y omite las hojas sin nombre', () => {
+    const a = checkIdentity([line], roster).identity;
+    const b = checkIdentity([{ ...line, text: 'Otra Persona' }], roster).identity;
+    const empty = checkIdentity([], roster).identity;
+    expect(bookletIdentity([empty, a, empty, a])).toEqual({ kind: 'unique', id: 'a' });
+    expect(bookletIdentity([empty, empty])).toEqual({ kind: 'unread' });
+    expect(bookletIdentity([a, empty, b])).toEqual({ kind: 'ambiguous' });
+    expect(bookletIdentity([a, { kind: 'ambiguous' }])).toEqual({ kind: 'ambiguous' });
+  });
+  it('conserva los extremos y respeta el giro sin aceptar esquinas cruzadas', () => {
+    expect(outputSize(960, 1280, fullPage)).toEqual([960, 1280]);
+    expect(outputSize(960, 1280, [fullPage[3], ...fullPage.slice(0, 3)])).toEqual([1280, 960]);
+    expect(validCorners([fullPage[1], fullPage[0], fullPage[2], fullPage[3]])).toBe(false);
+    expect(() => outputSize(960, 1280, [])).toThrow();
+  });
+  it('descarta un resultado tardío y termina el worker al cancelar', async () => {
+    const terminate = vi.fn();
+    class TestWorker {
+      terminate = terminate;
+      postMessage = vi.fn();
+    }
+    vi.stubGlobal('Worker', TestWorker);
+    try {
+      const controller = new AbortController();
+      const pending = TestBed.inject(ImagePreprocessingService).process(
+        { kind: 'protect', blob: new Blob(), masks: [] },
+        controller.signal,
+      );
+      controller.abort();
+      await expect(pending).rejects.toThrow();
+      expect(terminate).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

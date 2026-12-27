@@ -1,197 +1,175 @@
-import {
-  DestroyRef,
-  Injectable,
-  InjectionToken,
-  inject,
-} from '@angular/core';
-import {
-  type ImagePreprocessWorkerRequest,
-  type ImagePreprocessWorkerResponse,
-  type SupportedPageMimeType,
-  preprocessImageBytesOnCpu,
+import { DOCUMENT, Injectable, inject } from '@angular/core';
+import type {
+  Geometry,
+  Mask,
+  ImageJob,
+  ImageRequest,
+  ImageResponse,
+  ProcessedPhoto,
 } from './image-preprocessing.cpu';
+import { checkIdentity, type Reading, type Candidate, type PageIdentity } from './photo-identity';
+import { EXAM_LIMITS } from './exams-contract.types';
 
-export interface CpuImageWorkerPort {
-  postMessage(
-    message: ImagePreprocessWorkerRequest,
-    transfer: Transferable[],
-  ): void;
-  addEventListener(
-    type: 'message',
-    listener: (event: MessageEvent<ImagePreprocessWorkerResponse>) => void,
-  ): void;
-  addEventListener(
-    type: 'error',
-    listener: (event: ErrorEvent) => void,
-  ): void;
-  terminate(): void;
+export interface PageSettings {
+  readonly geometry: Geometry;
+  readonly masks: readonly Mask[];
+  readonly identity: PageIdentity;
+}
+export interface ProtectedPage extends PageSettings {
+  readonly file: File;
 }
 
-export type CpuImageWorkerFactory = () => CpuImageWorkerPort | null;
-
-export const CPU_IMAGE_WORKER_FACTORY =
-  new InjectionToken<CpuImageWorkerFactory>('CPU_IMAGE_WORKER_FACTORY', {
-    providedIn: 'root',
-    factory: () => () => {
-      if (typeof Worker !== 'function') {
-        return null;
-      }
-      try {
-        return new Worker(
-          new URL('./image-preprocessing.worker', import.meta.url),
-          { type: 'module' },
-        );
-      } catch {
-        return null;
-      }
-    },
-  });
-
-const WORKER_TIMEOUT_MS = 5_000;
-
-interface PendingWorkerJob {
-  readonly resolve: (bytes: Uint8Array) => void;
-  readonly reject: (reason: Error) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
-}
-
-function resolveSupportedMime(file: File): SupportedPageMimeType | null {
-  const normalized = file.type.trim().toLowerCase();
-  if (normalized === 'image/jpeg' || normalized === 'image/png') {
-    return normalized;
-  }
-  return null;
-}
-
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class ImagePreprocessingService {
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly createWorker = inject(CPU_IMAGE_WORKER_FACTORY);
+  private readonly document = inject(DOCUMENT);
+  private readonly assets = new URL('local/', this.document.baseURI);
 
-  private worker: CpuImageWorkerPort | null = null;
-  private workerDisabled = false;
-  private nextRequestId = 1;
-  private readonly pending = new Map<number, PendingWorkerJob>();
-
-  constructor() {
-    this.destroyRef.onDestroy(() => {
-      this.disposeWorker();
-    });
+  async preparePage(
+    source: File,
+    roster: readonly Candidate[],
+    index: number,
+    signal: AbortSignal,
+  ): Promise<ProtectedPage> {
+    const geometry: Geometry = { turn: 0, corners: null, contrast: true };
+    const image = await this.process({ kind: 'prepare', blob: source, geometry }, signal);
+    const settings = await this.locate(image, geometry, roster, signal);
+    return this.protect(image, settings, index, signal);
   }
 
-  async preprocessPageFile(file: File): Promise<File> {
-    const mimeType = resolveSupportedMime(file);
-    const sourceBuffer = await file.arrayBuffer();
-    if (!mimeType) {
-      return new File([sourceBuffer], file.name, {
-        type: file.type,
-        lastModified: file.lastModified,
-      });
-    }
-
-    const processedBytes = await this.runCpuPreprocessing(
-      sourceBuffer,
-      mimeType,
-    );
-    const detachedCopy = new Uint8Array(processedBytes.byteLength);
-    detachedCopy.set(processedBytes);
-
-    return new File([detachedCopy], file.name, {
-      type: mimeType,
-      lastModified: file.lastModified,
+  async locate(
+    image: ProcessedPhoto,
+    geometry: Geometry,
+    roster: readonly Candidate[],
+    signal: AbortSignal,
+  ): Promise<PageSettings> {
+    signal.throwIfAborted();
+    const ocr = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel!: () => void;
+    const interrupted = new Promise<never>((_, reject) => {
+      cancel = () => {
+        ocr.abort();
+        reject(new Error('Lectura local interrumpida.'));
+      };
+      timer = setTimeout(cancel, 30000);
+      signal.addEventListener('abort', cancel, { once: true });
     });
-  }
-
-  private async runCpuPreprocessing(
-    sourceBuffer: ArrayBuffer,
-    mimeType: SupportedPageMimeType,
-  ): Promise<Uint8Array> {
-    const activeWorker = this.ensureWorker();
-    if (!activeWorker) {
-      return preprocessImageBytesOnCpu({
-        bytes: new Uint8Array(sourceBuffer),
-        mimeType,
-      }).bytes;
-    }
-
-    const workerCopy = sourceBuffer.slice(0);
     try {
-      return await this.dispatchToWorker(activeWorker, workerCopy, mimeType);
-    } catch {
-      return preprocessImageBytesOnCpu({
-        bytes: new Uint8Array(sourceBuffer),
-        mimeType,
-      }).bytes;
+      const lines = await Promise.race([this.read(image, ocr.signal), interrupted]);
+      signal.throwIfAborted();
+      return { geometry, ...checkIdentity(lines, roster) };
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
     }
   }
 
-  private dispatchToWorker(
-    worker: CpuImageWorkerPort,
-    buffer: ArrayBuffer,
-    mimeType: SupportedPageMimeType,
-  ): Promise<Uint8Array> {
-    return new Promise<Uint8Array>((resolve, reject) => {
-      const id = this.nextRequestId++;
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error('Tiempo agotado en Web Worker CPU.'));
-      }, WORKER_TIMEOUT_MS);
-
-      this.pending.set(id, { resolve, reject, timer });
-      worker.postMessage({ id, buffer, mimeType }, [buffer]);
-    });
+  async protect(
+    image: ProcessedPhoto,
+    settings: PageSettings,
+    index: number,
+    signal: AbortSignal,
+  ): Promise<ProtectedPage> {
+    const result = await this.process(
+      { kind: 'protect', blob: image.blob, masks: settings.masks },
+      signal,
+    );
+    signal.throwIfAborted();
+    if (
+      result.blob.type !== 'image/jpeg' ||
+      result.blob.size === 0 ||
+      result.blob.size > EXAM_LIMITS.MAX_BOOKLET_PHOTO_BYTES
+    )
+      throw new Error('Copia protegida inválida.');
+    return {
+      ...settings,
+      file: new File([result.blob], `pagina-${index}.jpg`, { type: 'image/jpeg', lastModified: 0 }),
+    };
   }
 
-  private ensureWorker(): CpuImageWorkerPort | null {
-    if (this.workerDisabled) {
-      return null;
-    }
-    if (this.worker) {
-      return this.worker;
-    }
-    const created = this.createWorker();
-    if (!created) {
-      this.workerDisabled = true;
-      return null;
-    }
-    created.addEventListener('message', (event) => {
-      const payload = event.data;
-      const job = this.pending.get(payload.id);
-      if (!job) {
-        return;
+  // One job per worker. Termination also releases its Wasm heap and pixel buffers.
+  process(job: ImageJob, signal: AbortSignal): Promise<ProcessedPhoto> {
+    return new Promise((resolve, reject) => {
+      signal.throwIfAborted();
+      const worker = new Worker(new URL('./image-preprocessing.worker', import.meta.url), {
+        type: 'module',
+      });
+      const finish = (result?: ProcessedPhoto | null) => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancel);
+        worker.terminate();
+        if (result?.blob.size) resolve(result);
+        else reject(new Error('No se pudo proteger esta hoja en el dispositivo.'));
+      };
+      const cancel = () => finish();
+      const timer = setTimeout(cancel, 30000);
+      signal.addEventListener('abort', cancel, { once: true });
+      worker.onerror = cancel;
+      worker.onmessageerror = cancel;
+      worker.onmessage = (event: MessageEvent<ImageResponse>) => finish(event.data.result);
+      try {
+        worker.postMessage({
+          id: 1,
+          job,
+          wasmUrl: new URL('photo.wasm', this.assets).href,
+        } satisfies ImageRequest);
+      } catch {
+        cancel();
       }
-      clearTimeout(job.timer);
-      this.pending.delete(payload.id);
-      if (payload.ok) {
-        job.resolve(new Uint8Array(payload.buffer));
-      } else {
-        job.reject(new Error(payload.reason));
-      }
     });
-    created.addEventListener('error', () => {
-      this.failAllPending(new Error('Fallo en Web Worker CPU.'));
-      this.disposeWorker();
-      this.workerDisabled = true;
-    });
-    this.worker = created;
-    return created;
   }
 
-  private failAllPending(error: Error): void {
-    for (const [, job] of this.pending) {
-      clearTimeout(job.timer);
-      job.reject(error);
-    }
-    this.pending.clear();
-  }
-
-  private disposeWorker(): void {
-    this.failAllPending(new Error('Servicio de preprocesamiento cerrado.'));
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
+  async read(photo: ProcessedPhoto, signal: AbortSignal): Promise<Reading[]> {
+    const { createWorker, OEM, PSM } = (await import('tesseract.js')).default;
+    signal.throwIfAborted();
+    const base = this.assets.href;
+    // All assets are packaged by Angular. Only the local worker receives the bitmap.
+    let failInit!: () => void;
+    const failed = new Promise<never>((_, reject) => {
+      failInit = () => reject(new Error('Lectura local no disponible'));
+    });
+    const worker = await Promise.race([
+      failed,
+      createWorker('spa', OEM.LSTM_ONLY, {
+        errorHandler: failInit,
+        workerPath: base + 'worker.min.js',
+        workerBlobURL: false,
+        corePath: base + 'tesseract-core-lstm.wasm.js',
+        langPath: base.slice(0, -1),
+        cacheMethod: 'none',
+        gzip: true,
+      }),
+    ]);
+    const terminate = () => {
+      void worker.terminate();
+    };
+    try {
+      signal.throwIfAborted();
+      signal.addEventListener('abort', terminate, { once: true });
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+      const { data } = await worker.recognize(photo.blob, {}, { blocks: true });
+      const lines: Reading[] = [];
+      for (const block of data.blocks ?? [])
+        for (const paragraph of block.paragraphs)
+          for (const line of paragraph.lines) {
+            const { x0, y0, x1, y1 } = line.bbox;
+            if (x0 >= x1 || y0 >= y1) continue;
+            const margin = Math.max(5, (y1 - y0) * 0.25);
+            lines.push({
+              text: line.text,
+              confidence: line.confidence,
+              region: {
+                left: Math.max(0, (x0 - margin) / photo.width),
+                top: Math.max(0, (y0 - margin) / photo.height),
+                right: Math.min(1, (x1 + margin) / photo.width),
+                bottom: Math.min(1, (y1 + margin) / photo.height),
+              },
+            });
+          }
+      return lines;
+    } finally {
+      signal.removeEventListener('abort', terminate);
+      terminate();
     }
   }
 }

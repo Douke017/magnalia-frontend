@@ -143,8 +143,9 @@ export class ExamsApiService {
     const formData = new FormData();
     formData.append(BOOKLET_FIELDS.enrollmentId, payload.enrollmentId);
     if (payload.completePages) formData.append(BOOKLET_FIELDS.completePages, 'true');
-    for (const page of payload.pages) {
-      formData.append(BOOKLET_FIELDS.pages, page, page.name);
+    for (const [index,page] of payload.pages.entries()) {
+      const extension=page.type==='image/png'?'png':'jpg';
+      formData.append(BOOKLET_FIELDS.pages, page, `pagina-${index+1}.${extension}`);
     }
 
     return this.http.post<ReceivePhase1BookletResponse>(

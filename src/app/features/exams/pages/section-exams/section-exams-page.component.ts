@@ -20,6 +20,7 @@ import {
 } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
+import { ProcessingProgressComponent } from '../../ui/processing-progress/processing-progress.component';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
 import { materializeBrowserFile } from '../../../../shared/util/materialize-file';
 import {
@@ -68,7 +69,7 @@ function optionalScoreValidator(
 
 @Component({
   selector: 'app-section-exams-page',
-  imports: [ReactiveFormsModule, RouterLink, QueryStateComponent],
+  imports: [ProcessingProgressComponent, ReactiveFormsModule, RouterLink, QueryStateComponent],
   providers: [SectionExamsStore],
   templateUrl: './section-exams-page.component.html',
   styleUrl: './section-exams-page.component.css',

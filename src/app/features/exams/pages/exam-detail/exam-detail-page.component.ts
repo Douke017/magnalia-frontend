@@ -13,6 +13,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
+import { ProcessingProgressComponent } from '../../ui/processing-progress/processing-progress.component';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
 import {
   type BookletUploadPayload,
@@ -22,10 +23,9 @@ import {
   REFERENCE_STATUS_DISPLAY,
 } from '../../data-access/exams-contract.types';
 import { ExamDetailStore } from '../../data-access/exam-detail.store';
-import { ImagePreprocessingService } from '../../data-access/image-preprocessing.service';
 import { ReferencePanelComponent } from '../../ui/reference-panel/reference-panel.component';
 import { ExamStatementDialogComponent } from '../../ui/exam-statement-dialog.component';
-import { BookletCapturePanelComponent } from '../../ui/booklet-capture-panel/booklet-capture-panel.component';
+import { BookletCapturePanelComponent, type LocalProgress } from '../../ui/booklet-capture-panel/booklet-capture-panel.component';
 
 type ExamDetailTab = 'referencia' | 'captura' | 'cuadernillos';
 
@@ -41,6 +41,7 @@ interface BookletListItem {
 @Component({
   selector: 'app-exam-detail-page',
   imports: [
+    ProcessingProgressComponent,
     RouterLink,
     QueryStateComponent,
     BookletCapturePanelComponent,
@@ -56,17 +57,15 @@ export class ExamDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly imagePreprocessor = inject(ImagePreprocessingService);
   protected readonly store = inject(ExamDetailStore);
   protected readonly formatProcessingIssue = formatProcessingIssue;
-  protected readonly preprocessBookletPage = (file: File): Promise<File> =>
-    this.imagePreprocessor.preprocessPageFile(file);
   private readonly statementButton =
     viewChild<ElementRef<HTMLButtonElement>>('statementButton');
 
   protected readonly sectionId = signal('');
   protected readonly examId = signal('');
   protected readonly enrollmentId = signal('');
+  protected readonly localProgress = signal<LocalProgress | undefined>(undefined);
   protected readonly activeTab = signal<ExamDetailTab>('referencia');
 
   protected readonly scope = computed(() => ({
@@ -182,6 +181,7 @@ export class ExamDetailPageComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ sectionId, examId }) => {
+        this.localProgress.set(undefined);
         this.sectionId.set(sectionId);
         this.examId.set(examId);
         this.store.load(sectionId, examId);

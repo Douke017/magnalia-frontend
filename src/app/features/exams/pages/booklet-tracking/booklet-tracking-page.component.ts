@@ -16,6 +16,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { distinctUntilChanged, map } from 'rxjs';
+import { ProcessingProgressComponent } from '../../ui/processing-progress/processing-progress.component';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
 import { BookletTrackingStore } from '../../data-access/booklet-tracking.store';
 import {
@@ -51,6 +52,7 @@ interface PageView {
 @Component({
   selector: 'app-booklet-tracking-page',
   imports: [
+    ProcessingProgressComponent,
     RouterLink,
     QueryStateComponent,
     TranscriptionPanelComponent,

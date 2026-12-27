@@ -6,6 +6,7 @@ import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type { ElementoFase1 as Phase1Element } from '../../../core/contracts/openapi.generated';
 import { readHttpError } from '../../../core/http/http-error.util';
 import { SectionsApiService } from '../../sections/data-access/sections-api.service';
+import { ExamActivityService } from './exam-activity.service';
 import { ExamsApiService } from './exams-api.service';
 import {
   type ExamStatementUploadPayload,
@@ -80,6 +81,7 @@ function fingerprintExamStatement(payload: ExamStatementUploadPayload): string {
 
 @Injectable()
 export class SectionExamsStore {
+  private readonly activity = inject(ExamActivityService, { optional: true });
   private readonly examsApi = inject(ExamsApiService);
   private readonly sectionsApi = inject(SectionsApiService);
   private readonly authStore = inject(AuthSessionStore);
@@ -128,6 +130,9 @@ export class SectionExamsStore {
   });
 
   constructor() {
+    this.activity?.refreshed.pipe(takeUntilDestroyed()).subscribe((job) => {
+      if (!job.bookletId && job.sectionId === this._currentSectionId()) this.retryExams();
+    });
     this.loadElements$
       .pipe(
         switchMap((sectionId) => {
@@ -229,6 +234,7 @@ export class SectionExamsStore {
             .pipe(
               takeUntil(this.logout$),
               tap((exam) => {
+                this.activity?.reference(sectionId, exam);
                 this.attemptsBySection.delete(sectionId);
                 this.setSectionSubmission(sectionId, { type: 'idle' });
                 if (

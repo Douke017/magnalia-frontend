@@ -23,7 +23,10 @@
               {
                 "glob": "**/*",
                 "input": "public"
-              }
+              },
+              { "glob": "worker.min.js", "input": "node_modules/tesseract.js/dist", "output": "local" },
+              { "glob": "tesseract-core-lstm.wasm.js", "input": "node_modules/tesseract.js-core", "output": "local" },
+              { "glob": "spa.traineddata.gz", "input": "node_modules/@tesseract.js-data/spa/4.0.0_best_int", "output": "local" }
             ],
             "styles": ["src/styles.css"]
           },

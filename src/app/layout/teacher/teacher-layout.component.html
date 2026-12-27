@@ -148,6 +148,7 @@
         />
       </div>
     } @else {
+      <app-notification-outlet />
       <router-outlet (activate)="refreshContextRoute()" />
     }
   </main>

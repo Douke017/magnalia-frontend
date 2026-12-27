@@ -145,6 +145,7 @@
         </div>
       </div>
 
+      <app-processing-progress [reference]="exam.estadoReferencia" [updatedAt]="exam.actualizadoEn" />
       @if (exam.incidencia[0]; as issue) {
         @let friendlyIssue = formatProcessingIssue(issue);
         <div
@@ -269,15 +270,22 @@
         [sectionId]="sectionId()"
         [roster]="store.roster()"
         [submissionState]="store.submissionBooklet()"
-        [preselectedEnrollment]="enrollmentId()"
+        [examId]="examId()"
         [weightsBlockedReason]="captureWeightsBlockReason()"
-        [preprocessPage]="preprocessBookletPage"
-        (submit)="onBookletSubmit($event)"
+        (submitBookletRequest)="onBookletSubmit($event)"
         (retryRoster)="store.retryRoster()"
         (checkBooklets)="store.retryBooklets()"
         (draftChange)="store.invalidateAttemptBooklet()"
         (goToWeights)="selectTab('referencia')"
-      />
+        (localProgress)="localProgress.set($event)"
+      >
+        @if (localProgress()?.total) {
+          <app-processing-progress
+            [booklet]="store.submissionBooklet().type === 'submitting' ? 'UPLOADING' : 'LOCAL'"
+            [local]="localProgress()"
+          />
+        }
+      </app-booklet-capture-panel>
     </div>
 
     <div

@@ -1,0 +1,28 @@
+@if (progress(); as p) {
+  <section
+    class="progress"
+    [class.finished]="p.percent === 100"
+    [attr.aria-label]="reference() ? 'Avance de la solución' : 'Avance del examen'"
+  >
+    <div class="caption">
+      <span role="status">{{ p.hint }}</span>
+      @if (p.estimated || p.percent === 100) {
+        <strong aria-hidden="true">{{ p.estimated ? '≈ ' : '' }}{{ p.percent }} %</strong>
+      }
+    </div>
+    <progress
+      [attr.aria-label]="p.steps[p.step] ?? p.hint"
+      [value]="p.percent"
+      max="100"
+      [attr.aria-valuetext]="p.estimated ? p.percent + ' % estimado' : p.hint"
+    ></progress>
+    <ol>
+      @for (label of p.steps; track label; let i = $index) {
+        <li [class.done]="i < p.step" [attr.aria-current]="i === p.step ? 'step' : null">
+          <span aria-hidden="true">{{ i < p.step ? '✓' : i + 1 }}</span>
+          {{ label }}
+        </li>
+      }
+    </ol>
+  </section>
+}

@@ -36,7 +36,8 @@ describe('SubjectRubricPanelComponent', () => {
     fixture.componentRef.setInput('preview', {
       type: 'ready',
       impact: {
-        tipoCambio: 'RUBRICA_ASIGNATURA',
+        impactoHash: 'b'.repeat(64),
+      tipoCambio: 'RUBRICA_ASIGNATURA',
         docenteMateriaId: 'bbbb2222-2222-4222-8222-222222222222',
         materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
         semestreVigente: {

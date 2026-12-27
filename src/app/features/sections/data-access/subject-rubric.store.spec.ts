@@ -72,6 +72,7 @@ describe('SubjectRubricStore', () => {
     expect(store.preview().type).toBe('loading');
 
     httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/rubrica/impacto`).flush({
+      impactoHash: 'b'.repeat(64),
       tipoCambio: 'RUBRICA_ASIGNATURA',
       docenteMateriaId: TEACHER_SUBJECT_ID,
       materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
@@ -102,6 +103,7 @@ describe('SubjectRubricStore', () => {
     const firstIdempotencyKey = firstPut.request.headers.get('Idempotency-Key');
     expect(firstIdempotencyKey).toMatch(/^[0-9a-f-]{36}$/iu);
     expect(firstPut.request.body).toEqual({
+      impactoHashBase: 'b'.repeat(64),
       rubricaHashBase: null,
       criterios: [
         {
@@ -162,7 +164,8 @@ describe('SubjectRubricStore', () => {
         ],
       },
       impacto: {
-        tipoCambio: 'RUBRICA_ASIGNATURA',
+        impactoHash: 'b'.repeat(64),
+      tipoCambio: 'RUBRICA_ASIGNATURA',
         docenteMateriaId: TEACHER_SUBJECT_ID,
         materia: { codigo: 'MAT-101', nombre: 'Cálculo I' },
         semestreVigente: {
@@ -185,6 +188,37 @@ describe('SubjectRubricStore', () => {
 
     expect(store.save().type).toBe('saved');
     expect(store.hasDirtyChanges()).toBe(false);
+    expect(store.preview().type).toBe('closed');
+  });
+
+  it('requires fresh confirmation after a change in the affected exams and keeps the draft',()=>{
+    const route=`/api/paralelos/${SECTION_ID}/rubrica`;
+    const impact={docenteMateriaId:TEACHER_SUBJECT_ID, afectados:[], excluidosCerrados:[]};
+    store.load(SECTION_ID);
+    httpTesting.expectOne(route).flush({
+      docenteMateriaId:TEACHER_SUBJECT_ID,confirmada:false,rubricaHash:null,
+      criterios:[{id:TEACHER_SUBJECT_ID,grupoCodigo:'GENERAL',orden:1,nombre:'Pasos',descripcion:'Comprueba los pasos',activo:true}]
+    });
+    store.updateCriterion(store.drafts()[0].draftKey,{nombre:'Métodos admitidos'});
+    store.requestImpactPreview();
+    httpTesting.expectOne(route+'/impacto').flush({...impact,impactoHash:'a'.repeat(64)});
+    store.confirmSave();
+    const put=httpTesting.expectOne({url:route,method:'PUT'});
+    put.flush({codigo:'RUBRICA_IMPACTO_OBSOLETO',message:'Cambió el alcance'},{status:409,statusText:'Conflict'});
+    expect(store.save().type).toBe('conflict');
+    expect(store.preview().type).toBe('loading');
+    store.confirmSave();
+    httpTesting.expectNone(route);
+    httpTesting.expectOne(route+'/impacto').flush({...impact,impactoHash:'b'.repeat(64)});
+    expect(store.drafts()[0].nombre).toBe('Métodos admitidos');
+    httpTesting.expectNone(route);
+    store.confirmSave();
+    const next=httpTesting.expectOne({url:route,method:'PUT'});
+    expect(next.request.body.impactoHashBase).toBe('b'.repeat(64));
+    expect(next.request.headers.get('Idempotency-Key')).not.toBe(put.request.headers.get('Idempotency-Key'));
+    next.flush({codigo:'RUBRICA_VERSION_OBSOLETA',message:'Nueva versión'},{status:409,statusText:'Conflict'});
+    httpTesting.expectOne({url:route,method:'GET'}).flush({docenteMateriaId:TEACHER_SUBJECT_ID, confirmada:true,criterios:[],rubricaHash:'c'.repeat(64)});
+    expect(store.save().type).toBe('conflict');
     expect(store.preview().type).toBe('closed');
   });
 });

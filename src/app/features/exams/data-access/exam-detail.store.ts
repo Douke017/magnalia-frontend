@@ -26,6 +26,7 @@ import {
 } from '../../../core/http/http-error.util';
 import type { SectionSummary } from '../../sections/data-access/section-summary.model';
 import { SectionsApiService } from '../../sections/data-access/sections-api.service';
+import { ExamActivityService } from './exam-activity.service';
 import { ExamsApiService } from './exams-api.service';
 import {
   type BookletUploadPayload,
@@ -102,6 +103,7 @@ function fingerprintBooklet(payload: BookletUploadPayload): string {
 
 @Injectable()
 export class ExamDetailStore {
+  private readonly activity = inject(ExamActivityService, { optional: true });
   private readonly examsApi = inject(ExamsApiService);
   private readonly sectionsApi = inject(SectionsApiService);
   private readonly authStore = inject(AuthSessionStore);
@@ -211,6 +213,12 @@ export class ExamDetailStore {
   });
 
   constructor() {
+    this.activity?.refreshed.pipe(takeUntilDestroyed()).subscribe((job) => {
+      const context = this.currentContext;
+      if (!context || job.sectionId !== context.sectionId || job.examId !== context.examId) return;
+      if (job.bookletId) this.loadBooklets$.next({ context, silent: true });
+      else this.loadExam$.next({ context, silent: true });
+    });
     this.destroyRef.onDestroy(() => {
       this.revokeUrlExamStatement();
     });
@@ -252,6 +260,7 @@ export class ExamDetailStore {
               takeUntil(this.stopExamRead$),
               takeUntil(this.logout$),
               tap((detail) => {
+                this.activity?.reference(context.sectionId, detail);
                 const wasInitial = !silent && !sameExamLoaded;
                 this._refreshingExam.set(false);
                 this._examRefreshError.set(null);
@@ -488,6 +497,7 @@ export class ExamDetailStore {
             .retryReference(context.sectionId, context.examId)
             .pipe(
               tap((updated) => {
+                this.activity?.reference(context.sectionId, updated);
                 const currentState = this._exam();
                 if (
                   currentState.type === 'loaded' &&
@@ -550,6 +560,7 @@ export class ExamDetailStore {
             )
             .pipe(
               tap((booklet) => {
+                this.activity?.booklet(context, booklet);
                 if (
                   !this.currentContext ||
                   this.currentContext.examId !== context.examId

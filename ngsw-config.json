@@ -32,7 +32,7 @@
       "installMode": "lazy",
       "updateMode": "prefetch",
       "resources": {
-        "files": ["/icons/**", "/images/**"]
+        "files": ["/icons/**", "/images/**", "/local/**"]
       }
     }
   ],

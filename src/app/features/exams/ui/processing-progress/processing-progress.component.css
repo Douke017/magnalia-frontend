@@ -1,0 +1,114 @@
+:host {
+  display: block;
+  min-width: 0;
+  grid-column: 1/-1;
+  container-type: inline-size;
+}
+:host:empty {
+  display: none;
+}
+.progress {
+  --accent: var(--burgundy-pro);
+  padding-block: 0.65rem;
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.finished {
+  --accent: #176049;
+}
+.caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+strong {
+  color: var(--accent);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+progress {
+  appearance: none;
+  border: none;
+  width: 100%;
+  height: 0.45rem;
+  border-radius: 1rem;
+  background: var(--rule);
+  accent-color: var(--accent);
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: var(--rule);
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 1rem;
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  progress::-webkit-progress-value {
+    transition: width 0.35s ease;
+  }
+}
+ol {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  margin: 0;
+  padding: 0;
+  justify-content: space-between;
+}
+li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+li span {
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 50%;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex-shrink: 0;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+}
+li[aria-current] {
+  font-weight: 700;
+  color: var(--accent);
+}
+li[aria-current] span {
+  background: var(--accent);
+  color: white;
+}
+li.done span {
+  color: #16563f;
+  background: #dfefe5;
+}
+@container (width < 580px) {
+  ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.45rem;
+  }
+  li {
+    font-size: 0.75rem;
+  }
+}
+@container (width < 260px) {
+  ol {
+    grid-template-columns: 1fr;
+  }
+}

@@ -21,6 +21,10 @@ import { filter } from 'rxjs';
 import { AuthSessionStore } from '../../core/auth/auth-session.store';
 import { QueryStateComponent } from '../../shared/ui/query-state/query-state.component';
 
+import { NotificationStore } from '../../core/notifications/notification.store';
+import { NotificationOutletComponent } from '../notifications/notification-outlet.component';
+import { ExamActivityService } from '../../features/exams/data-access/exam-activity.service';
+
 interface HeaderNavItem {
   readonly id: string;
   readonly label: string;
@@ -31,7 +35,8 @@ interface HeaderNavItem {
 
 @Component({
   selector: 'app-teacher-layout',
-  imports: [RouterLink, RouterOutlet, QueryStateComponent],
+  imports: [RouterLink, RouterOutlet, QueryStateComponent, NotificationOutletComponent],
+  providers: [NotificationStore, ExamActivityService],
   templateUrl: './teacher-layout.component.html',
   styleUrl: './teacher-layout.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

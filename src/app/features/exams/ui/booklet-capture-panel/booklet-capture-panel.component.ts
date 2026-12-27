@@ -9,12 +9,21 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  bookletIdentity,
+  normalizeQuery,
+  type PageIdentity,
+} from '../../data-access/photo-identity';
 import { BookletCameraComponent } from './booklet-camera.component';
 import { QueryStateComponent } from '../../../../shared/ui/query-state/query-state.component';
-import { materializeBrowserFile } from '../../../../shared/util/materialize-file';
+import {
+  ImagePreprocessingService,
+  type ProtectedPage,
+} from '../../data-access/image-preprocessing.service';
+import { PageReviewComponent } from './page-review.component';
 import {
   type BookletUploadPayload,
   EXAM_LIMITS,
@@ -25,9 +34,18 @@ import type {
   CaptureRosterState,
 } from '../../data-access/exam-detail.store';
 
+export interface LocalProgress {
+  readonly total: number;
+  readonly ready: number;
+  readonly failed: number;
+  readonly busy: boolean;
+}
 interface DraftPage {
   readonly key: string;
-  readonly file: File;
+  readonly identity: PageIdentity;
+  readonly source: File;
+  readonly prepared?: ProtectedPage;
+  readonly failed?: boolean;
   readonly sizeText: string;
   readonly previewUrl: string | null;
 }
@@ -61,7 +79,7 @@ async function isValidJpegOrPng(file: File): Promise<boolean> {
 
 @Component({
   selector: 'app-booklet-capture-panel',
-  imports: [ReactiveFormsModule, QueryStateComponent, BookletCameraComponent],
+  imports: [QueryStateComponent, BookletCameraComponent, PageReviewComponent],
   templateUrl: './booklet-capture-panel.component.html',
   styleUrl: './booklet-capture-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,11 +88,14 @@ export class BookletCapturePanelComponent {
   readonly sectionId = input.required<string>();
   readonly roster = input.required<CaptureRosterState>();
   readonly submissionState = input.required<BookletSubmissionState>();
-  readonly preselectedEnrollment = input<string>('');
+  readonly examId = input.required<string>();
   readonly weightsBlockedReason = input<string | null>(null);
-  readonly preprocessPage = input<((file: File) => Promise<File>) | null>(null);
+  private readonly reviewer = viewChild.required(PageReviewComponent);
 
-  readonly submit = output<BookletUploadPayload>();
+  private readonly processor = inject(ImagePreprocessingService);
+  private active?: AbortController;
+  readonly localProgress = output<LocalProgress>();
+  readonly submitBookletRequest = output<BookletUploadPayload>();
   readonly retryRoster = output<void>();
   readonly checkBooklets = output<void>();
   readonly draftChange = output<void>();
@@ -82,27 +103,61 @@ export class BookletCapturePanelComponent {
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly cameraButton = viewChild<ElementRef<HTMLButtonElement>>('cameraButton');
-  private readonly studentSelect = viewChild<ElementRef<HTMLSelectElement>>('studentSelect');
+
   protected readonly cameraOpen = signal(false);
   protected readonly validatingPhotos = signal(false);
   private readonly galleryInput = viewChild<ElementRef<HTMLInputElement>>('galleryInput');
 
-  protected readonly enrollmentControl = new FormControl('', {
-    nonNullable: true,
-    validators: [Validators.required],
-  });
-
   protected readonly pages = signal<readonly DraftPage[]>([]);
-  protected readonly draftEnrollmentId = signal('');
-  protected readonly pendingEnrollmentId = signal('');
-  private galleryEnrollmentId = '';
-  protected readonly completePages = signal(false);
+  private readonly selection = signal<{ id: string; automatic: boolean } | null>(null);
+  protected readonly query = signal('');
+  protected readonly searching = signal(false);
+  protected readonly activeOption = signal(-1);
+  protected readonly students = computed(() => {
+    const state = this.roster();
+    return state.type === 'loaded' ? state.enrollments : [];
+  });
+  protected readonly chosen = computed(() =>
+    this.students().find((e) => e.id === this.selection()?.id),
+  );
+  protected readonly automatic = computed(() => this.selection()?.automatic === true);
+  protected readonly ambiguous = computed(
+    () => bookletIdentity(this.pages().map((p) => p.identity)).kind === 'ambiguous',
+  );
+  protected readonly options = computed(() => {
+    const terms = normalizeQuery(this.query()).split(/\s+/u);
+    return this.students()
+      .filter((student) => {
+        const text = normalizeQuery(student.nombre + ' ' + student.correo);
+        return terms.every((word) => text.includes(word));
+      })
+      .slice(0, 12);
+  });
+  protected readonly progress = computed<LocalProgress>(() => {
+    const pages = this.pages();
+    return {
+      total: pages.length,
+      ready: pages.filter((p) => p.prepared).length,
+      failed: pages.filter((p) => p.failed).length,
+      busy: this.validatingPhotos(),
+    };
+  });
+  protected readonly canConfirm = computed(() => {
+    const { ready, total } = this.progress();
+    return (
+      total > 0 &&
+      ready === total &&
+      !this.busy() &&
+      !this.searching() &&
+      !!this.chosen() &&
+      this.totalBytes() <= EXAM_LIMITS.MAX_BOOKLET_BATCH_BYTES
+    );
+  });
   protected readonly noticeSelection = signal<string | null>(null);
   private sequencePage = 0;
-  private lastPreselected = '';
 
   protected readonly totalBytes = computed(() =>
-    this.pages().reduce((acc, item) => acc + item.file.size, 0),
+    this.pages().reduce((acc, item) => acc + (item.prepared?.file.size ?? 0), 0),
   );
 
   protected readonly batchSummary = computed(() => {
@@ -117,154 +172,137 @@ export class BookletCapturePanelComponent {
 
   protected readonly submitting = computed(() => this.submissionState().type === 'submitting');
 
-  protected readonly draftEnrollmentMissing = computed(() => {
-    const enrollmentId = this.draftEnrollmentId();
-    const state = this.roster();
-    return (
-      !!enrollmentId &&
-      (state.type === 'empty' || (state.type === 'loaded' && !this.hasEnrollment(enrollmentId)))
-    );
-  });
-
-  protected readonly pendingStudent = computed(() => {
-    const state = this.roster();
-    return state.type === 'loaded'
-      ? state.enrollments.find(({ id }) => id === this.pendingEnrollmentId())
-      : undefined;
-  });
-
-  protected readonly weightsBlocked = computed(() => Boolean(this.weightsBlockedReason()));
-
-  protected readonly submissionBlocked = computed(
-    () =>
-      this.weightsBlocked() ||
-      this.submitting() ||
-      this.validatingPhotos() ||
-      this.cameraOpen() ||
-      !!this.pendingEnrollmentId() ||
-      this.draftEnrollmentMissing(),
+  protected readonly draftEnrollmentMissing = computed(
+    () => !!this.selection() && !this.chosen() && this.roster().type === 'loaded',
   );
-
+  protected readonly weightsBlocked = computed(() => Boolean(this.weightsBlockedReason()));
+  protected readonly busy = computed(
+    () =>
+      this.weightsBlocked() || this.submitting() || this.validatingPhotos() || this.cameraOpen(),
+  );
+  protected readonly submissionBlocked = computed(
+    () => !this.canConfirm() || this.submissionState().type === 'received',
+  );
   protected readonly linkRoster = computed(() => ['/paralelos', this.sectionId()]);
 
   constructor() {
     this.destroyRef.onDestroy(() => {
-      this.pages().forEach((page) => this.revokePreview(page));
+      this.active?.abort();
+      this.pages().forEach((p) => this.revokePreview(p));
     });
     effect(() => {
-      const state = this.roster();
-      const preselected = this.preselectedEnrollment().trim();
-      if (
-        state.type !== 'loaded' ||
-        this.draftEnrollmentId() ||
-        this.submitting() ||
-        this.validatingPhotos() ||
-        this.cameraOpen()
-      ) {
-        return;
-      }
-      const selected = this.enrollmentControl.value;
-      if (selected && !state.enrollments.some((item) => item.id === selected)) {
-        this.enrollmentControl.reset('');
-        this.completePages.set(false);
-      }
-
-      if (
-        preselected &&
-        state.enrollments.some((item) => item.id === preselected) &&
-        (!this.enrollmentControl.value || preselected !== this.lastPreselected)
-      ) {
-        this.enrollmentControl.setValue(preselected);
-        this.completePages.set(false);
-        this.lastPreselected = preselected;
-      }
+      const progress = this.progress();
+      untracked(() => this.localProgress.emit(progress));
     });
-
     effect(() => {
-      if (this.weightsBlocked() || this.submitting() || this.validatingPhotos() || this.cameraOpen()) {
-        this.enrollmentControl.disable({ emitEvent: false });
-      } else {
-        this.enrollmentControl.enable({ emitEvent: false });
-      }
+      this.sectionId();
+      this.examId();
+      untracked(() => {
+        this.active?.abort();
+        this.validatingPhotos.set(false);
+        this.pages().forEach((p) => this.revokePreview(p));
+        this.pages.set([]);
+        this.resetIdentity();
+        this.noticeSelection.set(null);
+        this.cameraOpen.set(false);
+        this.reviewer().cancel();
+      });
     });
   }
 
-  protected onStudentChange(enrollmentId: string): void {
-    const owner = this.draftEnrollmentId();
-    if (owner) {
-      this.enrollmentControl.setValue(owner);
-      if (
-        enrollmentId !== owner &&
-        this.hasEnrollment(enrollmentId) &&
-        !this.submitting() &&
-        !this.validatingPhotos() &&
-        !this.cameraOpen()
-      ) {
-        this.pendingEnrollmentId.set(enrollmentId);
-      }
+  private resetIdentity(): void {
+    this.selection.set(null);
+    this.cancelSearch();
+  }
+
+  protected cancelSearch(): void {
+    this.searching.set(false);
+    this.query.set('');
+    this.activeOption.set(-1);
+  }
+
+  protected search(value: string): void {
+    if (this.busy()) return;
+    this.searching.set(true);
+    this.query.set(value);
+    this.activeOption.set(-1);
+  }
+
+  protected choose(id: string): void {
+    if (this.busy() || !this.pages().length || !this.options().some((student) => student.id === id))
+      return;
+    this.selection.set({ id, automatic: false });
+    this.cancelSearch();
+    this.draftChange.emit();
+  }
+
+  protected navigate(event: KeyboardEvent): void {
+    if (event.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const match = this.options()[this.activeOption()];
+      if (this.searching() && match) this.choose(match.id);
       return;
     }
-    this.setSelectedStudent(enrollmentId);
-  }
-
-  protected keepDraft(): void {
-    this.pendingEnrollmentId.set('');
-    this.studentSelect()?.nativeElement.focus();
-  }
-
-  protected discardDraftAndChangeStudent(): void {
-    const student = this.pendingStudent();
-    if (!student || this.submitting()) return;
-    this.pages().forEach((page) => this.revokePreview(page));
-    this.pages.set([]);
-    this.draftEnrollmentId.set('');
-    this.pendingEnrollmentId.set('');
-    this.setSelectedStudent(student.id);
-    this.studentSelect()?.nativeElement.focus();
-  }
-
-  private setSelectedStudent(enrollmentId: string): void {
-    this.lastPreselected = this.preselectedEnrollment().trim();
-    this.enrollmentControl.setValue(enrollmentId);
-    this.completePages.set(false);
-    this.noticeSelection.set(null);
-    this.draftChange.emit();
-  }
-
-  private hasEnrollment(enrollmentId: string): boolean {
-    const state = this.roster();
-    return state.type === 'loaded' && state.enrollments.some(({ id }) => id === enrollmentId);
-  }
-
-  private canAddPhotos(enrollmentId: string): boolean {
-    if (
-      this.weightsBlocked() ||
-      this.submitting() ||
-      this.validatingPhotos() ||
-      this.pendingEnrollmentId() ||
-      this.pageLimitReached()
-    ) {
-      return false;
+    if (event.key === 'Escape') {
+      this.cancelSearch();
+      return;
     }
-    const owner = this.draftEnrollmentId();
-    if (
-      (!owner || owner === enrollmentId) &&
-      this.hasEnrollment(enrollmentId) &&
-      enrollmentId === this.enrollmentControl.value
-    )
-      return true;
-    this.enrollmentControl.markAsTouched();
-    this.noticeSelection.set('Selecciona al estudiante de estas fotos antes de agregarlas.');
-    return false;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    this.searching.set(true);
+    const n = this.options().length;
+    if (!n) return;
+    const index = this.activeOption();
+    const next = event.key === 'ArrowDown' ? (index + 1) % n : index <= 0 ? n - 1 : index - 1;
+    this.activeOption.set(next);
+    requestAnimationFrame(() =>
+      this.studentOptions()?.nativeElement.children[next]?.scrollIntoView?.({ block: 'nearest' }),
+    );
+  }
+  private readonly studentOptions = viewChild<ElementRef<HTMLElement>>('studentOptions');
+
+  // Re-evaluate only the evidence on the protected pages that are still present.
+  private updatePages(next: readonly DraftPage[]): void {
+    const previous = this.pages();
+    const owner = this.selection();
+    this.pages.set(next);
+    if (!next.length) {
+      this.resetIdentity();
+      return;
+    }
+    const identity = bookletIdentity(next.map((p) => p.identity));
+    if (owner) {
+      const incompatible = next.some(
+        (p) =>
+          !previous.includes(p) &&
+          (p.identity.kind === 'ambiguous' ||
+            (p.identity.kind === 'unique' && p.identity.id !== owner.id)),
+      );
+      const replacedAll = !next.some((p) => previous.some((old) => old.key === p.key));
+      if (
+        replacedAll ||
+        incompatible ||
+        (owner.automatic && (identity.kind !== 'unique' || identity.id !== owner.id))
+      ) {
+        this.resetIdentity();
+        this.searching.set(true);
+      }
+    } else if (
+      !this.searching() &&
+      identity.kind === 'unique' &&
+      this.students().some((e) => e.id === identity.id)
+    ) {
+      this.selection.set({ id: identity.id, automatic: true });
+    }
   }
 
-  protected confirmCompletePages(checked: boolean): void {
-    this.completePages.set(checked);
-    this.draftChange.emit();
+  private canAddPhotos(replacing = false): boolean {
+    return !this.busy() && !!this.students().length && (replacing || !this.pageLimitReached());
   }
 
   protected openCamera(): void {
-    if (this.canAddPhotos(this.enrollmentControl.value)) {
+    if (this.canAddPhotos()) {
       this.cameraOpen.set(true);
     }
   }
@@ -284,20 +322,16 @@ export class BookletCapturePanelComponent {
   protected openGallery(): void {
     if (this.cameraOpen()) this.closeCamera();
     const inputEl = this.galleryInput()?.nativeElement;
-    const enrollmentId = this.enrollmentControl.value;
-    if (inputEl && this.canAddPhotos(enrollmentId)) {
-      this.galleryEnrollmentId = enrollmentId;
+    if (inputEl && this.canAddPhotos()) {
       inputEl.click();
     }
   }
 
-  protected async onPhotoSelection(event: Event): Promise<void> {
+  protected async onPhotoSelection(event: Event, replacementKey?: string): Promise<void> {
     const inputEl = event.target as HTMLInputElement | null;
     const files = inputEl?.files ? Array.from(inputEl.files) : [];
-    const enrollmentId = this.galleryEnrollmentId || this.enrollmentControl.value;
-    this.cancelGallery();
     try {
-      await this.addPhotos(files, enrollmentId);
+      await this.addPhotos(files, replacementKey);
     } finally {
       if (inputEl) {
         inputEl.value = '';
@@ -305,86 +339,151 @@ export class BookletCapturePanelComponent {
     }
   }
 
-  protected cancelGallery(): void {
-    this.galleryEnrollmentId = '';
+  private startTask(): AbortSignal {
+    this.active?.abort();
+    this.active = new AbortController();
+    this.validatingPhotos.set(true);
+    return this.active.signal;
   }
 
-  private async addPhotos(
-    files: readonly File[],
-    enrollmentId = this.enrollmentControl.value,
-  ): Promise<void> {
-    if (files.length === 0 || !this.canAddPhotos(enrollmentId)) {
-      return;
-    }
-
-    this.validatingPhotos.set(true);
+  private async addPhotos(files: readonly File[], replacementKey?: string): Promise<void> {
+    const target = replacementKey ? this.pages().findIndex((p) => p.key === replacementKey) : -1;
+    if (replacementKey && (target < 0 || files.length !== 1)) return;
+    if (!files.length || !this.canAddPhotos(target >= 0)) return;
+    const signal = this.startTask();
     const current = [...this.pages()];
-    let accumulatedBytes = this.totalBytes();
     const errors: string[] = [];
-    let added = 0;
-
-    for (const file of files) {
-      if (current.length >= EXAM_LIMITS.MAX_BOOKLET_PAGES) {
-        errors.push(
-          `Se alcanzó el máximo de ${EXAM_LIMITS.MAX_BOOKLET_PAGES} páginas por cuadernillo.`,
-        );
-        break;
+    const slots: number[] = [];
+    let bytes = current.reduce((sum, p, i) => sum + (i === target ? 0 : p.source.size), 0);
+    try {
+      for (const file of files) {
+        if (target < 0 && current.length >= EXAM_LIMITS.MAX_BOOKLET_PAGES) {
+          errors.push('Se alcanzó el límite de 10 hojas por cuadernillo.');
+          break;
+        }
+        if (!file.size || file.size > EXAM_LIMITS.MAX_BOOKLET_PHOTO_BYTES) {
+          errors.push(`«${file.name}» está vacío o supera el límite de 8 MiB por foto.`);
+          continue;
+        }
+        if (bytes + file.size > EXAM_LIMITS.MAX_BOOKLET_BATCH_BYTES) {
+          errors.push('La selección supera el límite de 48 MiB.');
+          continue;
+        }
+        const valid = await isValidJpegOrPng(file);
+        if (signal.aborted) return;
+        if (!valid) {
+          errors.push(`«${file.name}» no es JPG ni PNG (HEIC/WebP no admitidos).`);
+          continue;
+        }
+        const index = target < 0 ? current.length : target;
+        if (current[index]) this.revokePreview(current[index]);
+        current[index] = {
+          key: `pag-${++this.sequencePage}`,
+          source: file,
+          identity: { kind: 'unread' },
+          previewUrl: null,
+          sizeText: '',
+        };
+        slots.push(index);
+        bytes += file.size;
       }
-      if (file.size === 0) {
-        errors.push(`«${file.name}» está vacío.`);
-        continue;
-      }
-      if (file.size > EXAM_LIMITS.MAX_BOOKLET_PHOTO_BYTES) {
-        errors.push(`«${file.name}» supera el límite de 8 MiB por foto.`);
-        continue;
-      }
-      if (accumulatedBytes + file.size > EXAM_LIMITS.MAX_BOOKLET_BATCH_BYTES) {
-        errors.push(`«${file.name}» excede el límite total de 48 MiB del lote.`);
-        continue;
-      }
-      const isValid = await isValidJpegOrPng(file);
-      if (!isValid) {
-        errors.push(
-          `«${file.name}» no es JPG ni PNG (HEIC/WebP no admitidos; en iPhone usa Cámara > Formatos > Más compatible o exporta como JPG).`,
-        );
-        continue;
-      }
-
-      const preprocessor = this.preprocessPage();
-      const stableFile = preprocessor
-        ? await preprocessor(file)
-        : await materializeBrowserFile(file);
-      if (this.destroyRef.destroyed) return;
-      this.sequencePage += 1;
-      current.push({
-        key: `pag-${this.sequencePage}`,
-        file: stableFile,
-        sizeText: formatBinarySize(stableFile.size),
-        previewUrl: null,
-      });
-      accumulatedBytes += stableFile.size;
-      added += 1;
-    }
-
-    this.validatingPhotos.set(false);
-    if (this.destroyRef.destroyed || this.submitting()) return;
-    if (!this.hasEnrollment(enrollmentId) || this.enrollmentControl.value !== enrollmentId) {
-      this.noticeSelection.set('La selección del estudiante cambió. Vuelve a adjuntar las fotos.');
-      return;
-    }
-    if (added > 0) {
-      this.completePages.set(false);
-      this.draftEnrollmentId.set(enrollmentId);
-      this.pages.set(
-        current.map((page) =>
-          page.previewUrl || typeof URL.createObjectURL !== 'function'
-            ? page
-            : { ...page, previewUrl: URL.createObjectURL(page.file) },
-        ),
-      );
+      this.noticeSelection.set(errors.join(' ') || null);
+      if (!slots.length) return;
       this.draftChange.emit();
+      this.updatePages(current);
+      await this.prepareSlots(slots, signal);
+    } finally {
+      if (!signal.aborted) this.validatingPhotos.set(false);
     }
-    this.noticeSelection.set(errors.length > 0 ? errors.join(' ') : null);
+  }
+
+  // Decode and process just one page at a time to bound memory use on phones.
+  private async prepareSlots(slots: readonly number[], signal: AbortSignal): Promise<void> {
+    const roster = this.students();
+    for (const index of slots) {
+      if (signal.aborted) return;
+      const entry = this.pages()[index];
+      try {
+        const prepared = await this.processor.preparePage(entry.source, roster, index + 1, signal);
+        if (signal.aborted) return;
+        this.storeCopy(index, prepared);
+      } catch {
+        if (signal.aborted) return;
+        this.pages.update((items) =>
+          items.map((p, i) => (i === index ? { ...entry, failed: true } : p)),
+        );
+      }
+    }
+  }
+
+  private storeCopy(index: number, prepared: ProtectedPage): void {
+    const list = [...this.pages()];
+    const previous = list[index];
+    if (
+      prepared.file === previous.source ||
+      !prepared.file.size ||
+      prepared.file.size > EXAM_LIMITS.MAX_BOOKLET_PHOTO_BYTES ||
+      this.totalBytes() - (previous.prepared?.file.size ?? 0) + prepared.file.size >
+        EXAM_LIMITS.MAX_BOOKLET_BATCH_BYTES
+    )
+      throw new Error('Copia no válida para este lote.');
+    const previewUrl = URL.createObjectURL(prepared.file);
+    this.revokePreview(previous);
+    list[index] = {
+      ...previous,
+      prepared,
+      failed: false,
+      identity: prepared.identity,
+      sizeText: formatBinarySize(prepared.file.size),
+      previewUrl,
+    };
+    this.updatePages(list);
+  }
+
+  protected async retry(index: number): Promise<void> {
+    const entry = this.pages()[index];
+    if (this.busy() || !entry?.failed) return;
+    const signal = this.startTask();
+    this.draftChange.emit();
+    this.pages.update((items) =>
+      items.map((p, i) => (i === index ? { ...entry, failed: false } : p)),
+    );
+    try {
+      await this.prepareSlots([index], signal);
+    } finally {
+      if (!signal.aborted) this.validatingPhotos.set(false);
+    }
+  }
+
+  protected inspect(index: number): void {
+    const page = this.pages()[index];
+    if (this.busy() || !page?.previewUrl) return;
+    this.reviewer().inspect(page.previewUrl, index + 1);
+  }
+
+  protected async edit(index: number): Promise<void> {
+    const entry = this.pages()[index];
+    if (this.busy() || !entry?.prepared) return;
+    const signal = this.startTask();
+    try {
+      const edited = await this.reviewer().review(
+        entry.source,
+        this.students(),
+        index + 1,
+        entry.prepared,
+      );
+      if (!edited || signal.aborted) return;
+      this.draftChange.emit();
+      this.storeCopy(index, edited);
+    } catch {
+      if (signal.aborted) return;
+      this.draftChange.emit();
+      this.noticeSelection.set(
+        'No se guardó la edición. Revisa la copia anterior o sustituye esta hoja.',
+      );
+    } finally {
+      if (!signal.aborted) this.validatingPhotos.set(false);
+    }
   }
 
   protected movePage(index: number, offset: -1 | 1): void {
@@ -402,7 +501,6 @@ export class BookletCapturePanelComponent {
     const [moved] = list.splice(index, 1);
     list.splice(destination, 0, moved);
     this.pages.set(list);
-    this.completePages.set(false);
     this.noticeSelection.set(null);
     this.draftChange.emit();
   }
@@ -414,50 +512,28 @@ export class BookletCapturePanelComponent {
     const page = this.pages()[index];
     if (page) this.revokePreview(page);
     const list = this.pages().filter((_, idx) => idx !== index);
-    this.pages.set(list);
-    if (!list.length) {
-      this.draftEnrollmentId.set('');
-      this.pendingEnrollmentId.set('');
-    }
-    this.completePages.set(false);
+    this.updatePages(list);
     this.noticeSelection.set(null);
     this.draftChange.emit();
   }
 
-  protected submitBooklet(event?: Event): void {
-    event?.preventDefault();
+  protected submitBooklet(): void {
     if (this.submissionBlocked()) {
       return;
     }
 
-    this.enrollmentControl.markAsTouched();
-    const pageList = this.pages();
-    const enrollmentId = this.draftEnrollmentId();
-    if (pageList.length === 0) {
-      if (!this.hasEnrollment(this.enrollmentControl.value)) return;
-      this.noticeSelection.set(
-        'Agrega al menos una fotografía JPG o PNG antes de enviar el cuadernillo.',
-      );
-      return;
+    const enrollmentId = this.chosen()?.id;
+    if (!enrollmentId) return;
+    const pages: File[] = [];
+    for (const page of this.pages()) {
+      if (!page.prepared || page.failed || page.prepared.file === page.source) return;
+      pages.push(page.prepared.file);
     }
-    if (!this.hasEnrollment(enrollmentId)) return;
-
     this.noticeSelection.set(null);
-    this.submit.emit({
-      enrollmentId,
-      pages: pageList.map((item) => item.file),
-      ...(this.completePages() ? { completePages: true } : {}),
-    });
+    this.submitBookletRequest.emit({ enrollmentId, pages, completePages: true });
   }
 
   private revokePreview(page: DraftPage): void {
     if (page.previewUrl) URL.revokeObjectURL(page.previewUrl);
-  }
-
-  protected showErrorStudent(): boolean {
-    return (
-      this.enrollmentControl.invalid &&
-      (this.enrollmentControl.touched || this.enrollmentControl.dirty)
-    );
   }
 }

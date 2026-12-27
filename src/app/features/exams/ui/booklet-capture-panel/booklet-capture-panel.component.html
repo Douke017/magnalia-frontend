@@ -1,3 +1,4 @@
+<app-page-review />
 <section
   id="capture-section"
   class="capture-panel"
@@ -17,6 +18,13 @@
       {{ batchSummary() }}
     </span>
   </header>
+  <span data-testid="local-page-count" role="status">
+    Hojas preparadas en este dispositivo: {{ progress().ready }} de {{ progress().total }}.
+    @if (progress().failed) {
+      Con error: {{ progress().failed }}.
+    }
+  </span>
+  <ng-content />
 
   @if (weightsBlockedReason(); as blockReason) {
     <div
@@ -77,68 +85,7 @@
       (action)="retryRoster.emit()"
     />
   } @else {
-    <form
-      class="capture-panel__form"
-      novalidate
-      data-testid="form-capture-booklet"
-      (submit)="submitBooklet($event)"
-    >
-      <div class="capture-panel__field">
-        <label for="capture-student" class="capture-panel__label"> Estudiante inscrito </label>
-        <select
-          #studentSelect
-          id="capture-student"
-          class="capture-panel__select"
-          [formControl]="enrollmentControl"
-          [attr.aria-invalid]="showErrorStudent()"
-          [attr.aria-describedby]="showErrorStudent() ? 'error-capture-student' : null"
-          data-testid="select-student-booklet"
-          (change)="onStudentChange(studentSelect.value)"
-        >
-          <option value="" disabled>Selecciona un estudiante</option>
-          @if (draftEnrollmentMissing()) {
-            <option [value]="draftEnrollmentId()" disabled>
-              Inscripción del borrador fuera de la nómina
-            </option>
-          }
-          @for (student of rosterState.enrollments; track student.id) {
-            <option [value]="student.id">{{ student.nombre }} ({{ student.correo }})</option>
-          }
-        </select>
-        @if (showErrorStudent()) {
-          <p
-            id="error-capture-student"
-            role="alert"
-            class="capture-panel__error-field"
-            data-testid="error-student-booklet"
-          >
-            Elige un estudiante de la nómina del paralelo.
-          </p>
-        }
-      </div>
-
-      @if (pendingEnrollmentId()) {
-        <div class="capture-panel__alert" role="group" aria-labelledby="change-draft-student">
-          <p id="change-draft-student" class="capture-panel__alert-text" role="status">
-            Las fotos pertenecen al estudiante actual. Para cambiar a
-            {{ pendingStudent()?.nombre ?? 'otra inscripción' }}, descarta este borrador.
-          </p>
-          <div class="capture-panel__actions-recover">
-            <button type="button" class="capture-panel__btn-recover" (click)="keepDraft()">
-              Conservar borrador
-            </button>
-            <button
-              type="button"
-              class="capture-panel__btn-recover"
-              [disabled]="!pendingStudent()"
-              (click)="discardDraftAndChangeStudent()"
-            >
-              Descartar fotos y cambiar
-            </button>
-          </div>
-        </div>
-      }
-
+    <div class="capture-panel__form" data-testid="form-capture-booklet">
       <div class="capture-panel__selector">
         <p class="capture-panel__guide">
           Adjunta de 1 a 10 páginas en <strong>JPG o PNG</strong> (máx. 8 MiB por foto, 48 MiB
@@ -154,7 +101,6 @@
           class="sr-only"
           data-testid="input-gallery-booklet"
           (change)="onPhotoSelection($event)"
-          (cancel)="cancelGallery()"
         />
 
         <div class="capture-panel__buttons-photo">
@@ -166,8 +112,7 @@
               submitting() ||
               pageLimitReached() ||
               validatingPhotos() ||
-              !!pendingEnrollmentId() ||
-              draftEnrollmentMissing()
+              !students().length
             "
             #cameraButton
             data-testid="btn-take-photo"
@@ -183,8 +128,7 @@
               submitting() ||
               pageLimitReached() ||
               validatingPhotos() ||
-              !!pendingEnrollmentId() ||
-              draftEnrollmentMissing()
+              !students().length
             "
             data-testid="btn-attach-photos"
             (click)="openGallery()"
@@ -208,6 +152,87 @@
       }
 
       @if (pageList.length > 0) {
+        <div class="capture-panel__field">
+          <label for="capture-student" class="capture-panel__label">Nombre del estudiante</label>
+          <input
+            #nameField
+            id="capture-student"
+            class="capture-panel__select"
+            type="text"
+            inputmode="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Busca en la nómina del paralelo"
+            data-testid="select-student-booklet"
+            role="combobox"
+            aria-autocomplete="list"
+            [attr.aria-controls]="searching() ? 'capture-options' : null"
+            [attr.aria-expanded]="searching()"
+            [attr.aria-activedescendant]="
+              searching() && activeOption() >= 0 ? 'student-' + activeOption() : null
+            "
+            [disabled]="busy()"
+            [value]="searching() ? query() : (chosen()?.nombre ?? '')"
+            (focus)="nameField.select()"
+            (input)="search(nameField.value)"
+            (keydown)="navigate($event)"
+          />
+          @if (searching()) {
+            @if (ambiguous()) {
+              <span role="status">Revisa que todas las hojas pertenezcan al mismo estudiante.</span>
+            }
+            <div
+              id="capture-options"
+              #studentOptions
+              role="listbox"
+              aria-label="Nómina del paralelo"
+              class="name-options"
+            >
+              @for (student of options(); track student.id; let i = $index) {
+                <button
+                  type="button"
+                  class="capture-panel__btn-mini"
+                  role="option"
+                  [id]="'student-' + i"
+                  [attr.aria-selected]="i === activeOption()"
+                  [disabled]="busy()"
+                  (click)="choose(student.id)"
+                >
+                  @if (chosen() && chosen()?.id !== student.id) {
+                    Cambiar a
+                  }
+                  <strong>{{ student.nombre }}</strong> · {{ student.correo }}
+                </button>
+              }
+            </div>
+            @if (!options().length) {
+              <p role="status">No hay coincidencias en este paralelo.</p>
+            }
+            @if (chosen()) {
+              <button
+                type="button"
+                class="capture-panel__btn-mini"
+                [disabled]="busy()"
+                (click)="cancelSearch()"
+              >
+                Conservar {{ chosen()?.nombre }}
+              </button>
+            }
+          } @else if (chosen(); as student) {
+            <span role="status" class="capture-panel__guide"
+              >{{ automatic() ? 'Nombre leído en las hojas' : 'Inscripción seleccionada' }} ·
+              {{ student.correo }}</span
+            >
+          } @else {
+            <span role="status" class="capture-panel__guide"
+              >{{
+                ambiguous()
+                  ? 'Hay más de una coincidencia. Revisa que las hojas pertenezcan a la misma persona. '
+                  : ''
+              }}Escribe parte del nombre y elige una inscripción de la nómina.</span
+            >
+          }
+        </div>
         <ol
           class="capture-panel__list"
           aria-label="Páginas seleccionadas en orden de envío"
@@ -224,20 +249,60 @@
               <span class="capture-panel__order">{{ idx + 1 }}</span>
               <div class="capture-panel__info">
                 @if (page.previewUrl) {
-                  <img
-                    class="capture-panel__thumbnail"
-                    [src]="page.previewUrl"
-                    [alt]="'Vista previa de la página ' + (idx + 1)"
-                  />
+                  <button
+                    type="button"
+                    class="capture-panel__btn-mini"
+                    [attr.aria-label]="'Ampliar hoja ' + (idx + 1)"
+                    (click)="inspect(idx)"
+                    [disabled]="busy()"
+                  >
+                    <img
+                      class="capture-panel__thumbnail"
+                      [src]="page.previewUrl"
+                      [alt]="'Vista previa de la página ' + (idx + 1)"
+                    />
+                    Ampliar
+                  </button>
                 }
-                <span class="capture-panel__name">{{ page.file.name }}</span>
+                @if (page.prepared; as copy) {
+                  <span class="capture-panel__name">Hoja {{ idx + 1 }}</span>
+                  <span>{{
+                    copy.masks.length ? 'Zonas ocultas: ' + copy.masks.length : 'Sin zonas ocultas'
+                  }}</span>
+                } @else if (page.failed) {
+                  <span role="alert"
+                    >No se pudo proteger esta hoja. Reintenta, sustitúyela o quítala.</span
+                  >
+                } @else {
+                  <span>En preparación…</span>
+                }
                 <span class="capture-panel__size">{{ page.sizeText }}</span>
               </div>
               <div class="capture-panel__controls-order">
+                @if (page.prepared) {
+                  <button
+                    type="button"
+                    class="capture-panel__btn-mini"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Editar hoja ' + (idx + 1)"
+                    (click)="edit(idx)"
+                  >
+                    Editar
+                  </button>
+                } @else if (page.failed) {
+                  <button
+                    type="button"
+                    class="capture-panel__btn-mini"
+                    [disabled]="busy()"
+                    (click)="retry(idx)"
+                  >
+                    Reintentar
+                  </button>
+                }
                 <button
                   type="button"
                   class="capture-panel__btn-mini"
-                  [disabled]="submitting() || first"
+                  [disabled]="busy() || first"
                   [attr.aria-label]="'Subir página ' + (idx + 1)"
                   [attr.data-testid]="'btn-move-page-up-' + (idx + 1)"
                   (click)="movePage(idx, -1)"
@@ -247,17 +312,33 @@
                 <button
                   type="button"
                   class="capture-panel__btn-mini"
-                  [disabled]="submitting() || last"
+                  [disabled]="busy() || last"
                   [attr.aria-label]="'Bajar página ' + (idx + 1)"
                   [attr.data-testid]="'btn-move-page-down-' + (idx + 1)"
                   (click)="movePage(idx, 1)"
                 >
                   Bajar
                 </button>
+                <input
+                  #replacement
+                  type="file"
+                  hidden
+                  accept="image/jpeg,image/png"
+                  (change)="onPhotoSelection($event, page.key)"
+                />
+                <button
+                  type="button"
+                  class="capture-panel__btn-mini"
+                  [disabled]="submitting() || validatingPhotos() || weightsBlocked()"
+                  [attr.aria-label]="'Sustituir hoja ' + (idx + 1)"
+                  (click)="replacement.click()"
+                >
+                  Sustituir
+                </button>
                 <button
                   type="button"
                   class="capture-panel__btn-mini capture-panel__btn-mini--danger"
-                  [disabled]="submitting()"
+                  [disabled]="busy()"
                   [attr.aria-label]="'Quitar página ' + (idx + 1)"
                   [attr.data-testid]="'btn-remove-page-' + (idx + 1)"
                   (click)="removePage(idx)"
@@ -268,16 +349,6 @@
             </li>
           }
         </ol>
-        <label class="capture-panel__integrity">
-          <input
-            #complete
-            type="checkbox"
-            [checked]="completePages()"
-            [disabled]="submitting() || validatingPhotos() || cameraOpen()"
-            (change)="confirmCompletePages(complete.checked)"
-          />
-          Confirmo que adjunté todas las hojas de este cuadernillo.
-        </label>
       }
 
       @if (submission.type === 'received') {
@@ -300,15 +371,6 @@
             <button
               type="button"
               class="capture-panel__btn-recover"
-              data-testid="btn-retry-submission-booklet"
-              [disabled]="submissionBlocked()"
-              (click)="submitBooklet()"
-            >
-              Reintentar envío
-            </button>
-            <button
-              type="button"
-              class="capture-panel__btn-recover"
               data-testid="btn-check-list-booklets"
               (click)="checkBooklets.emit()"
             >
@@ -318,9 +380,16 @@
         </div>
       }
 
+      <p class="capture-panel__guide" id="capture-privacy">
+        La detección automática puede omitir datos. Revisa cada copia y usa «Editar» para ocultar
+        los que sigan visibles. Al enviar, confirmas que están todas las hojas del estudiante
+        seleccionado, que los datos personales están ocultos y que los cálculos se leen.
+      </p>
       <div class="capture-panel__pie">
         <button
-          type="submit"
+          type="button"
+          aria-describedby="capture-privacy"
+          (click)="submitBooklet()"
           class="capture-panel__btn-primary"
           [disabled]="submissionBlocked()"
           data-testid="btn-submit-booklet"
@@ -328,10 +397,10 @@
           @if (submitting()) {
             Enviando…
           } @else {
-            Enviar cuadernillo
+            Confirmar y enviar
           }
         </button>
       </div>
-    </form>
+    </div>
   }
 </section>

@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Subject } from 'rxjs';
+import { ExamsApiService } from '../../data-access/exams-api.service';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import type { Phase1ExamDetail } from '../../data-access/exams-contract.types';
 import {
@@ -73,7 +74,13 @@ const EXAM: Phase1ExamDetail = {
 };
 
 describe('ReferencePanelComponent', () => {
-  function mount(exam = EXAM) {
+  const impact = {
+    semestreVigente: { periodo: '1-2026' }, materia: { nombre: 'Cálculo I' },
+    afectados: [{ examenId: SCOPE.examId, paraleloId: SCOPE.sectionId, estadoCiclo: 'ABIERTO', designacion: 'A', titulo: EXAM.titulo }],
+    excluidosCerrados: [],
+  };
+
+  function mount(exam = EXAM, previewWeightImpact = vi.fn(() => of(impact))) {
     let response = new Subject<ReferenceConfirmation>();
     const confirm = vi.fn(() => response);
     TestBed.configureTestingModule({
@@ -81,6 +88,7 @@ describe('ReferencePanelComponent', () => {
       providers: [
         provideHttpClient(),
         provideRouter([]),
+        { provide: ExamsApiService, useValue: { previewWeightImpact } },
         { provide: REFERENCE_CONFIRMATION, useValue: { confirm } },
       ],
     });
@@ -385,6 +393,61 @@ describe('ReferencePanelComponent', () => {
     expect(submit.disabled).toBe(true);
     element.querySelector<HTMLFormElement>('.editor form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('holds the draft until a matching preview and ignores an earlier response after cancellation', () => {
+    const first = new Subject<typeof impact>();
+    const api = vi.fn(() => of(impact)).mockReturnValueOnce(first);
+    const { click, element, fixture, confirm } = mount(EXAM, api);
+    const open = () => click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    open();
+    expect(api).toHaveBeenCalledWith(SCOPE.sectionId, SCOPE.examId);
+    const submit = () => element.querySelector<HTMLButtonElement>('.editor [type=submit]')!;
+    expect(submit().disabled).toBe(true);
+    click('Cancelar');
+    open();
+    first.next({ ...impact, afectados: [] });
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Cálculo I · 1-2026 · Paralelo A');
+    expect(submit().disabled).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved edits across network errors and rejects excluded or unrelated exams', () => {
+    const request = new Subject<typeof impact>();
+    const api = vi.fn(() => of(impact)).mockReturnValueOnce(request)
+      .mockReturnValueOnce(of({ ...impact, afectados: [] }))
+      .mockReturnValueOnce(of({ ...impact, afectados: [{ ...impact.afectados[0], examenId: 'otro' }] }));
+    const { click, element, fixture, confirm } = mount(EXAM, api);
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    const input = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
+    input.value = '5';
+    input.dispatchEvent(new Event('input'));
+    request.error(new Error());
+    fixture.detectChanges();
+    for (let i = 0; i < 3; i++) {
+      click('Guardar y siguiente');
+      expect(confirm).not.toHaveBeenCalled();
+      click('Reintentar consulta');
+    }
+    expect(input.value).toBe('5');
+    click('Guardar y siguiente');
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a preview from a different exam after navigation',()=>{
+    const request=new Subject<typeof impact>();
+    const {fixture,element,click,confirm}=mount(EXAM,vi.fn(()=>of(impact)).mockReturnValueOnce(request));
+    click('Asignar puntaje','[aria-label="Asignar puntaje de Ejercicio 1"]');
+    fixture.componentRef.setInput('scope',{...SCOPE,examId:'otro'});
+    fixture.componentRef.setInput('exam',{...EXAM,id:'otro'});
+    fixture.detectChanges();
+    request.next(impact);
+    fixture.detectChanges();
+    expect(element.textContent).not.toContain('Cálculo I · 1-2026 · Paralelo A');
+    element.querySelector('form')?.dispatchEvent(new Event('submit'));
     expect(confirm).not.toHaveBeenCalled();
   });
 });

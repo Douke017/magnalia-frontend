@@ -30,7 +30,10 @@
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@angular/service-worker": "^22.3.0",
+    "@ngrx/signals": "22.0.1",
+    "@tesseract.js-data/spa": "1.0.0",
     "rxjs": "~7.8.0",
+    "tesseract.js": "7.0.0",
     "tslib": "^2.3.0"
   },
   "devDependencies": {

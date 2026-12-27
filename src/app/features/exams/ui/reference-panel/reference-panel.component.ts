@@ -15,7 +15,8 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { filter, finalize, takeUntil } from 'rxjs';
+import { ExamsApiService } from '../../data-access/exams-api.service';
+import { filter, finalize, takeUntil, type Subscription } from 'rxjs';
 import { AuthSessionStore } from '../../../../core/auth/auth-session.store';
 import { readHttpError } from '../../../../core/http/http-error.util';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
@@ -41,6 +42,7 @@ interface ExerciseEntry {
 
 interface ExerciseDraft {
   readonly baseVersion: string;
+  readonly scope: ExamScope;
   readonly entry: ExerciseEntry;
 }
 
@@ -91,6 +93,9 @@ export class ReferencePanelComponent {
   readonly scope = input.required<ExamScope>();
   readonly openStatement = output<void>();
   readonly currentExam = output<Phase1ExamDetail>();
+  private readonly api = inject(ExamsApiService);
+  private impactRequest?: Subscription;
+  protected readonly impact = signal<{ message: string; allowed: boolean; retry: boolean } | null>(null);
   private readonly confirmation = inject(REFERENCE_CONFIRMATION, { optional: true });
   private readonly auth = inject(AuthSessionStore);
   private readonly destroyRef = inject(DestroyRef);
@@ -191,7 +196,9 @@ export class ReferencePanelComponent {
 
   protected readonly conflicting = computed(() => {
     const draft = this.draft();
-    return !!draft && draft.baseVersion !== this.exam().referenciaVersion;
+    return !!draft && (draft.baseVersion !== this.exam().referenciaVersion ||
+      draft.scope.examId !== this.scope().examId || draft.scope.sectionId !== this.scope().sectionId ||
+      draft.scope.examId !== this.exam().id);
   });
 
   protected readonly latestEntry = computed(() => {
@@ -209,6 +216,38 @@ export class ReferencePanelComponent {
     return (this.conflicting() ? this.latestEntry()?.anchor : draft.entry.anchor) === entry.anchor;
   }
 
+  protected loadImpact(): void {
+    const { sectionId, examId } = this.scope();
+    const draft = this.draft();
+    this.impactRequest?.unsubscribe();
+    this.impact.set(null);
+    if (!draft || this.auth.hideAcademicContent()) return;
+    const current = () => this.draft() === draft && this.scope().sectionId === sectionId &&
+      this.scope().examId === examId && this.exam().id === examId && !this.auth.hideAcademicContent();
+    this.impactRequest = this.api.previewWeightImpact(sectionId, examId)
+      .pipe(takeUntil(this.logout$), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          if (!current()) return;
+          const [item] = result.afectados;
+          const term = result.semestreVigente;
+          if (!term || result.afectados.length !== 1 || !item || item.examenId !== examId ||
+              item.paraleloId !== sectionId || item.estadoCiclo === 'CERRADO' ||
+              result.excluidosCerrados.length > 0) {
+            this.impact.set({ allowed: false, retry: true,
+              message: 'El examen está cerrado, fuera del semestre vigente o no coincide con la selección.' });
+            return;
+          }
+          this.impact.set({ allowed: true, retry: false,
+            message: `${result.materia.nombre} · ${term.periodo} · Paralelo ${item.designacion}. El cambio de ponderación o solución afecta solo a «${item.titulo}».` });
+        },
+        error: () => {
+          if (current()) this.impact.set({ allowed: false, retry: true,
+            message: 'No se pudo verificar el alcance. Conservamos el borrador.' });
+        },
+      });
+  }
+
   protected editWeight(entry: ExerciseEntry): void {
     const version = this.exam().referenciaVersion;
     if (!version || !entry.scoreable || this.draft()) return;
@@ -220,7 +259,8 @@ export class ReferencePanelComponent {
     this.editingExpected.set(explicitExpectedResult(entry.exercise) === null);
     this.maximumDraft.set(formatMaximumDraft(entry.exercise.criterioResultado));
     this.criterionConflict.set(false);
-    this.draft.set({ entry, baseVersion: version });
+    this.draft.set({ entry, baseVersion: version, scope: this.scope() });
+    this.loadImpact();
     this.focusEditorInput();
   }
 
@@ -250,6 +290,8 @@ export class ReferencePanelComponent {
 
   protected cancel(): void {
     const anchor = this.draft()?.entry.anchor;
+    this.impactRequest?.unsubscribe();
+    this.impact.set(null);
     this.draft.set(null);
     this.editingExpected.set(false);
     this.attempt = undefined;
@@ -300,7 +342,8 @@ export class ReferencePanelComponent {
     if (explicitExpectedResult(entry.exercise) === null) {
       this.editingExpected.set(true);
     }
-    this.draft.set({ entry, baseVersion });
+    this.draft.set({ entry, baseVersion, scope: this.scope() });
+    this.loadImpact();
     this.message.set('');
     this.focusEditorInput();
   }
@@ -322,6 +365,8 @@ export class ReferencePanelComponent {
     const draft = this.draft();
     if (
       !this.confirmation ||
+      !this.impact()?.allowed ||
+      this.exam().estadoCiclo === 'CERRADO' ||
       !draft ||
       this.conflicting() ||
       this.criterionConflict() ||
@@ -415,9 +460,11 @@ export class ReferencePanelComponent {
               this.maximumDraft.set('');
               this.criterionConflict.set(false);
               this.draft.set({
+                scope,
                 entry: nextMissing,
                 baseVersion: result.exam.referenciaVersion,
               });
+              this.loadImpact();
               this.focusEditorInput();
             } else {
               this.confirmedAllWeights.set(wasMissingWeight && remainingMissing.length === 0);

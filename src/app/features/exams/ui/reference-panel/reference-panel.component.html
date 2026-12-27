@@ -251,8 +251,11 @@
           }
         </fieldset>
         <p data-testid="weight-impact-scope-notice" role="status">
-          Alcance del cambio: este puntaje afecta únicamente al examen «{{ exam().titulo }}» y no modifica otros paralelos de la asignatura.
+          {{ impact()?.message ?? 'Consultando el alcance del cambio…' }}
         </p>
+        @if (impact()?.retry) {
+          <button type="button" (click)="loadImpact()">Reintentar consulta</button>
+        }
         @if (message()) {
           <p role="alert">{{ message() }}</p>
         }
@@ -262,6 +265,8 @@
             class="primary"
             [disabled]="
               !available ||
+              !impact()?.allowed ||
+              exam().estadoCiclo === 'CERRADO' ||
               saving() ||
               conflicting() ||
               criterionConflict() ||

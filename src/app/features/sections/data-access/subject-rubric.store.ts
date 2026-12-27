@@ -27,7 +27,7 @@ import type {
   SubjectRubricSaveState,
 } from './subject-rubric.types';
 
-const GROUP_CODE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{1,31}$/u;
+const GROUP_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,31}$/u;
 
 function createUuidKey(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -287,6 +287,11 @@ export class SubjectRubricStore {
                       parsed.message ??
                       'La rúbrica fue modificada desde otro paralelo. Recargamos la versión vigente.',
                   });
+                  if (parsed.code === 'RUBRICA_IMPACTO_OBSOLETO') {
+                    // Preserve the conflict notice while the teacher reviews the new scope.
+                    this.preview$.next(sectionId);
+                    return EMPTY;
+                  }
                   this.load$.next({
                     sectionId,
                     preserveSaveNotice: true,
@@ -414,7 +419,11 @@ export class SubjectRubricStore {
     ) {
       return;
     }
+    const preview = this._preview();
+    if (preview.type !== 'ready' || !preview.impact.impactoHash ||
+        preview.impact.docenteMateriaId !== current.rubric.docenteMateriaId) return;
     const payload: SaveSubjectRubricPayload = {
+      impactoHashBase: preview.impact.impactoHash,
       rubricaHashBase: current.rubric.rubricaHash,
       criterios: toSaveCriteriaPayload(this._drafts()),
     };

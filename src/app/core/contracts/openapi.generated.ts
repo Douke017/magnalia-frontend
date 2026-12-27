@@ -158,6 +158,10 @@ export type ExamenImpactadoFase1 = {
 };
 
 export type VistaPreviaImpactoRubricaFase1 = {
+    /**
+     * Huella del semestre y los exámenes mostrados al docente.
+     */
+    impactoHash: string;
     tipoCambio: 'RUBRICA_ASIGNATURA';
     docenteMateriaId: string;
     materia: MateriaResumenDto;
@@ -177,6 +181,10 @@ export type EntradaCriterioRubrica = {
 
 export type GuardarRubricaAsignatura = {
     /**
+     * Huella de la vista previa que confirmó el docente.
+     */
+    impactoHashBase?: string;
+    /**
      * Huella SHA-256 vigente de la rubrica o null si aun no fue confirmada.
      */
     rubricaHashBase: string | null;
@@ -191,7 +199,7 @@ export type ResultadoGuardarRubricaFase1 = {
 export type ConflictoRubricaAsignatura = {
     statusCode: 409;
     message: string;
-    codigo: 'RUBRICA_VERSION_OBSOLETA' | 'CLAVE_REUTILIZADA';
+    codigo: 'RUBRICA_IMPACTO_OBSOLETO' | 'RUBRICA_VERSION_OBSOLETA' | 'CLAVE_REUTILIZADA';
     rubricaHashActual?: string | null;
 };
 

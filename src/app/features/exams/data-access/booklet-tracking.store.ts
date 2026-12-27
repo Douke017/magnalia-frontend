@@ -25,6 +25,7 @@ import type {
 import { readHttpError, readHttpErrorAsync } from '../../../core/http/http-error.util';
 import { SectionsApiService } from '../../sections/data-access/sections-api.service';
 import type { SectionSummary } from '../../sections/data-access/section-summary.model';
+import { ExamActivityService } from './exam-activity.service';
 import { ExamsApiService } from './exams-api.service';
 import type { ExamStatementPreviewState } from './exam-detail.store';
 import { type Phase1BookletDetail, type Phase1ExamDetail } from './exams-contract.types';
@@ -74,6 +75,7 @@ function nameReport(disposition: string | null): string {
 
 @Injectable()
 export class BookletTrackingStore {
+  private readonly activity = inject(ExamActivityService, { optional: true });
   private readonly examsApi = inject(ExamsApiService);
   private readonly sectionsApi = inject(SectionsApiService);
   private readonly authStore = inject(AuthSessionStore);
@@ -177,6 +179,12 @@ export class BookletTrackingStore {
   });
 
   constructor() {
+    this.activity?.refreshed.pipe(takeUntilDestroyed()).subscribe((job) => {
+      const context = this.currentContext;
+      if (!context || job.sectionId !== context.sectionId || job.examId !== context.examId) return;
+      if (job.bookletId === context.bookletId) this.loadDetail$.next({ context, silent: true });
+      if (!job.bookletId) this.loadExam$.next(context);
+    });
     this.destroyRef.onDestroy(() => {
       this.revokeUrls();
       this.clearStatement();
@@ -214,6 +222,7 @@ export class BookletTrackingStore {
             .getBooklet(context.sectionId, context.examId, context.bookletId)
             .pipe(
               tap((booklet) => {
+                this.activity?.booklet(context, booklet);
                 const wasInitial = !silent && !sameBookletLoaded;
                 this._refreshingDetail.set(false);
                 this._refreshError.set(null);
@@ -445,6 +454,7 @@ export class BookletTrackingStore {
             .retryBooklet(context.sectionId, context.examId, context.bookletId)
             .pipe(
               tap((updated) => {
+                this.activity?.booklet(context, updated);
                 const currentState = this._detail();
                 if (currentState.type === 'loaded' && currentState.booklet.id === updated.id) {
                   this._detail.set({

@@ -1,0 +1,114 @@
+<dialog #dialog aria-labelledby="photo-title" (cancel)="$event.preventDefault(); finish(null)">
+  @if (inspection(); as copy) {
+    <h2 id="photo-title">Hoja {{ copy.index }} · Copia para envío</h2>
+    <p>Comprueba que los datos personales estén ocultos y que los cálculos se lean.</p>
+    <div class="viewport">
+      <div class="sheet" [class.zoom]="zoom()">
+        <img [src]="copy.url" alt="Copia preparada para el envío" />
+      </div>
+    </div>
+    <footer>
+      <button type="button" (click)="zoom.set(!zoom())">
+        {{ zoom() ? 'Ajustar al ancho' : 'Ampliar' }}
+      </button>
+      <button type="button" class="action" (click)="finish(null)">Cerrar</button>
+    </footer>
+  } @else if (job(); as page) {
+    <header>
+      <span>Hoja {{ page.index }} · Solo en este dispositivo</span>
+      <h2 id="photo-title">
+        {{ stage() === 'preview' ? 'Revisar copia protegida' : 'Preparar hoja' }}
+      </h2>
+    </header>
+    @if (stage() === 'edit') {
+      <p>
+        Revisa toda la hoja. Toca
+        {{
+          points().length
+            ? 'la esquina opuesta para cerrar la zona.'
+            : 'dos esquinas opuestas para ocultar un dato.'
+        }}
+      </p>
+    } @else if (stage() === 'crop') {
+      <p role="status">
+        Marca la esquina {{ prompt[points().length] }} del papel. Al ajustar la imagen se revisarán
+        las zonas de nuevo.
+      </p>
+    } @else if (stage() === 'preview') {
+      <p>
+        Esta es la copia que se enviará. Comprueba que no se vea ningún dato personal y que se
+        conserven signos, exponentes y márgenes.
+      </p>
+    }
+    @if (status()) {
+      <p role="status">{{ status() }}</p>
+    }
+    @if (url()) {
+      <div class="viewport">
+        <div class="sheet" [class.zoom]="zoom()" (click)="mark($event)">
+          <img [src]="url()" draggable="false" alt="Fotografía de la hoja en revisión" />
+          @if (stage() === 'edit') {
+            @for (mask of boxes(); track $index) {
+              <span
+                class="mask"
+                [style.left.%]="mask.left * 100"
+                [style.top.%]="mask.top * 100"
+                [style.width.%]="(mask.right - mask.left) * 100"
+                [style.height.%]="(mask.bottom - mask.top) * 100"
+              ></span>
+            }
+          }
+          @for (point of points(); track $index) {
+            <span class="point" [style.left.%]="point.x * 100" [style.top.%]="point.y * 100">{{
+              $index + 1
+            }}</span>
+          }
+        </div>
+      </div>
+      <div class="tools">
+        <button type="button" (click)="zoom.set(!zoom())">
+          {{ zoom() ? 'Ajustar al ancho' : 'Ampliar' }}
+        </button>
+        @if (stage() === 'edit' || stage() === 'crop') {
+          <button
+            type="button"
+            (click)="undo()"
+            [disabled]="!points().length && (stage() === 'crop' || !boxes().length)"
+          >
+            Deshacer
+          </button>
+        }
+        @if (stage() === 'edit') {
+          <button type="button" (click)="crop()">Encuadrar</button>
+          <button type="button" (click)="rotate()">Girar 90°</button>
+          <button type="button" (click)="prepare({ contrast: !contrast() })">
+            {{ contrast() ? 'Quitar contraste' : 'Mejorar contraste' }}
+          </button>
+        }
+        @if (stage() === 'crop') {
+          <button type="button" (click)="prepare({ corners: null, turn: 0 })">Automático</button>
+          <button type="button" (click)="useFullPage()">Sin recorte</button>
+          <button type="button" (click)="editAgain()">Cancelar encuadre</button>
+        }
+      </div>
+    }
+    @if (stage() === 'edit' && boxes().length) {
+      <p>
+        Zonas ocultas: {{ boxes().length }}. Si una cubre un cálculo, deshazla y vuelve a marcarla.
+      </p>
+    }
+    <footer>
+      <button type="button" (click)="finish(null)">Cancelar</button>
+      @if (stage() === 'edit') {
+        <button type="button" class="action" [disabled]="points().length > 0" (click)="protect()">
+          Ver copia protegida
+        </button>
+      } @else if (stage() === 'preview') {
+        <button type="button" (click)="editAgain()">Ajustar zonas</button>
+        <button type="button" class="action" (click)="accept()">Guardar cambios</button>
+      } @else if (stage() === 'error') {
+        <button type="button" class="action" (click)="prepare()">Reintentar</button>
+      }
+    </footer>
+  }
+</dialog>

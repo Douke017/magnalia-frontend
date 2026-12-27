@@ -141,6 +141,7 @@
         </div>
       </header>
 
+      <app-processing-progress [booklet]="booklet.estado" [updatedAt]="booklet.actualizadoEn" />
       <div class="booklet-summary__bar">
         @if (meta) {
           <p class="booklet-stages__value" role="status" data-testid="booklet-processing">

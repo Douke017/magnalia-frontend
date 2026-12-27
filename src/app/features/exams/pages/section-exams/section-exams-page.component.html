@@ -33,8 +33,7 @@
         role="status"
         data-testid="notice-student-preselected"
       >
-        El estudiante elegido en la nómina quedará preseleccionado al abrir o
-        registrar un examen.
+        Al abrir el examen, adjunta las hojas y revisa el nombre del cuadernillo.
       </p>
     }
   </header>
@@ -271,6 +270,9 @@
               Guardar enunciado y preparar referencia
             }
           </button>
+          @if (submitting()) {
+            <app-processing-progress reference="UPLOADING" />
+          }
         </form>
       }
     </section>

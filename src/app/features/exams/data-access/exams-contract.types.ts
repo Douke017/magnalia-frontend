@@ -96,7 +96,7 @@ export const REFERENCE_STATUS_DISPLAY: Readonly<Record<ReferenceStatus, StatusDi
 export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDisplayMetadata>> = {
   EN_COLA: {
     label: 'Recibido en cola',
-    description: 'Las páginas originales fueron guardadas y esperan lectura.',
+    description: 'Las copias protegidas están en cola para la transcripción.',
     tone: 'progress',
     active: true,
   },
