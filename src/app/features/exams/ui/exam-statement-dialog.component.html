@@ -1,0 +1,93 @@
+<dialog
+  #dialog
+  [attr.aria-label]="title()"
+  [attr.data-testid]="sheet() ? 'viewer-photo' : 'viewer-exam-statement'"
+  (cancel)="close($event)"
+>
+  <header>
+    <strong>{{ title() }}</strong>
+    <ng-content />
+    <button
+      class="close"
+      aria-label="Cerrar"
+      type="button"
+      [attr.data-testid]="sheet() ? 'close-photo' : 'btn-close-exam-statement'"
+      (click)="close()"
+    >
+      @if (!step()) {
+        Cerrar
+      }
+      ✕
+    </button>
+  </header>
+  @if (url()) {
+    <div class="toolbar">
+      <button
+        type="button"
+        aria-label="Reducir"
+        (click)="zoom.set(zoom() - 50)"
+        [disabled]="zoom() <= 100"
+      >
+        −
+      </button>
+      <button type="button" aria-label="Ajustar al ancho" (click)="zoom.set(100)">
+        {{ zoom() }} %
+      </button>
+      <button
+        type="button"
+        aria-label="Ampliar"
+        (click)="zoom.set(zoom() + 50)"
+        [disabled]="zoom() >= 400"
+      >
+        +
+      </button>
+      <a
+        [href]="url()"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="link-exam-statement-nueva-tab"
+        >Abrir en pestaña ↗</a
+      >
+    </div>
+  }
+  <div class="frame" #frame [attr.aria-busy]="loading()">
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+      <button type="button" (click)="retry.emit()">Reintentar</button>
+    } @else if (!url()) {
+      <p role="status">Cargando hoja…</p>
+    } @else if (isPdf()) {
+      @if (loading()) {
+        <p role="status">Preparando página…</p>
+      }
+      @if (failed()) {
+        <p role="alert">La vista previa no está disponible. Abre el PDF en otra pestaña.</p>
+      }
+      <canvas
+        #canvas
+        [hidden]="failed() || loading()"
+        [style.width.%]="zoom()"
+        role="img"
+        [attr.aria-label]="title() + ' · Página ' + page()"
+      ></canvas>
+    } @else {
+      <img
+        [src]="url()"
+        [style.width.%]="zoom()"
+        [alt]="title()"
+        [attr.data-testid]="sheet() ? 'img-page-' + sheet() : 'image-exam-statement'"
+      />
+    }
+  </div>
+  @if (count() > 1) {
+    <footer>
+      <button type="button" [disabled]="loading() || page() === 1" (click)="draw(page() - 1)">
+        Anterior
+      </button>
+      <span aria-live="polite">{{ page() }} / {{ count() }}</span>
+      <button type="button" [disabled]="loading() || page() === count()" (click)="draw(page() + 1)">
+        Siguiente
+      </button>
+    </footer>
+  }
+</dialog>

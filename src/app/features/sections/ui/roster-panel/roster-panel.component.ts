@@ -1,3 +1,5 @@
+import { RemoveActionComponent } from '../../../../shared/ui/remove-action.component';
+import type { Observable } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,6 +24,7 @@ interface RejectedRowView {
 }
 
 interface StudentRow {
+  readonly remove: () => Observable<void>;
   readonly id: string;
   readonly number: number;
   readonly name: string;
@@ -53,7 +56,7 @@ function formatSizeFile(bytes: number): string {
 
 @Component({
   selector: 'app-roster-panel',
-  imports: [QueryStateComponent, RouterLink],
+  imports: [RemoveActionComponent, QueryStateComponent, RouterLink],
   providers: [SectionRosterStore],
   templateUrl: './roster-panel.component.html',
   styleUrl: './roster-panel.component.css',
@@ -83,6 +86,7 @@ export class RosterPanelComponent {
       const linkBase = ['/paralelos', this.sectionId(), 'examenes'] as const;
       return state.enrollments.map((student, idx) => ({
         id: student.id,
+        remove: () => this.store.removeEnrollment(student.id),
         number: idx + 1,
         name: student.nombre,
         email: student.correo,

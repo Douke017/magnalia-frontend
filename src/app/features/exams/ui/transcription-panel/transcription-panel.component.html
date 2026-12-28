@@ -1,11 +1,9 @@
 <section class="panel-card" aria-labelledby="cuadernillo-transcripcion">
   <header class="panel-header">
-    <h2 class="panel-title" id="cuadernillo-transcripcion" tabindex="-1">
-      Transcripción del cuadernillo
-    </h2>
+    <h2 class="panel-title" id="cuadernillo-transcripcion" tabindex="-1">Transcripción</h2>
   </header>
 
-  @if (destinations().length) {
+  @if (destinations().length > 1) {
     <nav
       class="exercise-index"
       aria-label="Índice de ejercicios"
@@ -62,7 +60,11 @@
       </header>
       @if (group.unidentified) {
         <p class="exercise__notice">
-          No se pudo identificar a qué ejercicio pertenecen estos fragmentos.
+          @if (canEdit()) {
+            Usa «Editar» para asignar los pasos a un ejercicio.
+          } @else {
+            No se pudo identificar a qué ejercicio pertenecen estos fragmentos.
+          }
         </p>
       }
       @if (group.main; as exercise) {
@@ -90,6 +92,12 @@
   <ul>
     @for (step of steps; track stepId(step)) {
       <li class="transcription-line" [id]="stepId(step)" tabindex="-1">
+        @if (step.pasoId && !step.ejercicioId) {
+          <strong>{{ step.ejercicio }} · Paso {{ step.paso }}</strong>
+        }
+        @if (step.corregido) {
+          <span class="state-badge">Corregido</span>
+        }
         @if (step.lectura === 'DUDOSA') {
           <span class="state-badge state-badge--warning">Lectura dudosa</span>
         }
@@ -97,6 +105,16 @@
           <p>Fragmento ilegible / no transcrito</p>
         } @else {
           <app-math-expression [expression]="step.latex" />
+        }
+        @if (step.pasoId && canEdit()) {
+          <button
+            type="button"
+            class="edit-step"
+            [attr.aria-label]="'Editar ' + step.ejercicio + ' · Paso ' + step.paso"
+            (click)="editStep.emit(step)"
+          >
+            {{ step.latex ? 'Editar' : 'Añadir expresión' }}
+          </button>
         }
       </li>
     }

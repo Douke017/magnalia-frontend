@@ -1,4 +1,4 @@
-<div class="teacher-shell">
+<div class="teacher-shell" [class.teacher-shell--compact]="compact()">
   <a
     href="#contenido-principal"
     class="skip-link"
@@ -11,12 +11,12 @@
   <header class="topbar">
     <div class="topbar__inner">
       <div class="topbar__brand-row">
-        <a
-          routerLink="/paralelos"
-          class="topbar__brand"
-          (click)="closeMobileMenu()"
-        >
-          <span class="topbar__mark" aria-hidden="true">M</span>
+        <a routerLink="/paralelos" class="topbar__brand" aria-label="Magnalia · Mis asignaturas">
+          <svg class="topbar__mark" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="11" fill="currentColor"/>
+            <path fill="white" d="M6 10h8l6 14 6-14h8v2h-3v16h3v2H23v-2h3V15l-7 16h-1l-7-16v13h3v2H6v-2h3V12H6z"/>
+            <path fill="#edbf74" d="M20 4.5l3.3 3.3-3.3 3.3-3.3-3.3z"/>
+          </svg>
           <span class="topbar__brand-text">
             <span class="topbar__name">Magnalia</span>
             <span class="topbar__org">UCB · Ciencias Exactas</span>
@@ -29,100 +29,62 @@
 
         <button
           type="button"
-          class="topbar__menu-toggle"
-          [attr.aria-expanded]="mobileMenuOpen()"
-          [attr.aria-label]="
-            mobileMenuOpen() ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'
-          "
-          aria-controls="teacher-nav-panel"
-          data-testid="btn-mobile-menu"
-          (click)="toggleMobileMenu()"
+          class="topbar__logout"
+          title="Cerrar sesión"
+          aria-label="Cerrar sesión"
+          [disabled]="authStore.loggingOut()"
+          data-testid="btn-close-session"
+          (click)="logout()"
         >
-          @if (mobileMenuOpen()) {
-            <svg
-              class="topbar__icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          } @else {
-            <svg
-              class="topbar__icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <line x1="4" y1="7" x2="20" y2="7" />
-              <line x1="4" y1="12" x2="20" y2="12" />
-              <line x1="4" y1="17" x2="20" y2="17" />
-            </svg>
-          }
-        </button>
-      </div>
-
-      <div
-        id="teacher-nav-panel"
-        class="topbar__collapsible"
-        [class.topbar__collapsible--open]="mobileMenuOpen()"
-      >
-        @if (!authStore.hideAcademicContent()) {
-          <nav class="topbar__nav" aria-label="Navegación principal">
-            @for (item of navItems(); track item.id; let isFirst = $first) {
-              @if (!isFirst && showBackToList()) {
-                <span class="topbar__sep" aria-hidden="true">/</span>
-              }
-              <a
-                class="topbar__link"
-                [routerLink]="item.link"
-                [class.topbar__link--active]="item.active"
-                [attr.aria-current]="item.active ? 'page' : null"
-                [attr.data-testid]="item.testId ?? null"
-                (click)="closeMobileMenu()"
-              >
-                {{ item.label }}
-              </a>
-            }
-          </nav>
-        }
-
-        <div class="topbar__actions">
-          <button
-            type="button"
-            class="topbar__logout"
-            [disabled]="authStore.loggingOut()"
-            data-testid="btn-close-session"
-            (click)="logout()"
+          <svg
+            class="topbar__logout-icon"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              class="topbar__logout-icon"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M8 17H4.5A1.5 1.5 0 0 1 3 15.5v-11A1.5 1.5 0 0 1 4.5 3H8" />
-              <polyline points="13 14 17 10 13 6" />
-              <line x1="17" y1="10" x2="7.5" y2="10" />
-            </svg>
-            <span>{{ authStore.loggingOut() ? 'Saliendo…' : 'Cerrar sesión' }}</span>
-          </button>
-        </div>
+            <path d="M8 17H4.5A1.5 1.5 0 0 1 3 15.5v-11A1.5 1.5 0 0 1 4.5 3H8" />
+            <polyline points="13 14 17 10 13 6" />
+            <line x1="17" y1="10" x2="7.5" y2="10" />
+          </svg>
+          <span>{{ authStore.loggingOut() ? 'Saliendo…' : 'Cerrar sesión' }}</span>
+        </button>
       </div>
     </div>
   </header>
 
+  @if (!authStore.hideAcademicContent()) {
+    <nav class="work-nav work-nav--global" aria-label="Navegación principal">
+      @for (item of navItems(); track item.id) {
+        <a
+          class="work-nav__item"
+          [routerLink]="item.link"
+          [attr.aria-label]="item.label"
+          [title]="item.label"
+          [attr.aria-current]="item.active ? 'page' : null"
+          [attr.data-testid]="item.testId ?? null"
+        >
+          <app-nav-icon [name]="item.id" />
+          <span class="work-nav__label">{{ item.label }}</span>
+        </a>
+      }
+    </nav>
+  }
+
+  @if (!authStore.hideAcademicContent()) {
+    <button
+      type="button"
+      class="nav-toggle"
+      (click)="compact.set(!compact())"
+      [attr.aria-expanded]="!compact()"
+      [attr.aria-label]="compact() ? 'Expandir barra lateral' : 'Contraer barra lateral'"
+    >
+      <app-nav-icon name="collapse" /><span>Contraer</span>
+    </button>
+  }
   <main #mainContent id="contenido-principal" class="stage" tabindex="-1">
     @if (authStore.loggingOut()) {
       <div class="stage-state">

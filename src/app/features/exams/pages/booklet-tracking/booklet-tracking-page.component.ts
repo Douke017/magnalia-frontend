@@ -1,9 +1,12 @@
+import { ReadingEditorComponent } from '../../ui/reading-editor/reading-editor.component';
+import type { CorreccionLectura } from '../../../../core/contracts/openapi.generated';
+import { DockTabsDirective } from '../../../../shared/ui/dock-tabs.directive';
+import { NavIconComponent } from '../../../../shared/ui/nav-icon.component';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   DOCUMENT,
-  ElementRef,
   Injector,
   OnInit,
   afterNextRender,
@@ -11,7 +14,6 @@ import {
   inject,
   signal,
   viewChild,
-  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -22,7 +24,9 @@ import { BookletTrackingStore } from '../../data-access/booklet-tracking.store';
 import {
   BOOKLET_STATUS_DISPLAY,
   formatPoints,
+  formatProvisionalScore,
   formatProcessingIssue,
+  type Phase1BookletDetail,
   type Phase1Observation,
   type ReceivedPage,
   type TranscribedStep,
@@ -44,14 +48,17 @@ interface BookletTabItem {
 interface PageView {
   readonly number: number;
   readonly typeLabel: string;
-  readonly stateType: 'idle' | 'loading' | 'ready' | 'error';
   readonly url: string | null;
   readonly errorMessage: string | null;
 }
 
 @Component({
   selector: 'app-booklet-tracking-page',
+  host: { '(window:resize)': 'resize()' },
   imports: [
+    ReadingEditorComponent,
+    NavIconComponent,
+    DockTabsDirective,
     ProcessingProgressComponent,
     RouterLink,
     QueryStateComponent,
@@ -70,23 +77,19 @@ export class BookletTrackingPageComponent implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
-  private readonly originals = viewChildren<ElementRef<HTMLElement>>('originalPage');
   private readonly transcription = viewChild(TranscriptionPanelComponent);
-  private readonly openPages = signal<ReadonlySet<number>>(new Set());
   private pageReturnFocus: HTMLElement | null = null;
-  private pageReturnTab: BookletTabId | null = null;
   private statementReturnFocus: HTMLElement | null = null;
 
-  protected readonly canReturnFromOriginal = signal(false);
   protected readonly store = inject(BookletTrackingStore);
   protected readonly formatPoints = formatPoints;
+  protected readonly formatProvisionalScore = formatProvisionalScore;
   protected readonly formatProcessingIssue = formatProcessingIssue;
 
   protected readonly sectionId = signal('');
   protected readonly examId = signal('');
   protected readonly selectedTab = signal<BookletTabId | null>(null);
   protected readonly activePage = signal<number | null>(null);
-  protected readonly returnToEvidence = signal(false);
   protected readonly originalObservation = signal<Phase1Observation | null>(null);
 
   protected readonly originalObservationStep = computed(() => {
@@ -153,7 +156,7 @@ export class BookletTrackingPageComponent implements OnInit {
     if (booklet.valoracionPorResultado != null) {
       list.push({
         id: 'estimacion',
-        label: 'Estimación por resultado',
+        label: 'Puntaje',
         badge: null,
         mobileOnly: false,
       });
@@ -177,7 +180,7 @@ export class BookletTrackingPageComponent implements OnInit {
     if (booklet.paginas.length > 0) {
       list.push({
         id: 'paginas',
-        label: 'Páginas originales',
+        label: 'Hojas',
         badge: booklet.paginas.length,
         mobileOnly: list.length > 0,
       });
@@ -194,9 +197,7 @@ export class BookletTrackingPageComponent implements OnInit {
     return available[0]?.id ?? 'paginas';
   });
 
-  protected readonly pageNumbers = computed(() =>
-    this.pageViews().map(({ number }) => number),
-  );
+  protected readonly pageNumbers = computed(() => this.pageViews().map(({ number }) => number));
 
   protected readonly linkExam = computed(() => [
     '/paralelos',
@@ -219,7 +220,6 @@ export class BookletTrackingPageComponent implements OnInit {
       return [];
     }
     const previews = this.store.pagesPreview();
-    const openPages = this.openPages();
     return [...state.booklet.paginas]
       .sort((a, b) => a.numero - b.numero)
       .map((page: ReceivedPage) => {
@@ -227,15 +227,48 @@ export class BookletTrackingPageComponent implements OnInit {
         return {
           number: page.numero,
           typeLabel: page.tipo === 'image/png' ? 'PNG' : 'JPEG',
-          stateType: preview?.type ?? 'idle',
-          url:
-            preview?.type === 'ready' && openPages.has(page.numero)
-              ? preview.url
-              : null,
+          url: preview?.type === 'ready' ? preview.url : null,
           errorMessage: preview?.type === 'error' ? preview.message : null,
         };
       });
   });
+
+  protected readonly editing = signal<{
+    step: TranscribedStep | null;
+    exerciseId: string | null;
+    booklet: Phase1BookletDetail;
+  } | null>(null);
+
+  protected editStep(step: TranscribedStep, booklet: Phase1BookletDetail): void {
+    if (!step.pasoId || !this.canCorrect(booklet)) return;
+    this.store.readingError.set('');
+    this.editing.set({ step, exerciseId: step.ejercicioId ?? null, booklet });
+  }
+
+  protected canCorrect(booklet: Phase1BookletDetail): boolean {
+    return (
+      booklet.puedeCorregir === true &&
+      booklet.estado === 'LISTO' &&
+      !!booklet.valoracionPorResultado &&
+      !this.referenceUpdatedAfterEvaluation()
+    );
+  }
+
+  protected gradeExercise(exerciseId: string, booklet: Phase1BookletDetail): void {
+    if (
+      !this.canCorrect(booklet) ||
+      !booklet.valoracionPorResultado?.items.some(
+        (item) => item.ejercicioId === exerciseId && item.puntajeMaximo !== null,
+      )
+    )
+      return;
+    this.store.readingError.set('');
+    this.editing.set({ step: null, exerciseId, booklet });
+  }
+
+  protected saveReading(change: CorreccionLectura): void {
+    this.store.correctReading(change, () => this.editing.set(null));
+  }
 
   ngOnInit(): void {
     this.route.paramMap
@@ -247,30 +280,31 @@ export class BookletTrackingPageComponent implements OnInit {
         })),
         distinctUntilChanged(
           (a, b) =>
-            a.sectionId === b.sectionId &&
-            a.examId === b.examId &&
-            a.bookletId === b.bookletId,
+            a.sectionId === b.sectionId && a.examId === b.examId && a.bookletId === b.bookletId,
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ sectionId, examId, bookletId }) => {
+        this.editing.set(null);
         this.sectionId.set(sectionId);
         this.examId.set(examId);
         this.selectedTab.set(null);
         this.activePage.set(null);
-        this.openPages.set(new Set());
         this.pageReturnFocus = null;
-        this.pageReturnTab = null;
+        this.fragmentReturn.set(null);
         this.statementReturnFocus = null;
-        this.canReturnFromOriginal.set(false);
-        this.returnToEvidence.set(false);
         this.originalObservation.set(null);
         this.store.load(sectionId, examId, bookletId);
       });
   }
 
   protected selectTab(tab: BookletTabId): void {
+    this.fragmentReturn.set(null);
     this.selectedTab.set(tab);
+    this.document
+      .getElementById('tab-booklet-' + tab)
+      ?.closest('.booklet-workspace')
+      ?.scrollIntoView?.({ block: 'start' });
   }
 
   protected onTabKeydown(event: KeyboardEvent): void {
@@ -282,9 +316,12 @@ export class BookletTrackingPageComponent implements OnInit {
     const baseIndex = currentIndex >= 0 ? currentIndex : 0;
 
     let nextIndex = -1;
-    if (event.key === 'ArrowRight') {
+    if (event.key === 'ArrowRight' || (window.innerWidth >= 1024 && event.key === 'ArrowDown')) {
       nextIndex = (baseIndex + 1) % visibleTabs.length;
-    } else if (event.key === 'ArrowLeft') {
+    } else if (
+      event.key === 'ArrowLeft' ||
+      (window.innerWidth >= 1024 && event.key === 'ArrowUp')
+    ) {
       nextIndex = (baseIndex - 1 + visibleTabs.length) % visibleTabs.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
@@ -302,9 +339,7 @@ export class BookletTrackingPageComponent implements OnInit {
   protected openStatement(event?: Event): void {
     if (this.store.statement().type === 'loading') return;
     this.statementReturnFocus =
-      event?.currentTarget instanceof HTMLElement
-        ? event.currentTarget
-        : this.focusedElement();
+      event?.currentTarget instanceof HTMLElement ? event.currentTarget : this.focusedElement();
     this.store.openStatement();
   }
 
@@ -318,92 +353,84 @@ export class BookletTrackingPageComponent implements OnInit {
 
   private focusedElement(): HTMLElement | null {
     const element = this.document.activeElement;
-    return element instanceof HTMLElement && element !== this.document.body
-      ? element
-      : null;
+    return element instanceof HTMLElement && element !== this.document.body ? element : null;
+  }
+
+  protected readonly compactViewport = signal(this.isCompactViewport());
+  resize(): void {
+    this.compactViewport.set(this.isCompactViewport());
+    if (!this.compactViewport() && this.selectedTab() === 'paginas' && this.hasPrimaryContent())
+      this.selectedTab.set(null);
   }
 
   private isCompactViewport(): boolean {
     return typeof window !== 'undefined' && window.innerWidth < 1024;
   }
 
-  protected selectPage(
-    number: number,
-    fromContent = false,
-    fromEvidence = false,
-  ): void {
-    const hasOriginal = this.originals().some(
-      ({ nativeElement }) => nativeElement.dataset['pagina'] === String(number),
-    );
-    if (!hasOriginal) return;
+  protected readonly photo = computed(() =>
+    this.pageViews().find((p) => p.number === this.activePage()),
+  );
+  protected readonly fragmentReturn = signal<{
+    tab: BookletTabId;
+    trigger: HTMLElement | null;
+  } | null>(null);
 
-    this.originalObservation.set(null);
-    if (fromContent) {
-      this.pageReturnFocus = this.focusedElement();
-      this.pageReturnTab = this.activeTab();
-      this.canReturnFromOriginal.set(this.pageReturnFocus !== null);
-      this.returnToEvidence.set(fromEvidence);
-      if (this.isCompactViewport()) {
-        this.selectedTab.set('paginas');
-      }
-    }
+  protected selectPage(number: number, observation: Phase1Observation | null = null): void {
+    if (!this.pageNumbers().includes(number)) return;
+    this.pageReturnFocus = this.focusedElement();
+    this.originalObservation.set(observation);
     this.activePage.set(number);
-    this.openPages.update((pages) =>
-      pages.has(number) ? pages : new Set([...pages, number]),
-    );
     this.store.viewPage(number);
+  }
+
+  protected closePhoto(): void {
+    const target = this.pageReturnFocus;
+    this.activePage.set(null);
+    this.originalObservation.set(null);
+    this.pageReturnFocus = null;
+    afterNextRender(() => target?.isConnected && target.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
+  }
+
+  protected openReading(): void {
+    const origin = { tab: this.activeTab(), trigger: this.focusedElement() };
+    this.selectTab('transcripcion');
+    this.fragmentReturn.set(origin);
     afterNextRender(
-      () => {
-        const target = this.originals().find(
-          ({ nativeElement }) => nativeElement.dataset['pagina'] === String(number),
-        )?.nativeElement;
-        target?.focus({ preventScroll: true });
-        target?.scrollIntoView?.({ block: 'start' });
-      },
+      () =>
+        this.document
+          .querySelector<HTMLElement>('.fragment-return')
+          ?.focus({ preventScroll: true }),
       { injector: this.injector },
     );
   }
 
   protected focusStep(step: TranscribedStep): void {
+    const fromPhoto = this.activePage() !== null;
+    if (this.activeTab() !== 'transcripcion') {
+      this.fragmentReturn.set({
+        tab: this.activeTab(),
+        trigger: fromPhoto ? this.pageReturnFocus : this.focusedElement(),
+      });
+    }
+    if (fromPhoto) this.closePhoto();
     this.selectedTab.set('transcripcion');
+    afterNextRender(() => this.transcription()?.focusStep(step), { injector: this.injector });
+  }
+
+  protected returnFromStep(): void {
+    const origin = this.fragmentReturn();
+    if (!origin) return;
+    this.selectedTab.set(origin.tab);
+    this.fragmentReturn.set(null);
     afterNextRender(
       () => {
-        this.transcription()?.focusStep(step);
-      },
-      { injector: this.injector },
-    );
-  }
-
-  protected openObservation(observation: Phase1Observation): void {
-    this.selectPage(observation.pagina, true, true);
-    if (this.activePage() === observation.pagina) {
-      this.originalObservation.set(observation);
-    }
-  }
-
-  protected togglePhoto(page: PageView): void {
-    if (!page.url) {
-      this.selectPage(page.number);
-      return;
-    }
-    this.openPages.update((pages) => {
-      const next = new Set(pages);
-      next.delete(page.number);
-      return next;
-    });
-  }
-
-  protected returnFromOriginal(): void {
-    const target = this.pageReturnFocus;
-    if (this.pageReturnTab && this.pageReturnTab !== 'paginas') {
-      this.selectedTab.set(this.pageReturnTab);
-    }
-    if (!target) return;
-    afterNextRender(
-      () => {
-        if (!target.isConnected) return;
-        target.focus({ preventScroll: true });
-        target.scrollIntoView?.({ block: 'center' });
+        const target = origin.trigger?.isConnected
+          ? origin.trigger
+          : this.document.getElementById('tab-booklet-' + origin.tab);
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView?.({ block: 'center' });
       },
       { injector: this.injector },
     );

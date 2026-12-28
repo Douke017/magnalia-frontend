@@ -12,11 +12,13 @@
   <header class="panel-header">
     <div>
       <p class="panel-eyebrow">Criterios transversales de la asignatura</p>
-      <h2 id="title-subject-rubric" class="panel-title">
-        Rúbrica de asignatura
-      </h2>
+      <h2 id="title-subject-rubric" class="panel-title">Rúbrica de asignatura</h2>
       <p class="panel-subtitle">
-        Se comparte entre todos tus paralelos vigentes de la misma materia. Los exámenes cerrados no se recalifican salvo reapertura explícita.
+        @if (loadState.type === 'loaded' && !loadState.rubric.confirmada) {
+          Confirma la rúbrica para calificar los cuadernillos de tus paralelos de esta asignatura.
+        } @else {
+          Los criterios activos se aplican a las nuevas comparaciones de tus paralelos de esta asignatura.
+        }
       </p>
     </div>
 
@@ -38,21 +40,11 @@
   </header>
 
   @if (saveState.type === 'saved') {
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid="rubric-save-success"
-      class="notice-exito"
-    >
+    <div role="status" aria-live="polite" data-testid="rubric-save-success" class="notice-exito">
       {{ saveState.message }}
     </div>
   } @else if (saveState.type === 'conflict' || saveState.type === 'error') {
-    <div
-      role="alert"
-      aria-live="assertive"
-      data-testid="rubric-save-error"
-      class="notice-error"
-    >
+    <div role="alert" aria-live="assertive" data-testid="rubric-save-error" class="notice-error">
       {{ saveState.message }}
     </div>
   }
@@ -118,21 +110,6 @@
           </div>
 
           <div class="rubric-card__row">
-            <label class="rubric-card__field rubric-card__field--group">
-              <span class="rubric-card__label">Grupo</span>
-              <input
-                #groupInput
-                type="text"
-                maxlength="32"
-                placeholder="GENERAL"
-                class="rubric-card__input"
-                [value]="criterion.grupoCodigo"
-                [disabled]="saving()"
-                [attr.data-testid]="'input-rubric-group-' + (idx + 1)"
-                (input)="onGroupInput(criterion.draftKey, groupInput.value)"
-              />
-            </label>
-
             <label class="rubric-card__field rubric-card__field--name">
               <span class="rubric-card__label">Nombre del criterio</span>
               <input
@@ -151,28 +128,27 @@
 
           <label class="rubric-card__field">
             <span class="rubric-card__label">Descripción observable</span>
-            <textarea
-              #descInput
-              rows="2"
-              maxlength="1000"
-              placeholder="Describe qué evidencia debe presentar el desarrollo del estudiante."
-              class="rubric-card__textarea"
-              [value]="criterion.descripcion"
-              [disabled]="saving()"
-              [attr.data-testid]="'input-rubric-desc-' + (idx + 1)"
-              (input)="onDescriptionInput(criterion.draftKey, descInput.value)"
-            ></textarea>
+            <span class="rubric-card__grow">
+              <span aria-hidden="true">{{ criterion.descripcion }}&#160;</span>
+              <textarea
+                #descInput
+                rows="3"
+                maxlength="1000"
+                placeholder="Describe qué evidencia debe presentar el desarrollo del estudiante."
+                class="rubric-card__textarea"
+                [value]="criterion.descripcion"
+                [disabled]="saving()"
+                [attr.data-testid]="'input-rubric-desc-' + (idx + 1)"
+                (input)="onDescriptionInput(criterion.draftKey, descInput.value)"
+              ></textarea>
+            </span>
           </label>
         </li>
       }
     </ol>
 
     @if (validationError(); as errText) {
-      <p
-        role="alert"
-        data-testid="rubric-validation-error"
-        class="rubric-panel__validation"
-      >
+      <p role="alert" data-testid="rubric-validation-error" class="rubric-panel__validation">
         {{ errText }}
       </p>
     }
@@ -208,19 +184,13 @@
         (click)="requestPreview.emit()"
       >
         {{
-          previewState.type === 'loading'
-            ? 'Consultando impacto…'
-            : 'Revisar impacto y confirmar'
+          previewState.type === 'loading' ? 'Consultando impacto…' : 'Revisar impacto y confirmar'
         }}
       </button>
     </div>
 
     @if (previewState.type === 'error') {
-      <div
-        role="alert"
-        data-testid="rubric-preview-error"
-        class="notice-error"
-      >
+      <div role="alert" data-testid="rubric-preview-error" class="notice-error">
         {{ previewState.message }}
       </div>
     } @else if (previewState.type === 'ready') {
@@ -236,18 +206,19 @@
           }
         </h3>
 
+        <p class="rubric-impact__text">El modelo recibirá el nombre y la descripción de cada criterio activo. Los puntajes existentes se conservan.</p>
         @if (previewState.impact.afectados.length === 0) {
           <p data-testid="rubric-impact-empty" class="rubric-impact__text">
-            No existen exámenes abiertos ni reabiertos de esta asignatura en el semestre vigente. La rúbrica quedará activa para los próximos exámenes.
+            No existen exámenes abiertos ni reabiertos de esta asignatura en el semestre vigente. La
+            rúbrica quedará activa para los próximos exámenes.
           </p>
         } @else {
           <p class="rubric-impact__text">
-            Exámenes abiertos o reabiertos que adoptarán esta rúbrica ({{ previewState.impact.afectados.length }}):
+            Exámenes abiertos o reabiertos de la asignatura ({{
+              previewState.impact.afectados.length
+            }}):
           </p>
-          <ul
-            data-testid="list-rubric-affected-exams"
-            class="rubric-impact__list"
-          >
+          <ul data-testid="list-rubric-affected-exams" class="rubric-impact__list">
             @for (exam of previewState.impact.afectados; track exam.examenId) {
               <li class="rubric-impact__item">
                 <strong>{{ exam.titulo }}</strong> · {{ exam.designacion }}
@@ -260,11 +231,8 @@
         }
 
         @if (previewState.impact.excluidosCerrados.length > 0) {
-          <p
-            data-testid="rubric-excluded-closed-count"
-            class="rubric-impact__muted"
-          >
-            Exámenes cerrados excluidos de recalificación automática:
+          <p data-testid="rubric-excluded-closed-count" class="rubric-impact__muted">
+            Exámenes cerrados sin cambios:
             {{ previewState.impact.excluidosCerrados.length }}.
           </p>
         }

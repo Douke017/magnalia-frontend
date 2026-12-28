@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders, type HttpResponse } from '@angular/common/http
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 import type {
+  CorreccionLectura, CorregirLecturaCuadernilloResponse,
   ListarCuadernillosFase1Response as ListPhase1BookletsResponse,
   ListarExamenesFase1Response as ListPhase1ExamsResponse,
   ObtenerCuadernilloFase1Response as GetPhase1BookletResponse,
@@ -124,6 +125,12 @@ export class ExamsApiService {
     );
   }
 
+  removeBooklet(sectionId:string,examId:string,bookletId:string,actualizadoEnBase:string):Observable<void>{
+    return this.http.delete<void>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/examenes/${encodeURIComponent(examId)}/cuadernillos/${encodeURIComponent(bookletId)}`,
+      {withCredentials:true, params:{actualizadoEnBase}});
+  }
+
   listBooklets(
     sectionId: string,
     examId: string,
@@ -199,6 +206,19 @@ export class ExamsApiService {
         observe: 'response',
         cache: 'no-store',
       },
+    );
+  }
+
+  correctReading(
+    sectionId: string,
+    examId: string,
+    bookletId: string,
+    change: CorreccionLectura,
+  ): Observable<CorregirLecturaCuadernilloResponse> {
+    return this.http.post<CorregirLecturaCuadernilloResponse>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/examenes/${encodeURIComponent(examId)}/cuadernillos/${encodeURIComponent(bookletId)}/correcciones`,
+      change,
+      { withCredentials: true },
     );
   }
 

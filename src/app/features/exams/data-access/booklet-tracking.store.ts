@@ -19,6 +19,7 @@ import {
 } from 'rxjs';
 import { AuthSessionStore } from '../../../core/auth/auth-session.store';
 import type {
+  CorreccionLectura,
   ElementoFase1,
   InscripcionFase1 as Phase1Enrollment,
 } from '../../../core/contracts/openapi.generated';
@@ -690,6 +691,40 @@ export class BookletTrackingStore {
       return;
     }
     this.loadPage$.next({ context: this.currentContext, number });
+  }
+
+  readonly savingReading = signal(false);
+  readonly readingError = signal('');
+
+  correctReading(change:CorreccionLectura, onSaved:()=>void):void{
+    const context=this.currentContext;
+    if(!context || this.savingReading() || this.authStore.hideAcademicContent())return;
+    this.readingError.set('');
+    this.savingReading.set(true);
+    this.examsApi.correctReading(context.sectionId,context.examId,context.bookletId,change).pipe(
+      takeUntil(this.cancelContext$),takeUntil(this.logout$),takeUntilDestroyed(this.destroyRef),
+      finalize(()=>this.savingReading.set(false))
+    ).subscribe({
+      next:updated=>{
+        const loaded=this._detail();
+        if(loaded.type!=='loaded' || loaded.booklet.id!==updated.id)return;
+        this._detail.set({type:'loaded',booklet:{...loaded.booklet,...updated,informeDisponible:false,incidencia:[]}});
+        this._downloadReport.set({type:'idle'});
+        this.activity?.booklet(context,updated);
+        onSaved();
+        this.loadDetail$.next({context,silent:true});
+      },
+      error:(error:unknown)=>{
+        const http=readHttpError(error);
+        if(http.status===401){this.authStore.redirectOnUnauthorized();return;}
+        if(http.status===409){
+          this.readingError.set('El cuadernillo cambió. Cierra el editor y revisa la versión actual antes de volver a guardar.');
+          this.loadDetail$.next({context,silent:true});
+          return;
+        }
+        this.readingError.set(http.message??'No se pudo guardar. Revisa tu conexión e inténtalo otra vez.');
+      },
+    });
   }
 
   requestRetry(): void {

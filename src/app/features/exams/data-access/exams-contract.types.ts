@@ -113,6 +113,12 @@ export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDispla
     tone: 'warning',
     active: true,
   },
+  ESPERA_RUBRICA: {
+    label: 'Esperando rúbrica',
+    description: 'Confirma la rúbrica de la asignatura para calificar.',
+    tone: 'warning',
+    active: true,
+  },
   COMPARANDO: {
     label: 'Comparando',
     description: 'Se contrasta el manuscrito contra la solución de referencia.',
@@ -139,7 +145,7 @@ export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDispla
   },
   FALLIDO: {
     label: 'Fallido',
-    description: 'Ocurrió un fallo durante el procesamiento remoto.',
+    description: 'El procesamiento se detuvo.',
     tone: 'error',
     active: false,
   },
@@ -176,6 +182,22 @@ export function formatPoints(points: number): string {
   return pointsFormat.format(points);
 }
 
+// The subtotal's maximum covers scored items only. Use the scale saved with
+// this comparison, even when a newer version of the exam has a different one.
+export function formatProvisionalScore(
+  result: Phase1BookletDetail['valoracionPorResultado'],
+): string | null {
+  if (!result) return null;
+  const { subtotal, puntajeMaximo, items } = result;
+  const allPending = items.length > 0 && items.every(
+    (item) => item.estado === 'PENDIENTE' && item.puntajeMaximo !== null && item.puntos === null,
+  );
+  const points = subtotal?.puntos ?? (allPending ? 0 : null);
+  if (points === null) return null;
+  if (puntajeMaximo === null || points > puntajeMaximo) return formatPoints(points) + ' puntos';
+  return formatPoints(points) + '/' + formatPoints(puntajeMaximo) + ' puntos';
+}
+
 export interface FriendlyIssueDisplay {
   readonly title: string;
   readonly message: string;
@@ -200,13 +222,37 @@ export function formatProcessingIssue(issue: ProcessingIssue): FriendlyIssueDisp
     case 'COMPILACION_FALLIDA':
       return {
         title: 'No se pudo generar el informe PDF',
-        message: 'La transcripción y el análisis se conservan. Puedes reintentar la generación del PDF.',
+        message: issue.reintentable
+          ? 'La transcripción y el análisis se conservan. Puedes volver a generar el PDF.'
+          : 'La transcripción y el análisis se conservan. Se agotaron los intentos de generar el PDF.',
+        tone: 'error',
+      };
+    case 'SEMESTRE_NO_VIGENTE':
+      return {
+        title: 'El paralelo pertenece a otro semestre',
+        message: 'Comprueba el semestre vigente antes de continuar. Puedes consultar los trabajos guardados.',
+        tone: 'warning',
+      };
+    case 'PROVEEDOR_NO_DISPONIBLE':
+      return {
+        title: 'El servicio del modelo no completó la solicitud',
+        message: issue.reintentable
+          ? 'Puedes reintentar en unos momentos.'
+          : 'Se agotaron los intentos disponibles.',
+        tone: 'error',
+      };
+    case 'ERROR_INTERNO':
+      return {
+        title: 'Error interno de procesamiento',
+        message: 'Revisa el estado del trabajo. Si el problema persiste, comunícalo al responsable del sistema.',
         tone: 'error',
       };
     case 'DEPENDENCIA_TEMPORAL':
       return {
-        title: 'Procesamiento temporalmente interrumpido',
-        message: 'El servicio remoto no respondió a tiempo. Puedes reintentar en unos momentos.',
+        title: 'Procesamiento interrumpido',
+        message: issue.reintentable
+          ? 'Revisa el estado del trabajo antes de reintentar.'
+          : 'El trabajo no dispone de más intentos.',
         tone: 'warning',
       };
     default:

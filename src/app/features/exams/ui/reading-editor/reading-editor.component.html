@@ -1,0 +1,94 @@
+@let current = step();
+<dialog #editor aria-labelledby="editor-title" (cancel)="cancel($event)">
+  <header>
+    <div>
+      @if (current) {
+        <small>Hoja {{ current.pagina }} · {{ current.ejercicio }} · Paso {{ current.paso }}</small>
+        <h2 id="editor-title">Corregir lectura</h2>
+      } @else {
+        <h2 id="editor-title">Calificar ejercicio {{ item()?.ejercicio }}</h2>
+      }
+    </div>
+    <button type="button" (click)="cancel()" [disabled]="saving()" aria-label="Cerrar sin guardar">
+      ✕
+    </button>
+  </header>
+  <fieldset [disabled]="saving()">
+    @if (current) {
+      <button type="button" class="sheet" [attr.aria-expanded]="expand()" (click)="toggleSheet()">
+        {{ expand() ? 'Ocultar hoja' : 'Ver hoja ' + current.pagina }} {{ expand() ? '−' : '+' }}
+      </button>
+      @if (expand()) {
+        @let page = preview();
+        @if (page?.type === 'ready') {
+          <div class="photo">
+            <button
+              type="button"
+              (click)="zoom.set(!zoom())"
+              [class.zoom]="zoom()"
+              [attr.aria-label]="zoom() ? 'Reducir hoja' : 'Ampliar hoja'"
+            >
+              <img [src]="page.url" [alt]="'Hoja ' + current.pagina" />
+            </button>
+          </div>
+        } @else if (page?.type === 'error') {
+          <button type="button" (click)="retry.emit()">Reintentar la carga de la hoja</button>
+        } @else {
+          <small>Cargando hoja…</small>
+        }
+      }
+      <app-equation-editor [(value)]="latex" />
+      @if (latex() !== (current.latex ?? '')) {
+        <button type="button" class="reset" (click)="latex.set(current.latex ?? '')">
+          Restaurar fórmula
+        </button>
+        @if (!latex().trim()) {
+          <small role="alert">Escribe la expresión que aparece en la hoja.</small>
+        }
+      }
+    }
+    @if (item(); as item) {
+      @if (item.puntajeMaximo !== null) {
+        @let field = score();
+        <label
+          >Puntos de {{ item.ejercicio }}
+          <span class="points">
+            <input
+              type="text"
+              inputmode="decimal"
+              #points
+              (focus)="points.select()"
+              autocomplete="off"
+              [formControl]="field"
+              [attr.aria-invalid]="field.invalid && (field.touched || field.dirty)"
+              [attr.aria-describedby]="'points-hint-' + item.ejercicioId"
+            />
+            / {{ format(item.puntajeMaximo) }}
+          </span>
+        </label>
+        <small [id]="'points-hint-' + item.ejercicioId" aria-live="polite">
+          @if (field.invalid && (field.touched || field.dirty)) {
+            <span role="alert"
+              >Ingresa de 0 a {{ format(item.puntajeMaximo) }} puntos con hasta dos decimales.</span
+            >
+          } @else if (item.puntos !== null) {
+            Puntaje actual · {{ format(item.puntos) }}
+          }
+        </small>
+      } @else {
+        <small>Falta definir la ponderación del ejercicio.</small>
+      }
+    } @else if (current) {
+      <small>Ejercicio sin identificar. Puedes calificarlo desde Puntaje.</small>
+    }
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+  </fieldset>
+  <footer>
+    <button type="button" (click)="cancel()" [disabled]="saving()">Cancelar</button>
+    <button type="button" class="save" (click)="submit()" [disabled]="saving() || !payload()">
+      {{ saving() ? 'Guardando…' : 'Guardar y actualizar PDF' }}
+    </button>
+  </footer>
+</dialog>

@@ -1,10 +1,15 @@
 <section class="new-section" aria-labelledby="title-new-section">
+  <nav aria-label="Navegación de nivel">
+    <a class="section-up" routerLink="/paralelos" data-testid="btn-back-assignments"
+      >← Volver a Mis asignaturas</a
+    >
+  </nav>
   <header class="new-header">
     <p class="new-eyebrow">Preparación académica</p>
     <h1 id="title-new-section" class="new-title">Registrar paralelo</h1>
     <p class="new-lead">
-      Crea un paralelo propio en un semestre habilitado. Si el código de materia
-      aún no existe, se registrará junto con tu paralelo.
+      Crea un paralelo propio en un semestre habilitado. Si el código de materia aún no existe, se
+      registrará junto con tu paralelo.
     </p>
   </header>
 
@@ -27,7 +32,7 @@
         variant="empty"
         title="No hay semestres habilitados"
         message="Todavía no existen periodos académicos registrados para crear un paralelo. Vuelve a intentar más tarde o regresa a tu lista."
-        actionText="Volver a Mis paralelos"
+        [backAction]="true" actionText="Volver a Mis asignaturas"
         actionLink="/paralelos"
         headingLevel="h2"
         testId="semesters-empty"
@@ -56,11 +61,7 @@
       (ngSubmit)="submit()"
     >
       @if (submissionState.type === 'error') {
-        <div
-          role="alert"
-          class="submission-alert"
-          data-testid="error-creation-section"
-        >
+        <div role="alert" class="submission-alert" data-testid="error-creation-section">
           <p class="submission-alert-title">No se pudo registrar el paralelo</p>
           <p class="submission-alert-text">{{ submissionState.message }}</p>
           @if (submissionState.canReloadSemesters) {
@@ -114,9 +115,7 @@
               class="field-input field-mono field-code"
               [attr.aria-invalid]="showFieldError('subjectNumber')"
               [attr.aria-describedby]="
-                showFieldError('subjectNumber')
-                  ? 'error-subject-number'
-                  : null
+                showFieldError('subjectNumber') ? 'error-subject-number' : null
               "
               data-testid="input-subject-number"
               (input)="onCodeNumberInput($event)"
@@ -157,9 +156,7 @@
 
         <div class="fields-grid fields-grid--subject">
           <div class="field">
-            <label for="subject-name-base" class="field-label">
-              Nombre de la materia
-            </label>
+            <label for="subject-name-base" class="field-label"> Nombre de la materia </label>
             <input
               id="subject-name-base"
               type="text"
@@ -168,13 +165,9 @@
               autocomplete="off"
               placeholder="Ej. Cálculo"
               class="field-input"
-              [attr.aria-invalid]="
-                showFieldError('subjectBaseName') ||
-                showComposedNameError()
-              "
+              [attr.aria-invalid]="showFieldError('subjectBaseName') || showComposedNameError()"
               [attr.aria-describedby]="
-                showFieldError('subjectBaseName') ||
-                showComposedNameError()
+                showFieldError('subjectBaseName') || showComposedNameError()
                   ? 'help-subject-name error-subject-name'
                   : 'help-subject-name'
               "
@@ -184,10 +177,7 @@
             <p id="help-subject-name" class="field-help">
               Sin números; elige el nivel en «Nivel / número» si corresponde.
             </p>
-            @if (
-              showFieldError('subjectBaseName') ||
-              showComposedNameError()
-            ) {
+            @if (showFieldError('subjectBaseName') || showComposedNameError()) {
               <p
                 id="error-subject-name"
                 role="alert"
@@ -196,13 +186,9 @@
               >
                 @if (showComposedNameError()) {
                   El nombre oficial con nivel no puede superar 200 caracteres.
-                } @else if (
-                  form.controls.subjectBaseName.hasError(
-                    'invalidRomanNumeral'
-                  )
-                ) {
-                  El nivel en números romanos debe estar entre I y V; usa el
-                  selector de nivel al costado.
+                } @else if (form.controls.subjectBaseName.hasError('invalidRomanNumeral')) {
+                  El nivel en números romanos debe estar entre I y V; usa el selector de nivel al
+                  costado.
                 } @else {
                   Ingresa el nombre usando solo letras y espacios.
                 }
@@ -211,9 +197,7 @@
           </div>
 
           <div class="field">
-            <label for="subject-level" class="field-label">
-              Nivel / número
-            </label>
+            <label for="subject-level" class="field-label"> Nivel / número </label>
             <select
               id="subject-level"
               formControlName="subjectLevel"
@@ -246,9 +230,7 @@
               formControlName="semesterId"
               class="field-input"
               [attr.aria-invalid]="showFieldError('semesterId')"
-              [attr.aria-describedby]="
-                showFieldError('semesterId') ? 'error-semester-id' : null
-              "
+              [attr.aria-describedby]="showFieldError('semesterId') ? 'error-semester-id' : null"
               data-testid="select-semester"
               (change)="onFieldEdit()"
             >
@@ -275,18 +257,14 @@
           </div>
 
           <div class="field">
-            <label for="section-number" class="field-label">
-              Número de paralelo (1 al 7)
-            </label>
+            <label for="section-number" class="field-label"> Número de paralelo (1 al 7) </label>
             <select
               id="section-number"
               formControlName="sectionNumber"
               class="field-input field-mono"
               [attr.aria-invalid]="showFieldError('sectionNumber')"
               [attr.aria-describedby]="
-                showFieldError('sectionNumber')
-                  ? 'error-section-number'
-                  : null
+                showFieldError('sectionNumber') ? 'error-section-number' : null
               "
               data-testid="select-section-number"
               (change)="onFieldEdit()"
@@ -311,11 +289,7 @@
       </fieldset>
 
       <div class="form-actions">
-        <a
-          routerLink="/paralelos"
-          class="btn-secondary"
-          data-testid="btn-cancelar-section"
-        >
+        <a routerLink="/paralelos" class="btn-secondary" data-testid="btn-cancelar-section">
           Cancelar
         </a>
         <button

@@ -117,6 +117,35 @@ describe('ExamDetailPageComponent', () => {
     });
   }
 
+  it('removes an eligible booklet using the exact version displayed and refreshes its list', () => {
+    const url=`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`;
+    const fixture=TestBed.createComponent(ExamDetailPageComponent);
+    fixture.detectChanges();
+    httpTesting.expectOne(url).flush(QUEUED_DETAIL);
+    flushSection();
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
+      {id:ENROLLMENT_ID,nombre:'Estudiante A',correo:'a@example.test'}
+    ]);
+    const list=url+'/cuadernillos';
+    const updated='2026-12-27T10:00:00.123Z';
+    const record={id:'one',inscripcionId:ENROLLMENT_ID,version:1,estado:'LISTO',actualizadoEn:updated};
+    httpTesting.expectOne(list).flush([{...record,puedeEliminar:true},{...record,id:'two',puedeEliminar:false}]);
+    fixture.detectChanges();
+    const page:HTMLElement=fixture.nativeElement;
+    expect(page.querySelectorAll('.remove').length).toBe(1);
+    page.querySelector<HTMLButtonElement>('.remove')!.click();
+    fixture.detectChanges();
+    httpTesting.expectNone(req=>req.method==='DELETE');
+    page.querySelector<HTMLButtonElement>('dialog .confirm')!.click();
+    const request=httpTesting.expectOne(req=>req.method==='DELETE' && req.url===list+'/one');
+    expect(request.request.params.get('actualizadoEnBase')).toBe(updated);
+    request.flush(null,{status:204,statusText:'No Content'});
+    httpTesting.expectOne(list).flush([]);
+    fixture.detectChanges();
+    expect(page.querySelector('.remove')).toBeNull();
+  });
+
   it('keeps multipart photos bound to the draft student and requires a decision before switching', async () => {
     const examUrl = `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`;
     const bookletUrl = `${examUrl}/cuadernillos`;

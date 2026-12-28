@@ -4,24 +4,6 @@
   gap: 20px;
 }
 
-.exams-page__back {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-min);
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  color: var(--burgundy-pro);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.exams-page__back:hover {
-  background: var(--burgundy-tint);
-}
-
 .exams-page__header {
   display: flex;
   flex-direction: column;

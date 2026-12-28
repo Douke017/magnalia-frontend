@@ -1,3 +1,11 @@
+export const doubleStruck: Readonly<Record<string, string>> = {
+  R: 'ℝ',
+  N: 'ℕ',
+  Z: 'ℤ',
+  Q: 'ℚ',
+  C: 'ℂ',
+};
+
 export type MathNode =
   | {
       readonly kind: 'math';
@@ -20,7 +28,7 @@ interface MathTable {
   readonly rows: readonly { readonly cells: MathNode[][]; readonly ruleAbove: boolean }[];
 }
 
-const symbols: Readonly<Record<string, string>> = {
+export const symbols: Readonly<Record<string, string>> = {
   alpha: 'α',
   beta: 'β',
   gamma: 'γ',
@@ -376,13 +384,6 @@ export function appendMath(
         limit: 'munder',
       };
       if (node.style === 'mathbb') {
-        const doubleStruck: Readonly<Record<string, string>> = {
-          R: 'ℝ',
-          N: 'ℕ',
-          Z: 'ℤ',
-          Q: 'ℚ',
-          C: 'ℂ',
-        };
         const value = parts[0]?.textContent ?? '';
         if (Object.hasOwn(doubleStruck, value)) return [create('mi', [], doubleStruck[value])];
       }

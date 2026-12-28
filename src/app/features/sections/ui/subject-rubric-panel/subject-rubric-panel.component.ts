@@ -58,13 +58,6 @@ export class SubjectRubricPanelComponent {
       this.preview().type !== 'loading',
   );
 
-  protected onGroupInput(draftKey: string, value: string): void {
-    this.patchCriterion.emit({
-      draftKey,
-      patch: { grupoCodigo: value },
-    });
-  }
-
   protected onNameInput(draftKey: string, value: string): void {
     this.patchCriterion.emit({
       draftKey,

@@ -1,3 +1,4 @@
+import { NavIconComponent } from '../../shared/ui/nav-icon.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -10,13 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  ActivatedRoute,
-  NavigationEnd,
-  Router,
-  RouterLink,
-  RouterOutlet,
-} from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthSessionStore } from '../../core/auth/auth-session.store';
 import { QueryStateComponent } from '../../shared/ui/query-state/query-state.component';
@@ -35,14 +30,17 @@ interface HeaderNavItem {
 
 @Component({
   selector: 'app-teacher-layout',
-  imports: [RouterLink, RouterOutlet, QueryStateComponent, NotificationOutletComponent],
+  imports: [
+    NavIconComponent,
+    RouterLink,
+    RouterOutlet,
+    QueryStateComponent,
+    NotificationOutletComponent,
+  ],
   providers: [NotificationStore, ExamActivityService],
   templateUrl: './teacher-layout.component.html',
   styleUrl: './teacher-layout.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: {
-    '(document:keydown.escape)': 'onEscape()',
-  },
 })
 export class TeacherLayoutComponent implements OnInit {
   private readonly router = inject(Router);
@@ -50,12 +48,11 @@ export class TeacherLayoutComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly authStore = inject(AuthSessionStore);
 
-  private readonly mainContent =
-    viewChild<ElementRef<HTMLElement>>('mainContent');
+  private readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
 
   protected readonly showBackToList = signal<boolean>(false);
   protected readonly currentPath = signal<string>('/paralelos');
-  protected readonly mobileMenuOpen = signal<boolean>(false);
+  protected readonly compact = signal(false);
 
   protected readonly navItems = computed<readonly HeaderNavItem[]>(() => {
     const cleanPath = this.currentPath().split(/[?#]/)[0] || '/paralelos';
@@ -74,7 +71,7 @@ export class TeacherLayoutComponent implements OnInit {
     const items: HeaderNavItem[] = [
       {
         id: 'sections',
-        label: 'Mis paralelos',
+        label: 'Mis asignaturas',
         link: ['/paralelos'],
         active: !isDetail && !isNew,
         testId: isDetail ? 'btn-back' : undefined,
@@ -93,7 +90,7 @@ export class TeacherLayoutComponent implements OnInit {
 
     items.push({
       id: 'section-detail',
-      label: 'Paralelo',
+      label: 'Mi paralelo',
       link: ['/paralelos', sectionId],
       active: !onExamsList && !examId,
     });
@@ -127,7 +124,7 @@ export class TeacherLayoutComponent implements OnInit {
   });
 
   protected readonly currentSectionLabel = computed(
-    () => this.navItems().find((item) => item.active)?.label ?? 'Mis paralelos',
+    () => this.navItems().find((item) => item.active)?.label ?? 'Mis asignaturas',
   );
 
   ngOnInit(): void {
@@ -139,28 +136,13 @@ export class TeacherLayoutComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
-        this.mobileMenuOpen.set(false);
         this.refreshContextRoute();
       });
-  }
-
-  protected onEscape(): void {
-    if (this.mobileMenuOpen()) {
-      this.mobileMenuOpen.set(false);
-    }
   }
 
   protected refreshContextRoute(): void {
     this.currentPath.set(this.router.url || '/paralelos');
     this.showBackToList.set(this.readDetailFlag());
-  }
-
-  protected toggleMobileMenu(): void {
-    this.mobileMenuOpen.update((open) => !open);
-  }
-
-  protected closeMobileMenu(): void {
-    this.mobileMenuOpen.set(false);
   }
 
   protected skipToContent(event: Event): void {
@@ -169,7 +151,6 @@ export class TeacherLayoutComponent implements OnInit {
   }
 
   protected logout(): void {
-    this.mobileMenuOpen.set(false);
     this.authStore.logout();
   }
 

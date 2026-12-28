@@ -1,124 +1,125 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterNextRender,
   computed,
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 
 @Component({
   selector: 'app-exam-statement-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <dialog
-      #dialog
-      aria-label="Enunciado original"
-      data-testid="viewer-exam-statement"
-      (cancel)="close($event)"
-    >
-      <header>
-        <strong>Enunciado original</strong>
-        <div class="actions">
-          <a
-            [href]="url()"
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="link-exam-statement-nueva-tab"
-            >Abrir en pestaña</a
-          >
-          <button type="button" data-testid="btn-close-exam-statement" (click)="close()">
-            Cerrar
-          </button>
-        </div>
-      </header>
-      @if (pdfUrl(); as pdf) {
-        <iframe [src]="pdf" title="Enunciado original en PDF"></iframe>
-      } @else if (!isPdf()) {
-        <img [src]="url()" alt="Enunciado original del examen" data-testid="image-exam-statement" />
-      }
-    </dialog>
-  `,
-  styles: [
-    `
-      dialog {
-        position: fixed;
-        inset: 0;
-        margin: auto;
-        width: min(55rem, 94vw);
-        max-height: 90dvh;
-        overflow: auto;
-        padding: 0.85rem;
-        color: var(--ink);
-        background: var(--surface);
-        border: 1px solid var(--rule-strong);
-        border-radius: var(--radius-lg);
-      }
-      dialog::backdrop {
-        background: rgb(0 0 0 / 0.52);
-      }
-      header,
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        align-items: center;
-      }
-      header {
-        justify-content: space-between;
-        margin-bottom: 0.75rem;
-      }
-      a,
-      button {
-        display: inline-flex;
-        align-items: center;
-        min-height: var(--touch-min);
-        padding: 0.4rem 0.75rem;
-        border: 1px solid var(--rule-strong);
-        border-radius: var(--radius-sm);
-        background: var(--surface-subtle);
-        color: var(--burgundy-pro);
-        text-decoration: none;
-        font-weight: 600;
-      }
-      iframe {
-        display: block;
-        width: 100%;
-        height: min(70dvh, 55rem);
-        border: 0;
-      }
-      img {
-        display: block;
-        max-width: 100%;
-        height: auto;
-        margin: auto;
-      }
-    `,
-  ],
+  templateUrl: './exam-statement-dialog.component.html',
+  styleUrl: './exam-statement-dialog.component.css',
 })
 export class ExamStatementDialogComponent {
   readonly url = input.required<string>();
   readonly isPdf = input.required<boolean>();
+  readonly sheet = input<number>();
+  readonly step = input<number>();
+  readonly error = input<string | null>(null);
+  readonly retry = output<void>();
   readonly dismissed = output<void>();
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly sanitizer = inject(DomSanitizer);
-  protected readonly pdfUrl = computed(() =>
-    this.isPdf() && this.url().startsWith('blob:')
-      ? this.sanitizer.bypassSecurityTrustResourceUrl(this.url())
-      : null,
+  protected readonly title = computed(() =>
+    this.step()
+      ? 'Hoja ' + this.sheet() + ' · Paso ' + this.step()
+      : this.sheet()
+        ? 'Fotografía · Hoja ' + this.sheet()
+        : 'Enunciado original',
   );
+  protected readonly zoom = signal(100);
+  protected readonly page = signal(1);
+  protected readonly count = signal(0);
+  protected readonly loading = signal(false);
+  protected readonly failed = signal(false);
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
+  private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly destroy = inject(DestroyRef);
+  private task?: PDFDocumentLoadingTask;
+  private pdf?: PDFDocumentProxy;
+  private render?: RenderTask;
 
   constructor() {
     afterNextRender(() => {
       const dialog = this.dialog().nativeElement;
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
-      dialog.querySelector('button')?.focus({ preventScroll: true });
+      dialog.querySelector<HTMLButtonElement>('.close')?.focus({ preventScroll: true });
+      if (this.isPdf()) void this.openPdf();
     });
+    this.destroy.onDestroy(() => {
+      this.render?.cancel();
+      void this.task?.destroy().catch(() => undefined);
+    });
+  }
+
+  private async openPdf(): Promise<void> {
+    if (!this.url().startsWith('blob:')) {
+      this.failed.set(true);
+      return;
+    }
+    this.loading.set(true);
+    try {
+      const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
+      if (this.destroy.destroyed) return;
+      const assets = new URL('local/pdf/', this.dialog().nativeElement.ownerDocument.baseURI).href;
+      GlobalWorkerOptions.workerSrc = assets + 'pdf.worker.min.mjs';
+      this.task = getDocument({
+        url: this.url(),
+        wasmUrl: assets + 'wasm/',
+        standardFontDataUrl: assets + 'fonts/',
+        enableXfa: false,
+      });
+      this.pdf = await this.task.promise;
+      if (this.destroy.destroyed) return;
+      this.count.set(this.pdf.numPages);
+      await this.draw(1);
+    } catch {
+      if (!this.destroy.destroyed) this.failed.set(true);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected async draw(number: number): Promise<void> {
+    const canvas = this.canvas()?.nativeElement;
+    if (!canvas || !this.pdf || number < 1 || number > this.count()) return;
+    this.loading.set(true);
+    this.failed.set(false);
+    try {
+      const pdfPage = await this.pdf.getPage(number);
+      if (this.destroy.destroyed) return;
+      const original = pdfPage.getViewport({ scale: 1 });
+      // One page at a time, with enough pixels to zoom and a cap on mobile memory.
+      const scale = Math.min(
+        2400 / original.width,
+        3600 / original.height,
+        Math.sqrt(6000000 / (original.width * original.height)),
+      );
+      const viewport = pdfPage.getViewport({ scale });
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      this.render = pdfPage.render({ canvas, viewport });
+      await this.render.promise;
+      pdfPage.cleanup();
+      if (this.destroy.destroyed) return;
+      this.page.set(number);
+      this.zoom.set(100);
+      this.frame().nativeElement.scrollTop = 0;
+      this.frame().nativeElement.scrollLeft = 0;
+    } catch {
+      if (!this.destroy.destroyed) this.failed.set(true);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   protected close(event?: Event): void {

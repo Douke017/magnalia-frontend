@@ -55,6 +55,8 @@ export class TranscriptionPanelComponent {
   private readonly document = inject(DOCUMENT);
   readonly steps = input.required<readonly TranscribedStep[]>();
   readonly activePage = input<number | null>(null);
+  readonly editStep = output<TranscribedStep>();
+  readonly canEdit = input(false);
   readonly selectPage = output<number>();
 
   protected stepId(step: TranscribedStep): string {
@@ -90,7 +92,12 @@ export class TranscriptionPanelComponent {
 
     const groups = new Map<string, ExerciseGroup>();
     for (const exercise of entries.values()) {
-      exercise.steps.sort((a, b) => a.pagina - b.pagina || a.paso - b.paso);
+      exercise.steps.sort(
+        (a, b) =>
+          (exercise.key === UNIDENTIFIED ? compareExerciseLabels(a.ejercicio, b.ejercicio) : 0) ||
+          a.pagina - b.pagina ||
+          a.paso - b.paso,
+      );
       const groupKey = exercise.parent ?? exercise.key;
       const unidentified = groupKey === UNIDENTIFIED;
       const group = groups.get(groupKey) ?? {

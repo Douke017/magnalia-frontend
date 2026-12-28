@@ -713,6 +713,22 @@ export class ExamDetailStore {
     if (hadPendingRead) this.loadExam$.next({ context, silent: true });
   }
 
+  removeBooklet(bookletId:string,updatedAt:string){
+    const context=this.currentContext;
+    if (!context) return EMPTY;
+    return this.examsApi.removeBooklet(context.sectionId,context.examId,bookletId,updatedAt).pipe(
+      takeUntil(this.logout$),takeUntil(this.cancelContext$),
+      tap({
+        next:()=>{
+          this.activity?.forgetBooklet(context,bookletId);
+          const submission=this._submissionBooklet();
+          if ('bookletId' in submission && submission.bookletId===bookletId) this._submissionBooklet.set({type:'idle'});
+          this.loadBooklets$.next({context,silent:false});
+        },
+        error:(error:unknown)=>{if(readHttpError(error).status===401) this.authStore.redirectOnUnauthorized();}
+      }));
+  }
+
   retryExam(): void {
     if (!this.currentContext) {
       return;

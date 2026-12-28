@@ -1,45 +1,87 @@
-<div class="preview" aria-label="Vista previa del paso">
-  <app-math-expression [nodes]="preview()" [selected]="active()?.node" />
+<div class="row modes">
+  <span>{{
+    active()
+      ? position() + 1 + ' de ' + fragments().length
+      : fragments().length
+        ? 'Toca un símbolo'
+        : 'Código'
+  }}</span>
+  <button
+    type="button"
+    class="latex-mode"
+    (click)="raw.set(!raw()); position.set(-1)"
+    [disabled]="!fragments().length"
+    [attr.aria-pressed]="showSource()"
+  >
+    LaTeX
+  </button>
+  <button type="button" (click)="tools.set(!tools())" [attr.aria-expanded]="tools()">
+    Teclado {{ tools() ? '−' : '+' }}
+  </button>
 </div>
-@if (active(); as fragment) {
-  <label class="field">
-    {{ fragment.label }} · {{ position() + 1 }} de {{ fragments().length }}
-    <input
-      #editorInput
-      type="text"
-      [value]="fragment.node.value"
-      [disabled]="disabled()"
-      (input)="edit($event)"
-      (keydown)="navigate($event)"
-    />
-  </label>
-  <div class="controls">
-    <button type="button" [disabled]="disabled() || position() === 0" (click)="move(-1)">
-      Fragmento anterior
-    </button>
+<div
+  #preview
+  class="preview"
+  tabindex="0"
+  role="group"
+  aria-label="Fórmula. Usa las flechas para elegir un símbolo."
+  (click)="pick($event)"
+  (keydown.arrowright)="select(position() + 1); $event.preventDefault()"
+  (keydown.arrowleft)="select(position() - 1); $event.preventDefault()"
+  (keydown.enter)="tools.set(true); $event.preventDefault()"
+></div>
+@if (!nodes()) {
+  <small>Vista previa no disponible. Revisa el código LaTeX.</small>
+}
+<textarea
+  #source
+  rows="2"
+  [hidden]="!showSource()"
+  aria-label="Código LaTeX"
+  maxlength="4096"
+  spellcheck="false"
+  [value]="value()"
+  (input)="raw.set(true); update(source)"
+  (click)="position.set(-1)"
+  (keydown)="position.set(-1)"
+></textarea>
+@if (fragments().length) {
+  <div class="row">
     <button
       type="button"
-      [disabled]="disabled() || position() + 1 === fragments().length"
-      (click)="move(1)"
+      aria-label="Símbolo anterior"
+      (click)="select(position() - 1)"
+      [disabled]="position() < 1"
     >
-      Siguiente fragmento
+      ←
     </button>
-    <button type="button" [disabled]="disabled()" (click)="remove()">Borrar fragmento</button>
-    @if (fragment.structure) {
-      <button type="button" [disabled]="disabled()" (click)="remove(true)">
-        Quitar estructura
+    @if (active(); as fragment) {
+      <button type="button" (click)="insert('')" aria-label="Borrar selección">
+        Borrar {{ fragment.label }}
       </button>
+    } @else {
+      <button type="button" (click)="select(0)">Seleccionar</button>
+    }
+    <button
+      type="button"
+      aria-label="Símbolo siguiente"
+      (click)="select(position() + 1)"
+      [disabled]="position() + 1 >= fragments().length"
+    >
+      →
+    </button>
+  </div>
+}
+@if (tools()) {
+  <div class="keys">
+    <button type="button" [attr.aria-pressed]="!functions()" (click)="functions.set(false)">
+      123
+    </button>
+    <button type="button" [attr.aria-pressed]="functions()" (click)="functions.set(true)">
+      f(x)
+    </button>
+    @for (key of keys(); track key[0]) {
+      <button type="button" (click)="insert(key[1], key[2])">{{ key[0] }}</button>
     }
   </div>
 }
-<div class="controls">
-  <label class="field">
-    Tipo de contenido
-    <select [value]="insertion()" [disabled]="disabled()" (change)="selectInsertion($event)">
-      @for (tool of tools; track tool.kind) {
-        <option [value]="tool.kind">{{ tool.label }}</option>
-      }
-    </select>
-  </label>
-  <button #insertButton type="button" [disabled]="disabled()" (click)="insert()">Insertar</button>
-</div>

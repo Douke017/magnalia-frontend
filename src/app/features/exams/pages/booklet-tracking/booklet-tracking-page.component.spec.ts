@@ -158,6 +158,183 @@ describe('BookletTrackingPageComponent', () => {
     });
   }
 
+  function editable(assigned = false, withSteps = true) {
+    return mount({
+      ...READY_DETAIL,
+      puedeCorregir: true,
+      hojasCompletas: true,
+      puntajeEstimado: null,
+      observaciones: [],
+      transcripcion: (withSteps ? [1, 2] : []).map((paso) => ({
+        pasoId: 'step-' + paso,
+        ejercicio: assigned ? '3a' : 'b',
+        ejercicioId: assigned ? 'item-3a' : null,
+        pagina: 1,
+        paso,
+        latex: '\\frac{2}{2}',
+        lectura: 'LEGIBLE',
+      })),
+      valoracionPorResultado: {
+        referenciaVersion: EXAM.referenciaVersion!,
+        cuadernilloVersion: 2,
+        puntajeMaximo: 2.8,
+        subtotal: { puntos: 0, puntajeMaximo: 0 },
+        items: ['3a', '3b'].map((ejercicio) => ({
+          ejercicio,
+          ejercicioId: 'item-' + ejercicio,
+          estado: 'PENDIENTE',
+          motivo: 'En revisión',
+          resultadoLeido: null,
+          resultadoEsperado: null,
+          puntajeMaximo: 1.4,
+          puntos: null,
+          evidencia: null,
+        })),
+      },
+    });
+  }
+
+  it('edits a single unassigned expression without attaching it to an exercise and refreshes the PDF', async () => {
+    const fixture = editable();
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#tab-booklet-transcripcion')!.click();
+    fixture.detectChanges();
+    page.querySelector<HTMLButtonElement>('.edit-step')!.click();
+    fixture.detectChanges();
+    httpTesting.expectNone(BOOKLET_URL + '/paginas/1');
+    const editor = page.querySelector('app-reading-editor')!;
+    editor.querySelector<HTMLButtonElement>('.sheet')!.click();
+    httpTesting
+      .expectOne(BOOKLET_URL + '/paginas/1')
+      .flush(null, { status: 404, statusText: 'Not found' });
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(editor.textContent).toContain('Reintentar la carga de la hoja');
+    const glyph = editor.querySelectorAll('mn')[1];
+    glyph.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(glyph.getAttribute('style')).toContain('outline');
+    Array.from(editor.querySelectorAll<HTMLButtonElement>('.keys button'))
+      .find((b) => b.textContent.trim() === '4')!
+      .click();
+    fixture.detectChanges();
+    expect(editor.querySelector('textarea')!.value).toBe('\\frac{2}{4}');
+    expect(editor.querySelector('.choices, input, .move-step')).toBeNull();
+    const save = editor.querySelector<HTMLButtonElement>('.save')!;
+    expect(save.disabled).toBe(false);
+    save.click();
+    save.click();
+    const request = httpTesting.expectOne(BOOKLET_URL + '/correcciones');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.withCredentials).toBe(true);
+    expect(request.request.body).toEqual({
+      actualizadoEnBase: READY_DETAIL.actualizadoEn,
+      lectura: { pasoId: 'step-1', latex: '\\frac{2}{4}' },
+    });
+    request.flush(
+      { id: BOOKLET_ID, estado: 'GENERANDO_PDF', actualizadoEn: '2026-12-09T11:00:00Z' },
+      { status: 202, statusText: 'Accepted' },
+    );
+    fixture.detectChanges();
+    expect(page.querySelector('app-reading-editor')).toBeNull();
+    expect(downloadButton(page)).toBeNull();
+    httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
+    fixture.detectChanges();
+    expect(downloadButton(page)?.disabled).toBe(false);
+  });
+
+  it('returns from a pending reading to its original result without losing the action', () => {
+    const fixture = editable();
+    const page: HTMLElement = fixture.nativeElement;
+    const trigger = page.querySelector<HTMLButtonElement>('.review-reading')!;
+    trigger.focus();
+    trigger.click();
+    fixture.detectChanges();
+    const back = page.querySelector<HTMLButtonElement>('.fragment-return')!;
+    expect(document.activeElement).toBe(back);
+    back.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+    expect(page.querySelector('#tab-booklet-estimacion')?.getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
+  it('bounds the score to the linked exercise and accepts an explicit zero without changing text', () => {
+    const fixture = editable(true);
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#tab-booklet-transcripcion')!.click();
+    fixture.detectChanges();
+    page.querySelector<HTMLButtonElement>('.edit-step')!.click();
+    fixture.detectChanges();
+    const editor = page.querySelector('app-reading-editor')!;
+    const save = editor.querySelector<HTMLButtonElement>('.save')!;
+    const input = editor.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
+    for (const invalid of ['-1', '1,401', '1.41', '5', 'abc', '']) {
+      input.value = invalid;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(save.disabled).toBe(true);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      save.click();
+      httpTesting.expectNone(BOOKLET_URL + '/correcciones');
+    }
+    expect(editor.querySelector('.choices, .move-step')).toBeNull();
+    input.value = '0';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(save.disabled).toBe(false);
+    save.click();
+    const req = httpTesting.expectOne(BOOKLET_URL + '/correcciones');
+    expect(req.request.body).toEqual({
+      actualizadoEnBase: READY_DETAIL.actualizadoEn,
+      puntaje: { ejercicioId: 'item-3a', puntos: 0 },
+    });
+    req.flush({}, { status: 400, statusText: 'Invalid' });
+  });
+
+  it('grades an exercise without any transcription and keeps the draft on conflict', () => {
+    const fixture = editable(false, false);
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelectorAll<HTMLButtonElement>('.grade-item')[1].click();
+    fixture.detectChanges();
+    httpTesting.expectNone(BOOKLET_URL + '/paginas/1');
+    const editor = page.querySelector('app-reading-editor')!;
+    expect(editor.querySelector('app-equation-editor')).toBeNull();
+    const field = editor.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
+    expect(field.value).toBe('0');
+    const save = editor.querySelector<HTMLButtonElement>('.save')!;
+    expect(save.disabled).toBe(false);
+    field.value = '1,4';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    save.click();
+    const request = httpTesting.expectOne(BOOKLET_URL + '/correcciones');
+    expect(request.request.body).toEqual({
+      actualizadoEnBase: READY_DETAIL.actualizadoEn,
+      puntaje: { ejercicioId: 'item-3b', puntos: 1.4 },
+    });
+    request.flush({}, { status: 409, statusText: 'Conflict' });
+    httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
+    fixture.detectChanges();
+    expect(editor.textContent).toContain('El cuadernillo cambió');
+    expect(field.value).toBe('1,4');
+  });
+
+  it('points to the subject rubric and blocks grading while waiting', () => {
+    const fixture = mount({
+      ...READY_DETAIL,
+      estado: 'ESPERA_RUBRICA',
+      informeDisponible: false,
+      puntajeEstimado: null,
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    const link = page.querySelector<HTMLAnchorElement>('[data-testid=notice-waiting-rubric] a');
+    expect(link?.getAttribute('href')).toBe('/paralelos/' + SECTION_ID + '#seccion-rubrica');
+    expect(page.querySelector('.grade-item, .edit-step')).toBeNull();
+    expect(downloadButton(page)).toBeNull();
+  });
+
   it('shows persisted scores and versions and opens the exact fragment and its page', () => {
     const referenceVersion = 'ff777777-7777-4777-8777-777777777777';
     const fixture = mount({
@@ -213,10 +390,10 @@ describe('BookletTrackingPageComponent', () => {
     const page: HTMLElement = fixture.nativeElement;
     const rows = [...page.querySelectorAll('[data-testid="assessment-item"]')];
     expect(rows[0].textContent).toContain('0 de 2 puntos');
-    expect(rows[1].textContent).toContain('Puntos pendientes · Máximo 3');
+    expect(rows[1].textContent).toContain('0/3 puntos · Provisional');
     expect(rows[2].textContent).toContain('Sin puntaje asignado');
     expect(page.querySelector('[data-testid="assessment-subtotal"]')?.textContent.trim()).toBe(
-      '0 de 2 puntos',
+      '0/5 puntos',
     );
     expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
       'Pendiente',
@@ -234,7 +411,7 @@ describe('BookletTrackingPageComponent', () => {
       .flush(new Blob(['original'], { type: 'image/png' }));
     fixture.detectChanges();
     expect(page.querySelector('[data-testid="img-page-2"]')).not.toBeNull();
-    page.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    page.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
     fixture.detectChanges();
     expect(document.activeElement).toBe(original);
   });
@@ -322,14 +499,14 @@ describe('BookletTrackingPageComponent', () => {
       subtotalMaximum: 21,
       score3b: 0,
       totalLabel: '15,7 de 21 puntos',
-      subtotalLabel: '15,7 de 21 puntos',
+      subtotalLabel: undefined,
     },
     {
       total: null,
       subtotalMaximum: 19.1,
       score3b: null,
       totalLabel: 'Pendiente',
-      subtotalLabel: '15,7 de 19,1 puntos',
+      subtotalLabel: '15,7/21 puntos',
     },
   ])(
     'renders the seven-item assessment with total $total and subtotal maximum $subtotalMaximum',
@@ -386,14 +563,14 @@ describe('BookletTrackingPageComponent', () => {
         '3,5 de 3,5 puntos',
         '0 de 3,4 puntos',
         '1,9 de 1,9 puntos',
-        score3b === null ? 'Puntos pendientes · Máximo 1,9' : '0 de 1,9 puntos',
+        score3b === null ? '0/1,9 puntos · Provisional' : '0 de 1,9 puntos',
         '1,9 de 1,9 puntos',
         '4,2 de 4,2 puntos',
         '4,2 de 4,2 puntos',
       ]);
       expect(rows[1].querySelector('.state-badge')?.textContent.trim()).toBe('Inconcluso');
       expect(rows[3].querySelector('.state-badge')?.textContent.trim()).toBe(
-        score3b === null ? 'Pendiente' : 'Inconcluso',
+        score3b === null ? 'Requiere revisión' : 'Inconcluso',
       );
       expect(rows[3].querySelector('.assessment__evidence')).toBeNull();
       expect(page.querySelector('[data-testid="assessment-total"]')?.textContent.trim()).toBe(
@@ -424,6 +601,57 @@ describe('BookletTrackingPageComponent', () => {
       expect(page.querySelector('[data-testid="img-page-2"]')).not.toBeNull();
     },
   );
+
+  it('shows 14/21 for two unlinked answers without treating them as incorrect', () => {
+    const items = [
+      ['1', 4.2, 4.2],
+      ['2', 4.2, 0],
+      ['3a', 1.4, 1.4],
+      ['3b', 1.4, null],
+      ['3c', 1.4, null],
+      ['4', 4.2, 4.2],
+      ['5', 4.2, 4.2],
+    ] as const;
+    const page: HTMLElement = mount({
+      ...READY_DETAIL,
+      puntajeEstimado: null,
+      puntajeMaximo: 21,
+      valoracionPorResultado: {
+        referenciaVersion: EXAM.referenciaVersion!,
+        cuadernilloVersion: READY_DETAIL.version,
+        puntajeMaximo: 21,
+        subtotal: { puntos: 14, puntajeMaximo: 18.2 },
+        items: items.map(([ejercicio, puntajeMaximo, puntos]) => ({
+          ejercicioId: 'item-' + ejercicio,
+          ejercicio,
+          puntajeMaximo,
+          puntos,
+          estado: puntos === null ? 'PENDIENTE' : puntos === 0 ? 'INCORRECTO' : 'CORRECTO',
+          motivo: puntos === null ? 'Falta vincular el paso.' : 'Resultado verificado.',
+          resultadoLeido: null,
+          resultadoEsperado: null,
+          evidencia: null,
+        })),
+      },
+    }).nativeElement;
+    expect(page.querySelector('[data-testid="booklet-header-estimate"]')?.textContent).toContain(
+      '14/21 puntos',
+    );
+    expect(page.querySelector('[data-testid="assessment-subtotal"]')?.textContent).toContain(
+      '14/21 puntos',
+    );
+    expect(page.querySelector('[data-testid="assessment-total"]')?.textContent).toContain(
+      'Pendiente',
+    );
+    expect(page.textContent).not.toContain('18,2');
+    const rows = page.querySelectorAll('[data-testid="assessment-item"]');
+    for (const index of [3, 4]) {
+      expect(rows[index].textContent).toContain('Requiere revisión');
+      expect(rows[index].textContent).toContain('0/1,4 puntos · Provisional');
+    }
+    expect(rows[1].textContent).toContain('Incorrecto');
+    expect(rows[1].textContent).not.toContain('Provisional');
+  });
 
   it('separates a missing persisted scale from a pending total', () => {
     const fixture = mount({
@@ -520,6 +748,8 @@ describe('BookletTrackingPageComponent', () => {
         `cuadernillo-ejercicio-${encodeURIComponent(label)}-pagina-1-paso-1`,
       );
 
+      page.querySelector<HTMLButtonElement>('#tab-booklet-observaciones')!.click();
+      fixture.detectChanges();
       const groups = [...page.querySelectorAll('app-review-observations-panel .exercise')];
       const subpart = groups.find(
         (group) => group.querySelector('h3')?.textContent.trim() === 'Ejercicio 3a',
@@ -528,20 +758,21 @@ describe('BookletTrackingPageComponent', () => {
         '.observation__finding button',
       )!;
       openEvidence.click();
-      const original = page.querySelector<HTMLElement>('[data-testid="page-received-1"]')!;
+
       httpTesting
         .expectOne(`${BOOKLET_URL}/paginas/1`)
         .flush(new Blob(['original'], { type: 'image/jpeg' }));
       fixture.detectChanges();
-      expect(document.activeElement).toBe(original);
-      expect(original.textContent).toContain('Evidencia · Paso 2');
+      const original = page.querySelector<HTMLElement>('[data-testid="viewer-photo"]')!;
+      expect(document.activeElement).toBe(original.querySelector('[data-testid="close-photo"]'));
+      expect(original.textContent).toContain('Paso 2');
       expect(original.querySelector('img')).not.toBeNull();
       [...original.querySelectorAll('button')]
-        .find((button) => button.textContent.trim() === 'Ver fragmento transcrito')!
+        .find((button) => button.textContent.trim() === 'Ver transcripción →')!
         .click();
       fixture.detectChanges();
       expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a-pagina-1-paso-2');
-      original.querySelector<HTMLButtonElement>('.page-list__return')!.click();
+      page.querySelector<HTMLButtonElement>('.fragment-return')!.click();
       fixture.detectChanges();
       expect(document.activeElement).toBe(openEvidence);
     },
@@ -619,47 +850,30 @@ describe('BookletTrackingPageComponent', () => {
     expect(btnPag1.getAttribute('aria-label')).toContain('página 1');
     expect(btnPag2.getAttribute('aria-label')).toContain('página 2');
 
-    btnPag1.click();
-    btnPag2.click();
-    fixture.detectChanges();
-
-    httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}/paginas/1`,
-      )
-      .flush(new Blob(['jpeg-1'], { type: 'image/jpeg' }));
-    httpTesting
-      .expectOne(
-        `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}/cuadernillos/${BOOKLET_ID}/paginas/2`,
-      )
-      .flush(new Blob(['png-2'], { type: 'image/png' }));
-    fixture.detectChanges();
-
-    const img1 = fixture.nativeElement.querySelector(
-      '[data-testid="img-page-1"]',
-    ) as HTMLImageElement;
-    const img2 = fixture.nativeElement.querySelector(
-      '[data-testid="img-page-2"]',
-    ) as HTMLImageElement;
-    expect(img1.getAttribute('src')).toBe('blob:pagina-1');
-    expect(img2.getAttribute('src')).toBe('blob:pagina-2');
-
-    const closePhoto = pageItems[0].querySelector<HTMLButtonElement>('button')!;
-    expect(closePhoto.textContent.trim()).toBe('Cerrar fotografía');
-    expect(closePhoto.getAttribute('aria-expanded')).toBe('true');
-    closePhoto.focus();
-    closePhoto.click();
-    fixture.detectChanges();
-
-    expect(document.activeElement).toBe(closePhoto);
-    expect(closePhoto.textContent.trim()).toBe('Ver fotografía');
-    expect(closePhoto.getAttribute('aria-expanded')).toBe('false');
-    expect(pageItems[0].querySelector('img')).toBeNull();
-    expect(pageItems[1].querySelector('img')).toBe(img2);
-
-    closePhoto.click();
-    fixture.detectChanges();
-    expect(pageItems[0].querySelector('img')?.getAttribute('src')).toBe('blob:pagina-1');
+    for (const [number, button] of [
+      [1, btnPag1],
+      [2, btnPag2],
+      [1, btnPag1],
+    ] as const) {
+      button.focus();
+      button.click();
+      fixture.detectChanges();
+      if (createUrlSpy.mock.calls.length < 2) {
+        httpTesting
+          .expectOne(BOOKLET_URL + '/paginas/' + number)
+          .flush(new Blob(['photo'], { type: 'image/jpeg' }));
+      } else httpTesting.expectNone(BOOKLET_URL + '/paginas/' + number);
+      fixture.detectChanges();
+      const viewer: HTMLElement = fixture.nativeElement.querySelector(
+        '[data-testid="viewer-photo"]',
+      );
+      expect(viewer.querySelector('img')?.getAttribute('src')).toBe('blob:pagina-' + number);
+      expect(viewer.querySelectorAll('img')).toHaveLength(1);
+      viewer.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="viewer-photo"]')).toBeNull();
+      expect(document.activeElement).toBe(button);
+    }
     expect(createUrlSpy).toHaveBeenCalledTimes(2);
 
     fixture.destroy();
@@ -1107,14 +1321,15 @@ describe('BookletTrackingPageComponent', () => {
       'Comparando',
     );
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:original');
-    const photo = page.querySelector('[data-testid="page-received-2"]');
+
     const observation = page.querySelector<HTMLButtonElement>(
       'app-review-observations-panel button',
     )!;
     observation.focus();
     observation.click();
     fixture.detectChanges();
-    expect(document.activeElement).toBe(photo);
+    const photo = page.querySelector('[data-testid="viewer-photo"]')!;
+    expect(document.activeElement).toBe(photo.querySelector('[data-testid="close-photo"]'));
     httpTesting
       .expectOne(`${BOOKLET_URL}/paginas/2`)
       .flush(new Blob(['png-ficticio'], { type: 'image/png' }));
@@ -1123,7 +1338,7 @@ describe('BookletTrackingPageComponent', () => {
       page.querySelector('app-transcription-panel [aria-current="page"]')?.textContent,
     ).toContain('Página 2');
     expect(photo?.querySelector('img')?.getAttribute('src')).toBe('blob:original');
-    photo?.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    page.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
     fixture.detectChanges();
     expect(document.activeElement).toBe(observation);
     const exercisePage = page.querySelector<HTMLButtonElement>(
@@ -1132,7 +1347,7 @@ describe('BookletTrackingPageComponent', () => {
     exercisePage.click();
     httpTesting.expectNone(`${BOOKLET_URL}/paginas/2`);
     fixture.detectChanges();
-    photo?.querySelector<HTMLButtonElement>('.page-list__return')?.click();
+    page.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
     fixture.detectChanges();
     expect(document.activeElement).toBe(exercisePage);
   });
@@ -1221,7 +1436,9 @@ describe('BookletTrackingPageComponent', () => {
     original.flush(new Blob(['pdf'], { type: 'application/pdf' }));
     fixture.detectChanges();
     expect(page.querySelector('dialog a')?.getAttribute('target')).toBe('_blank');
-    expect(page.querySelector('dialog iframe')?.getAttribute('src')).toBe('blob:enunciado-prueba');
+    expect(page.querySelector('dialog canvas')).not.toBeNull();
+    expect(page.querySelector('dialog iframe')).toBeNull();
+    expect(page.querySelector('dialog a')?.getAttribute('href')).toBe('blob:enunciado-prueba');
     page.querySelector<HTMLButtonElement>('dialog button')!.click();
     fixture.detectChanges();
     expect(document.activeElement).toBe(trigger);
@@ -1349,16 +1566,17 @@ describe('BookletTrackingPageComponent', () => {
       const page: HTMLElement = fixture.nativeElement;
       const focusLog: { id: string; hiddenAncestor: boolean; hiddenMobilePages: boolean }[] = [];
       const nativeFocus = HTMLElement.prototype.focus;
-      const focusSpy = vi
-        .spyOn(HTMLElement.prototype, 'focus')
-        .mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
-          focusLog.push({
-            id: this.id || this.dataset['testid'] || this.tagName,
-            hiddenAncestor: this.closest('[hidden]') !== null,
-            hiddenMobilePages: this.closest('.booklet-workspace__pages--hidden-mobile') !== null,
-          });
-          nativeFocus.call(this, options);
+      const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+        this: HTMLElement,
+        options?: FocusOptions,
+      ) {
+        focusLog.push({
+          id: this.id || this.dataset['testid'] || this.tagName,
+          hiddenAncestor: this.closest('[hidden]') !== null,
+          hiddenMobilePages: this.closest('.booklet-workspace__pages--hidden-mobile') !== null,
         });
+        nativeFocus.call(this, options);
+      });
 
       const [viewPage, viewStep] = page.querySelectorAll<HTMLButtonElement>(
         '[data-testid="assessment-item"] button',
@@ -1390,16 +1608,19 @@ describe('BookletTrackingPageComponent', () => {
         .flush(new Blob(['png'], { type: 'image/png' }));
       fixture.detectChanges();
 
-      const original = page.querySelector<HTMLElement>('[data-testid="page-received-2"]')!;
-      expect(document.activeElement).toBe(original);
+      const original = page.querySelector<HTMLElement>('[data-testid="viewer-photo"]')!;
+      expect(document.activeElement).toBe(original.querySelector('[data-testid="close-photo"]'));
+      expect(page.querySelector('#tab-booklet-estimacion')?.getAttribute('aria-selected')).toBe(
+        'true',
+      );
       expect(focusLog.at(-1)).toEqual({
-        id: 'page-received-2',
+        id: 'close-photo',
         hiddenAncestor: false,
         hiddenMobilePages: false,
       });
 
       focusLog.length = 0;
-      original.querySelector<HTMLButtonElement>('.page-list__return')!.click();
+      original.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
       expect(document.activeElement).not.toBe(viewPage);
       fixture.detectChanges();
 

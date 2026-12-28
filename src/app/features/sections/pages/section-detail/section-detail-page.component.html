@@ -1,4 +1,9 @@
 <section class="detail-section" aria-label="Detalle del paralelo">
+  <nav aria-label="Navegación de nivel">
+    <a class="section-up" routerLink="/paralelos" data-testid="btn-back-assignments"
+      >← Volver a Mis asignaturas</a
+    >
+  </nav>
   @let state = store.state();
   @if (state.type === 'loading') {
     <app-query-state
@@ -13,7 +18,7 @@
       variant="not-found"
       title="Enlace de paralelo inválido"
       message="El identificador recibido en la dirección no tiene un formato válido."
-      actionText="Volver a Mis paralelos"
+      [backAction]="true" actionText="Volver a Mis asignaturas"
       actionLink="/paralelos"
       headingLevel="h1"
       testId="state-invalid"
@@ -24,7 +29,7 @@
       variant="not-found"
       title="Paralelo no encontrado"
       message="El paralelo solicitado no existe o no forma parte de tus asignaciones."
-      actionText="Volver a Mis paralelos"
+      [backAction]="true" actionText="Volver a Mis asignaturas"
       actionLink="/paralelos"
       headingLevel="h1"
       testId="state-not-found"

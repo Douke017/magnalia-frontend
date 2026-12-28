@@ -100,3 +100,51 @@ ul {
   background: var(--burgundy-pro);
   color: var(--surface);
 }
+
+.transcription-line {
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--rule-subtle);
+}
+.transcription-line strong {
+  font-size: 0.8rem;
+}
+.edit-step {
+  margin-inline-start: auto;
+  min-height: 44px;
+  color: var(--burgundy-pro);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 0.83rem;
+  font-weight: 650;
+}
+.edit-step:hover {
+  background: var(--burgundy-tint);
+  border-radius: 8px;
+}
+
+.exercise-index {
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+}
+.exercise-index__group {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+.exercise-index button {
+  white-space: nowrap;
+  font-size: 0.8rem;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+.exercise__notice {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.transcription-line:focus-within{background:#fff5d7;border-radius:8px;outline:2px solid #d39510;outline-offset:2px}

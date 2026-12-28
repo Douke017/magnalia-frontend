@@ -277,6 +277,20 @@ export class SectionRosterStore {
       .subscribe();
   }
 
+  removeEnrollment(enrollmentId:string) {
+    const sectionId=this.currentSectionId;
+    return this.api.removeEnrollment(sectionId,enrollmentId).pipe(
+      takeUntil(this.logout$),
+      tap({
+        next:()=>{
+          if (this.currentSectionId!==sectionId) return;
+          this._import.set({type:'idle'});
+          this.load(sectionId);
+        },
+        error:(error:unknown)=>{if(readHttpError(error).status===401) this.authStore.redirectOnUnauthorized();}
+      }));
+  }
+
   load(sectionId: string): void {
     this.load$.next({
       sectionId,

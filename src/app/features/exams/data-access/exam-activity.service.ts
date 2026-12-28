@@ -83,6 +83,13 @@ export class ExamActivityService {
     );
   }
 
+  forgetBooklet(scope: ExamScope, bookletId:string):void {
+    const key=resource(scope,bookletId).join('/');
+    this.pending.delete(key);
+    this.notices.dismiss(key);
+    this.stopIfEmpty();
+  }
+
   private observe(job: Watch, active: boolean) {
     if (this.auth.hideAcademicContent()) return;
     const link = resource(job, job.bookletId);

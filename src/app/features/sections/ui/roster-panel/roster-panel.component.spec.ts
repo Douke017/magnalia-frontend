@@ -50,6 +50,35 @@ describe('RosterPanelComponent', () => {
     vi.restoreAllMocks();
   });
 
+  it('asks before removing only the enrollment and keeps the student on conflict', () => {
+    const fixture = TestBed.createComponent(RosterPanelComponent);
+    fixture.componentRef.setInput('sectionId',SECTION_ID);
+    fixture.detectChanges();
+    const url=`/api/paralelos/${SECTION_ID}/nomina`;
+    httpTesting.expectOne(url).flush(INITIAL_ROSTER);
+    fixture.detectChanges();
+    const page:HTMLElement=fixture.nativeElement;
+    const click=(selector:string)=>{
+      page.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    click('.remove');
+    expect(page.querySelector('dialog')?.textContent).toContain(INITIAL_ROSTER[0].nombre);
+    click('dialog footer button');
+    httpTesting.expectNone(req=>req.method==='DELETE');
+    click('.remove');
+    click('dialog .confirm');
+    const target=url+'/'+INITIAL_ROSTER[0].id;
+    httpTesting.expectOne({method:'DELETE',url:target}).flush({message:'Hay cuadernillos.'},{status:409,statusText:'Conflict'});
+    fixture.detectChanges();
+    expect(page.querySelector('dialog [role=alert]')?.textContent).toContain('Hay cuadernillos.');
+    click('dialog .confirm');
+    httpTesting.expectOne({method:'DELETE',url:target}).flush(null,{status:204,statusText:'No Content'});
+    httpTesting.expectOne(url).flush([]);
+    fixture.detectChanges();
+    expect(page.querySelector('[data-testid=roster-empty]')).not.toBeNull();
+  });
+
   it('uploads a multiline CSV with 1000 records in the archivo field and refreshes the roster', () => {
     const fixture = TestBed.createComponent(RosterPanelComponent);
     fixture.componentRef.setInput('sectionId', SECTION_ID);

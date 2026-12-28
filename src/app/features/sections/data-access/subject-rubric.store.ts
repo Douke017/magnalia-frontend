@@ -260,15 +260,9 @@ export class SubjectRubricStore {
                 this.applyLoadedRubric(outcome.rubrica);
                 this._preview.set({ type: 'closed' });
                 const count = outcome.impacto.afectados.length;
-                const impactSuffix =
-                  count === 0
-                    ? 'No hay exámenes abiertos ni reabiertos afectados en el semestre vigente.'
-                    : count === 1
-                      ? 'Se aplicará a 1 examen vigente de la asignatura.'
-                      : `Se aplicará a ${count} exámenes vigentes de la asignatura.`;
                 this._save.set({
                   type: 'saved',
-                  message: `Rúbrica confirmada y sincronizada en la asignatura. ${impactSuffix}`,
+                  message: 'Rúbrica confirmada para las próximas comparaciones. Los puntajes anteriores se conservan.',
                   affectedCount: count,
                 });
               }),

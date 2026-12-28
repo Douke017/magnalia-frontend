@@ -1,48 +1,48 @@
 <section class="assessment" aria-labelledby="cuadernillo-estimacion">
   <header>
-    <h2 id="cuadernillo-estimacion" tabindex="-1">Estimación por resultado</h2>
-    <p>Estimación orientativa (no oficial)</p>
+    <h2 id="cuadernillo-estimacion" tabindex="-1">Puntaje por ejercicio</h2>
   </header>
 
   @let result = assessment();
-  <dl class="assessment__summary">
-    <div>
-      <dt>Subtotal de ejercicios evaluados</dt>
-      <dd data-testid="assessment-subtotal">
-        @if (result.subtotal; as subtotal) {
-          {{ formatPoints(subtotal.puntos) }} de {{ formatPoints(subtotal.puntajeMaximo) }} puntos
-        } @else {
-          Pendiente
-        }
-      </dd>
-    </div>
-    <div>
-      <dt>Total del examen</dt>
-      <dd data-testid="assessment-total">
-        @let score = total();
-        @if (score !== null) {
+  <details>
+    <summary>Resumen de puntos</summary>
+    <dl class="assessment__summary">
+      @if (total() === null) {
+        <div>
+          <dt>Puntaje provisional</dt>
+          <dd data-testid="assessment-subtotal">
+            {{ formatProvisionalScore(result) ?? 'Pendiente' }}
+          </dd>
+        </div>
+      }
+      <div>
+        <dt>Total del examen</dt>
+        <dd data-testid="assessment-total">
+          @let score = total();
+          @if (score !== null) {
+            {{
+              result.puntajeMaximo === null
+                ? formatPoints(score)
+                : formatPoints(score) + ' de ' + formatPoints(result.puntajeMaximo)
+            }}
+            puntos
+          } @else {
+            Pendiente
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Escala del examen</dt>
+        <dd data-testid="assessment-scale">
           {{
             result.puntajeMaximo === null
-              ? formatPoints(score)
-              : formatPoints(score) + ' de ' + formatPoints(result.puntajeMaximo)
+              ? 'No definida'
+              : formatPoints(result.puntajeMaximo) + ' puntos'
           }}
-          puntos
-        } @else {
-          Pendiente
-        }
-      </dd>
-    </div>
-    <div>
-      <dt>Escala del examen</dt>
-      <dd data-testid="assessment-scale">
-        {{
-          result.puntajeMaximo === null
-            ? 'No definida'
-            : formatPoints(result.puntajeMaximo) + ' puntos'
-        }}
-      </dd>
-    </div>
-  </dl>
+        </dd>
+      </div>
+    </dl>
+  </details>
 
   <ul class="assessment__items">
     @for (row of rows(); track row.item.ejercicioId) {
@@ -52,10 +52,11 @@
           <h3>{{ row.title }}</h3>
           <span
             class="state-badge"
-            [class.state-badge--ok]="item.estado === 'CORRECTO'"
-            [class.state-badge--error]="item.estado === 'INCORRECTO'"
+            [class.state-badge--ok]="!item.revisadoPorDocente && item.estado === 'CORRECTO'"
+            [class.state-badge--error]="!item.revisadoPorDocente && item.estado === 'INCORRECTO'"
             [class.state-badge--warning]="
-              item.estado === 'PENDIENTE' || item.estado === 'INCONCLUSO'
+              !item.revisadoPorDocente &&
+              (item.estado === 'PENDIENTE' || item.estado === 'INCONCLUSO')
             "
             >{{ row.status }}</span
           >
@@ -67,6 +68,8 @@
                   : formatPoints(item.puntos) + ' de ' + formatPoints(item.puntajeMaximo)
               }}
               puntos
+            } @else if (item.estado === 'PENDIENTE' && item.puntajeMaximo !== null) {
+              0/{{ formatPoints(item.puntajeMaximo) }} puntos · Provisional
             } @else if (item.puntajeMaximo !== null) {
               Puntos pendientes · Máximo {{ formatPoints(item.puntajeMaximo) }}
             } @else {
@@ -91,9 +94,37 @@
             }
           </dl>
         }
+        @if (canGrade() && item.puntajeMaximo !== null) {
+          <div class="assessment__evidence">
+            <button
+              type="button"
+              class="section-nav__button grade-item"
+              (click)="grade.emit(item.ejercicioId)"
+              [attr.aria-label]="
+                (item.puntos === null ? 'Calificar ' : 'Editar puntaje de ') + row.title
+              "
+            >
+              {{ item.puntos === null ? 'Calificar' : 'Editar puntaje' }}
+            </button>
+            @if (
+              !item.revisadoPorDocente &&
+              item.estado === 'PENDIENTE' &&
+              !item.evidencia &&
+              transcription().length
+            ) {
+              <button
+                type="button"
+                class="section-nav__button review-reading"
+                (click)="openReading.emit()"
+              >
+                Revisar transcripción
+              </button>
+            }
+          </div>
+        }
         @if (item.evidencia; as evidence) {
           <div class="assessment__evidence">
-            <span>Página {{ evidence.pagina }} · Paso {{ evidence.paso }}</span>
+            <span>Hoja {{ evidence.pagina }} · Paso {{ evidence.paso }}</span>
             @if (row.hasPage) {
               <button
                 type="button"
@@ -125,7 +156,7 @@
                   evidence.paso
                 "
               >
-                Ver fragmento transcrito
+                Ver transcripción
               </button>
             }
           </div>

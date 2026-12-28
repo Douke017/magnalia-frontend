@@ -47,11 +47,11 @@
   @if (actionText(); as label) {
     @if (actionLink(); as destination) {
       <a
-        class="state-action"
+        [class]="backAction() ? 'section-up' : 'state-action'"
         [routerLink]="destination"
         [attr.data-testid]="actionTestId()"
       >
-        {{ label }}
+        @if (backAction()) {<span aria-hidden="true">←&nbsp;</span>}{{ label }}
       </a>
     } @else {
       <button

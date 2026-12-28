@@ -91,6 +91,12 @@ export class SectionsApiService {
     );
   }
 
+  removeEnrollment(sectionId:string,enrollmentId:string):Observable<void>{
+    return this.http.delete<void>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/nomina/${encodeURIComponent(enrollmentId)}`,
+      { withCredentials:true });
+  }
+
   listRoster(
     sectionId: string,
   ): Observable<ListPhase1RosterResponses[200]> {

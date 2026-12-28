@@ -1,8 +1,4 @@
-<section
-  class="exam-detail"
-  aria-label="Detalle del examen"
-  data-testid="page-exam-detail"
->
+<section class="exam-detail" aria-label="Detalle del examen" data-testid="page-exam-detail">
   @let state = store.exam();
   @let examStatement = store.examStatement();
   @let retryRef = store.referenceRetry();
@@ -10,7 +6,7 @@
 
   <nav class="exam-detail__miga" aria-label="Navegación de nivel">
     <a
-      class="exam-detail__back"
+      class="section-up"
       [routerLink]="linkExams()"
       [queryParams]="queryExams()"
       data-testid="btn-back-exams"
@@ -32,7 +28,7 @@
       variant="not-found"
       title="Enlace de examen inválido"
       message="El identificador recibido en la dirección no tiene un formato válido."
-      actionText="Volver a exámenes"
+      [backAction]="true" actionText="Volver a exámenes"
       headingLevel="h1"
       testId="exam-detail-invalid"
       actionTestId="btn-back-exams-invalid"
@@ -43,7 +39,7 @@
       variant="not-found"
       title="Examen no encontrado"
       message="El examen solicitado no existe o no pertenece a tus paralelos asignados."
-      actionText="Volver a exámenes"
+      [backAction]="true" actionText="Volver a exámenes"
       headingLevel="h1"
       testId="exam-detail-not-found"
       actionTestId="btn-back-exams-not-found"
@@ -69,7 +65,8 @@
         <header class="exam-summary__header">
           @if (store.section(); as section) {
             <p class="exam-summary__context">
-              {{ section.materia.codigo }} · {{ section.materia.nombre }} · {{ section.designacion }}
+              {{ section.materia.codigo }} · {{ section.materia.nombre }} ·
+              {{ section.designacion }}
             </p>
           }
           <h1 class="exam-summary__title" data-testid="exam-title">{{ exam.titulo }}</h1>
@@ -92,29 +89,25 @@
               </span>
             }
             @if (exam.estadoCiclo === 'REABIERTO') {
-              <span
-                data-testid="exam-cycle-badge"
-                class="state-badge state-badge--warning"
-              >
+              <span data-testid="exam-cycle-badge" class="state-badge state-badge--warning">
                 Reabierto para recalificación
               </span>
             } @else if (exam.estadoCiclo === 'CERRADO') {
-              <span
-                data-testid="exam-cycle-badge"
-                class="state-badge state-badge--ok"
-              >
+              <span data-testid="exam-cycle-badge" class="state-badge state-badge--ok">
                 Examen cerrado
               </span>
             }
             <span class="exam-summary__scale" data-testid="exam-scale">
               @if (exam.puntajeMaximo !== null) {
-                Escala: {{ exam.puntajeMaximo }} pts
+                {{ exam.puntajeMaximo }} pts
               } @else {
                 Sin escala de puntaje
               }
             </span>
           </div>
-          @if (meta) {
+          @if (
+            meta && !meta.active && exam.estadoReferencia !== 'LISTA' && !exam.incidencia.length
+          ) {
             <p class="exam-summary__state-desc">{{ meta.description }}</p>
           }
         </header>
@@ -125,10 +118,12 @@
             type="button"
             class="btn-secondary"
             [disabled]="examStatement.type === 'loading'"
+            aria-label="Ver enunciado original"
             data-testid="btn-view-exam-statement"
             (click)="store.openExamStatement()"
           >
-            {{ examStatement.type === 'loading' ? 'Abriendo enunciado…' : 'Ver enunciado original' }}
+            <app-nav-icon name="referencia" />
+            {{ examStatement.type === 'loading' ? 'Abriendo…' : 'Ver enunciado' }}
           </button>
 
           @if (store.canRetryReference()) {
@@ -139,13 +134,20 @@
               data-testid="btn-retry-reference"
               (click)="store.requestRetryReference()"
             >
-              {{ retryRef.type === 'submitting' ? 'Solicitando reintento…' : 'Reintentar referencia' }}
+              {{
+                retryRef.type === 'submitting' ? 'Solicitando reintento…' : 'Reintentar referencia'
+              }}
             </button>
           }
         </div>
       </div>
 
-      <app-processing-progress [reference]="exam.estadoReferencia" [updatedAt]="exam.actualizadoEn" />
+      @if (meta?.active) {
+        <app-processing-progress
+          [reference]="exam.estadoReferencia"
+          [updatedAt]="exam.actualizadoEn"
+        />
+      }
       @if (exam.incidencia[0]; as issue) {
         @let friendlyIssue = formatProcessingIssue(issue);
         <div
@@ -185,59 +187,66 @@
     </article>
 
     <div
-      class="ui-tabs"
+      class="work-nav work-nav--context"
+      appDockTabs
       role="tablist"
       aria-label="Secciones del examen"
       (keydown)="onTabKeydown($event)"
     >
       <button
         id="tab-exam-referencia"
+        title="Solución de referencia"
+        aria-label="Solución de referencia"
         type="button"
         role="tab"
-        class="ui-tabs__tab"
-        [class.ui-tabs__tab--active]="activeTab() === 'referencia'"
+        class="work-nav__item"
+        [class.work-nav__item--active]="activeTab() === 'referencia'"
         [attr.aria-selected]="activeTab() === 'referencia'"
         [attr.tabindex]="activeTab() === 'referencia' ? 0 : -1"
         aria-controls="panel-exam-referencia"
         data-testid="tab-exam-referencia"
         (click)="selectTab('referencia')"
       >
-        <span>Solución de referencia</span>
+        <app-nav-icon name="referencia" /> <span class="work-nav__label">Solución</span>
         @if (captureWeightsBlockReason()) {
-          <span class="ui-tabs__badge ui-tabs__badge--warn">Pendiente</span>
+          <span class="work-nav__badge work-nav__badge--warn" title="Ponderación pendiente">!</span>
         }
       </button>
 
       <button
         id="tab-exam-captura"
+        title="Capturar cuadernillo"
+        aria-label="Capturar cuadernillo"
         type="button"
         role="tab"
-        class="ui-tabs__tab"
-        [class.ui-tabs__tab--active]="activeTab() === 'captura'"
+        class="work-nav__item"
+        [class.work-nav__item--active]="activeTab() === 'captura'"
         [attr.aria-selected]="activeTab() === 'captura'"
         [attr.tabindex]="activeTab() === 'captura' ? 0 : -1"
         aria-controls="panel-exam-captura"
         data-testid="tab-exam-captura"
         (click)="selectTab('captura')"
       >
-        <span>Capturar cuadernillo</span>
+        <app-nav-icon name="captura" /> <span class="work-nav__label">Captura</span>
       </button>
 
       <button
         id="tab-exam-cuadernillos"
+        title="Cuadernillos recibidos"
+        aria-label="Cuadernillos recibidos"
         type="button"
         role="tab"
-        class="ui-tabs__tab"
-        [class.ui-tabs__tab--active]="activeTab() === 'cuadernillos'"
+        class="work-nav__item"
+        [class.work-nav__item--active]="activeTab() === 'cuadernillos'"
         [attr.aria-selected]="activeTab() === 'cuadernillos'"
         [attr.tabindex]="activeTab() === 'cuadernillos' ? 0 : -1"
         aria-controls="panel-exam-cuadernillos"
         data-testid="tab-exam-cuadernillos"
         (click)="selectTab('cuadernillos')"
       >
-        <span>Cuadernillos recibidos</span>
+        <app-nav-icon name="cuadernillos" /> <span class="work-nav__label">Cuadernillos</span>
         @if (bookletItems().length > 0) {
-          <span class="ui-tabs__badge">{{ bookletItems().length }}</span>
+          <span class="work-nav__badge">{{ bookletItems().length }}</span>
         }
       </button>
     </div>
@@ -309,11 +318,7 @@
               Cuadernillos recibidos
             </h2>
           </div>
-          <button
-            type="button"
-            class="btn-secondary"
-            (click)="selectTab('captura')"
-          >
+          <button type="button" class="btn-secondary" (click)="selectTab('captura')">
             + Capturar nuevo
           </button>
         </header>
@@ -357,7 +362,7 @@
             aria-label="Cuadernillos recibidos en este examen"
             data-testid="list-booklets"
           >
-            @for (item of bookletItems(); track item.id) {
+            @for (item of bookletItems(); track item.id + item.updatedAt) {
               <li>
                 <a
                   class="booklet-list__link"
@@ -383,6 +388,12 @@
                     <span class="booklet-list__cta">Abrir revisión →</span>
                   </div>
                 </a>
+                @if(item.remove; as remove) {
+                  <app-remove-action label="Eliminar" title="¿Eliminar este cuadernillo?"
+                    [subject]="item.studentName + ' · ' + item.studentEmail"
+                    description="Se eliminarán las hojas, la transcripción, el puntaje provisional y el PDF si existe. Esta acción no se puede deshacer."
+                    [request]="remove" />
+                }
               </li>
             }
           </ul>

@@ -25,6 +25,7 @@ export class QueryStateComponent {
   readonly title = input.required<string>();
   readonly message = input<string | null>(null);
   readonly actionText = input<string | null>(null);
+  readonly backAction = input(false);
   readonly actionLink = input<string | readonly string[] | null>(null);
   readonly headingLevel = input<'h1' | 'h2' | 'p'>('h2');
   readonly testId = input<string | null>(null);

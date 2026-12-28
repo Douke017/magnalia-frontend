@@ -171,9 +171,8 @@ describe('TranscriptionPanelComponent', () => {
     );
     fixture.detectChanges();
     const panel: HTMLElement = fixture.nativeElement;
-    expect(
-      [...panel.querySelectorAll('nav button')].map((button) => button.textContent.trim()),
-    ).toEqual(['Sin identificar']);
+    expect(panel.querySelector('nav')).toBeNull();
+    expect([...panel.querySelectorAll('h3')].map(h=>h.textContent.trim())).toEqual(['Sin identificar']);
     expect(panel.querySelectorAll('.exercise__notice')).toHaveLength(1);
     expect(panel.querySelector('.exercise__notice')?.textContent).toContain(
       'No se pudo identificar',

@@ -11,14 +11,7 @@
 
   <header class="panel-header">
     <div>
-      <p class="panel-eyebrow">Registro estudiantil oficial</p>
-      <h2 id="title-roster-section" class="panel-title roster-title">
-        Nómina de estudiantes
-      </h2>
-      <p class="panel-subtitle">
-        Lista oficial de inscritos para vincular exámenes y reportes en este
-        paralelo.
-      </p>
+      <h2 id="title-roster-section" class="panel-title roster-title">Nómina de estudiantes</h2>
     </div>
     @if (stateList.type === 'loaded') {
       <span class="panel-count" data-testid="count-roster">
@@ -28,79 +21,60 @@
     }
   </header>
 
-  <div class="importer-panel">
-    <div class="template-guide" data-testid="instructions-template">
-      <p class="template-title">Importar o actualizar nómina</p>
-      <p class="template-text">
-        Archivo <strong>CSV (UTF-8, separado por coma)</strong> o
-        <strong>XLSX de una hoja</strong> con cabecera exacta
-        <code>nombre,correo</code> en la fila 1.
-      </p>
-    </div>
-
-    <div class="importer-block">
-      <label for="file-roster" class="importer-label">
-        Archivo de nómina (CSV o XLSX)
-      </label>
-      <div class="importer-controls">
-        <input
-          #fileInput
-          id="file-roster"
-          type="file"
-          class="importer-input"
-          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          data-testid="input-file-roster"
-          [disabled]="stateImport.type === 'uploading'"
-          (change)="onFileSelection($event)"
-        />
-        <button
-          type="button"
-          class="btn-import"
-          data-testid="btn-import-roster"
-          [disabled]="!fileCurrent || stateImport.type === 'uploading'"
-          (click)="import()"
-        >
-          @if (stateImport.type === 'uploading') {
-            Importando…
-          } @else {
-            Importar nómina
-          }
-        </button>
+  <details class="roster-import" #importer>
+    <summary>{{ store.totalStudents() ? 'Actualizar nómina' : 'Importar nómina' }}</summary>
+    <div class="importer-panel">
+      <div class="template-guide" data-testid="instructions-template">
+        <p class="template-text">
+          CSV en UTF-8 con comas o XLSX de una hoja. Primera fila <code>nombre,correo</code>.
+        </p>
       </div>
 
-      @if (fileCurrent) {
-        <p class="file-summary" data-testid="file-selected-summary">
-          Seleccionado: <strong>{{ fileCurrent.name }}</strong>
-          ({{ selectedFileSize() }})
-        </p>
-      }
-    </div>
-  </div>
+      <div class="importer-block">
+        <label for="file-roster" class="importer-label"> Archivo de nómina (CSV o XLSX) </label>
+        <div class="importer-controls">
+          <input
+            #fileInput
+            id="file-roster"
+            type="file"
+            class="importer-input"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            data-testid="input-file-roster"
+            [disabled]="stateImport.type === 'uploading'"
+            (change)="onFileSelection($event)"
+          />
+          <button
+            type="button"
+            class="btn-import"
+            data-testid="btn-import-roster"
+            [disabled]="!fileCurrent || stateImport.type === 'uploading'"
+            (click)="import()"
+          >
+            @if (stateImport.type === 'uploading') {
+              Importando…
+            } @else {
+              Importar nómina
+            }
+          </button>
+        </div>
 
+        @if (fileCurrent) {
+          <p class="file-summary" data-testid="file-selected-summary">
+            Seleccionado: <strong>{{ fileCurrent.name }}</strong> ({{ selectedFileSize() }})
+          </p>
+        }
+      </div>
+    </div>
+  </details>
   @if (stateImport.type === 'success') {
-    <div
-      class="notice-exito"
-      role="status"
-      aria-live="polite"
-      data-testid="result-import"
-    >
-      <p class="result-title">
-        Importación completada ({{ stateImport.nameFile }})
-      </p>
+    <div class="notice-exito" role="status" aria-live="polite" data-testid="result-import">
+      <p class="result-title">Importación completada ({{ stateImport.nameFile }})</p>
       <p class="result-detail">
         <strong>{{ stateImport.result.creadas }}</strong>
-        {{
-          stateImport.result.creadas === 1
-            ? 'inscripción nueva'
-            : 'inscripciones nuevas'
-        }}
+        {{ stateImport.result.creadas === 1 ? 'inscripción nueva' : 'inscripciones nuevas' }}
         ·
         <strong>{{ stateImport.result.existentes }}</strong>
-        {{
-          stateImport.result.existentes === 1
-            ? 'ya registrada'
-            : 'ya registradas'
-        }}.
+        {{ stateImport.result.existentes === 1 ? 'ya registrada' : 'ya registradas' }}.
       </p>
     </div>
   } @else if (stateImport.type === 'rejected-error') {
@@ -131,7 +105,7 @@
         type="button"
         class="btn-reselect"
         data-testid="btn-reselect-roster"
-        (click)="chooseOtherFile()"
+        (click)="importer.open = true; chooseOtherFile()"
       >
         {{ stateImport.fileAction }}
       </button>
@@ -143,9 +117,7 @@
       aria-live="assertive"
       data-testid="import-without-confirm"
     >
-      <p class="result-title">
-        Resultado sin confirmar para {{ stateImport.nameFile }}
-      </p>
+      <p class="result-title">Resultado sin confirmar para {{ stateImport.nameFile }}</p>
       <p class="result-detail">{{ stateImport.message }}</p>
       <div class="result-actions">
         <button
@@ -160,7 +132,7 @@
           type="button"
           class="btn-reselect"
           data-testid="btn-reselect-roster"
-          (click)="chooseOtherFile()"
+          (click)="importer.open = true; chooseOtherFile()"
         >
           Seleccionar otro archivo
         </button>
@@ -169,11 +141,7 @@
   }
 
   @if (store.refreshError(); as errRefresh) {
-    <div
-      class="notice-error result-error"
-      role="alert"
-      data-testid="error-refresh-roster"
-    >
+    <div class="notice-error result-error" role="alert" data-testid="error-refresh-roster">
       <p class="result-detail">{{ errRefresh }}</p>
       <button
         type="button"
@@ -230,10 +198,7 @@
         </thead>
         <tbody>
           @for (row of studentRows(); track row.id) {
-            <tr
-              class="table-row"
-              [attr.data-testid]="'enrollment-' + row.id"
-            >
+            <tr class="table-row" [attr.data-testid]="'enrollment-' + row.id">
               <td class="table-td table-td--num">{{ row.number }}</td>
               <td class="table-td table-td--name">{{ row.name }}</td>
               <td class="table-td table-td--email">{{ row.email }}</td>
@@ -247,6 +212,10 @@
                 >
                   Revisar examen
                 </a>
+                <app-remove-action label="Quitar" title="¿Quitar de esta nómina?"
+                  description="Se eliminará solo la inscripción de este paralelo. Se conservarán sus demás inscripciones."
+                  [subject]="row.name + ' · ' + row.email"
+                  [disabled]="store.import().type === 'uploading'" [request]="row.remove" />
               </td>
             </tr>
           }

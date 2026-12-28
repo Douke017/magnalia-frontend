@@ -34,6 +34,27 @@ h2:focus-visible {
   align-items: center;
   gap: 0.5rem 0.75rem;
 }
+.assessment__evidence {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  gap: 0 0.9rem;
+}
+.assessment__evidence .section-nav__button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--burgundy-pro);
+  font-size: inherit;
+  min-height: 42px;
+}
+.assessment__evidence .section-nav__button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 480px) {
+  .assessment__evidence span {
+    flex: 1 0 100%;
+  }
+}
 .assessment__summary {
   background: var(--surface-subtle);
   padding: 0.75rem;
@@ -89,4 +110,29 @@ h2:focus-visible {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
+}
+
+.assessment h2 {
+  font: 700 1.18rem/1.3 var(--font-serif);
+}
+.assessment summary {
+  color: var(--burgundy-pro);
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 8px 0;
+}
+.assessment__items {
+  margin-top: 3px;
+}
+.assessment__item p {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+.assessment__item-header {
+  gap: 6px 10px;
+}
+.assessment__points {
+  font-size: 0.84rem;
+  margin-left: auto;
 }

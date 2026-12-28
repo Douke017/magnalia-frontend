@@ -475,12 +475,14 @@ export class ReferencePanelComponent {
           }
         },
         error: (error: unknown) => {
-          if (readHttpError(error).status === 401) {
+          const { status, code, message } = readHttpError(error);
+          if (status === 401) {
             this.auth.redirectOnUnauthorized();
             return;
           }
-          const { status, code } = readHttpError(error);
-          if (status === 400) {
+          if (code === 'CONFLICTO_ACADEMICO') {
+            this.message.set(message ?? 'Revisa el semestre del paralelo antes de guardar.');
+          } else if (status === 400) {
             this.message.set('Revisa el puntaje máximo ingresado.');
           } else if (code === 'REFERENCIA_NO_DISPONIBLE' || code === 'CLAVE_REUTILIZADA') {
             if (code === 'CLAVE_REUTILIZADA') this.attempt = undefined;

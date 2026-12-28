@@ -1,33 +1,99 @@
-:host,
-.field {
-  display: grid;
-  gap: 0.375rem;
-  min-inline-size: 0;
-}
 :host {
-  gap: 0.75rem;
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.modes {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  font-size: 0.75rem;
+}
+.modes button:last-child {
+  justify-self: end;
+}
+.modes .latex-mode {
+  padding: 0 12px;
+}
+.modes .latex-mode[aria-pressed='true'] {
+  background: var(--burgundy-pro);
+  color: white;
+  opacity: 1;
 }
 .preview {
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 0.4rem;
-  padding: 0.65rem;
+  overflow-x: auto;
+  min-height: 62px;
+  padding: 16px 10px;
+  white-space: nowrap;
+  font:
+    1.55rem Georgia,
+    serif;
+  text-align: center;
+  background: white;
+  border-radius: 10px;
+  scroll-padding: 12px;
 }
-.controls {
+.preview:empty {
+  display: none;
+}
+.row,
+.keys {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  align-items: end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
-button,
-input,
-select {
-  background: var(--surface);
+button {
+  border: 0;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--burgundy-pro);
+  border-radius: 8px;
+  min-height: 40px;
+  min-width: 40px;
+}
+button[aria-pressed='true'],
+button:hover {
+  background: var(--burgundy-tint-strong);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+textarea {
+  resize: vertical;
+  min-width: 0;
+  width: 100%;
+  font: 1rem/1.4 monospace;
+  padding: 6px;
   border: 1px solid var(--rule-strong);
-  border-radius: 0.4rem;
+  border-radius: 8px;
+}
+.keys {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.keys button {
+  min-width: 0;
+  background: white;
   color: var(--ink);
-  font: inherit;
-  max-inline-size: 100%;
-  min-block-size: 44px;
-  padding-inline: 0.55rem;
+  font:
+    1.2rem Georgia,
+    serif;
+  border: 1px solid var(--rule);
+}
+.keys button:nth-child(-n + 2) {
+  grid-column: span 3;
+  font: 600 0.85rem system-ui;
+}
+.keys button[aria-pressed='true'],
+.keys button:active {
+  background: var(--burgundy-pro);
+  color: white;
 }

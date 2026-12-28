@@ -248,7 +248,7 @@ export type EjercicioReferencia = {
 };
 
 export type IncidenciaProceso = {
-    codigo: 'DEPENDENCIA_TEMPORAL' | 'LECTURA_DUDOSA' | 'REFERENCIA_INCOMPLETA' | 'RESULTADO_INVALIDO' | 'COMPILACION_FALLIDA';
+    codigo: 'DEPENDENCIA_TEMPORAL' | 'SEMESTRE_NO_VIGENTE' | 'PROVEEDOR_NO_DISPONIBLE' | 'ERROR_INTERNO' | 'LECTURA_DUDOSA' | 'REFERENCIA_INCOMPLETA' | 'RESULTADO_INVALIDO' | 'COMPILACION_FALLIDA';
     mensaje: string;
     reintentable: boolean;
 };
@@ -276,7 +276,7 @@ export type ErrorValidacionReferencia = {
 export type ConflictoConfirmacionReferencia = {
     statusCode: 409;
     message: string;
-    codigo: 'REFERENCIA_VERSION_OBSOLETA' | 'REFERENCIA_NO_DISPONIBLE' | 'CLAVE_REUTILIZADA';
+    codigo: 'REFERENCIA_VERSION_OBSOLETA' | 'REFERENCIA_NO_DISPONIBLE' | 'CLAVE_REUTILIZADA' | 'CONFLICTO_ACADEMICO';
     referenciaVersion?: string;
 };
 
@@ -322,9 +322,13 @@ export type EventoCuadernilloExamen = {
     cambio: 'recepcion' | 'avance' | 'estado' | 'informe';
 };
 
-export type EstadoCuadernillo = 'EN_COLA' | 'TRANSCRIBIENDO' | 'ESPERA_REFERENCIA' | 'REQUIERE_REVISION' | 'COMPARANDO' | 'GENERANDO_PDF' | 'LISTO' | 'FALLIDO';
+export type EstadoCuadernillo = 'EN_COLA' | 'TRANSCRIBIENDO' | 'ESPERA_REFERENCIA' | 'ESPERA_RUBRICA' | 'REQUIERE_REVISION' | 'COMPARANDO' | 'GENERANDO_PDF' | 'LISTO' | 'FALLIDO';
 
 export type CuadernilloFase1 = {
+    /**
+     * Disponible al listar. Se vuelve a comprobar al eliminar.
+     */
+    puedeEliminar?: boolean;
     id: string;
     inscripcionId: string;
     version: number;
@@ -344,6 +348,12 @@ export type PaginaRecibida = {
 };
 
 export type PasoTranscrito = {
+    /**
+     * Presente solo si se admite corrección docente.
+     */
+    pasoId?: string;
+    ejercicioId?: string | null;
+    corregido?: boolean;
     ejercicio: string;
     pagina: number;
     paso: number;
@@ -360,11 +370,19 @@ export type ObservacionFase1 = {
 };
 
 export type DetalleCuadernilloFase1 = {
+    /**
+     * Disponible al listar. Se vuelve a comprobar al eliminar.
+     */
+    puedeEliminar?: boolean;
     id: string;
     inscripcionId: string;
     version: number;
     estado: EstadoCuadernillo;
     actualizadoEn: string;
+    /**
+     * Permite revisar un ejercicio aun si no hay pasos transcritos.
+     */
+    puedeCorregir?: boolean;
     hojasCompletas: boolean;
     valoracionPorResultado: {
         referenciaVersion: string;
@@ -378,6 +396,7 @@ export type DetalleCuadernilloFase1 = {
             resultadoEsperado: string | null;
             resultadoLeido: string | null;
             puntajeMaximo: number | null;
+            revisadoPorDocente?: boolean;
             puntos: number | null;
             evidencia: {
                 pagina: number;
@@ -405,6 +424,28 @@ export type DetalleCuadernilloFase1 = {
     puntajeMaximo: number | null;
     incidencia: Array<IncidenciaProceso>;
     informeDisponible: boolean;
+};
+
+export type ExpresionCorregida = {
+    pasoId: string;
+    latex: string;
+};
+
+export type PuntajeCorreccion = {
+    ejercicioId: string;
+    puntos: number;
+};
+
+export type CorreccionLectura = {
+    actualizadoEnBase: string;
+    /**
+     * Solo la expresión de un paso existente. Conserva su ejercicio original.
+     */
+    lectura?: ExpresionCorregida;
+    /**
+     * Puntaje de un ejercicio. Puede registrarse sin una lectura.
+     */
+    puntaje?: PuntajeCorreccion;
 };
 
 export type AuthControllerIniciarGoogleData = {
@@ -738,6 +779,50 @@ export type EliminarElementoFase1Responses = {
 };
 
 export type EliminarElementoFase1Response = EliminarElementoFase1Responses[keyof EliminarElementoFase1Responses];
+
+export type EliminarInscripcionFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        inscripcionId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/nomina/{inscripcionId}';
+};
+
+export type EliminarInscripcionFase1Errors = {
+    /**
+     * Solicitud inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente o vencida.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno.
+     */
+    404: ErrorFase1;
+    /**
+     * Semestre inactivo o inscripción con cuadernillos.
+     */
+    409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type EliminarInscripcionFase1Error = EliminarInscripcionFase1Errors[keyof EliminarInscripcionFase1Errors];
+
+export type EliminarInscripcionFase1Responses = {
+    /**
+     * Inscripción retirada. Se conserva la persona.
+     */
+    204: void;
+};
+
+export type EliminarInscripcionFase1Response = EliminarInscripcionFase1Responses[keyof EliminarInscripcionFase1Responses];
 
 export type ListarNominaFase1Data = {
     body?: never;
@@ -1354,6 +1439,49 @@ export type RecibirCuadernilloFase1Responses = {
 
 export type RecibirCuadernilloFase1Response = RecibirCuadernilloFase1Responses[keyof RecibirCuadernilloFase1Responses];
 
+export type EliminarCuadernilloFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+        examenId: string;
+        cuadernilloId: string;
+    };
+    query: {
+        actualizadoEnBase: string;
+    };
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}';
+};
+
+export type EliminarCuadernilloFase1Errors = {
+    /**
+     * Solicitud inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente o vencida.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno.
+     */
+    404: ErrorFase1;
+    /**
+     * Versión desactualizada o cuadernillo protegido.
+     */
+    409: ErrorFase1;
+};
+
+export type EliminarCuadernilloFase1Error = EliminarCuadernilloFase1Errors[keyof EliminarCuadernilloFase1Errors];
+
+export type EliminarCuadernilloFase1Responses = {
+    /**
+     * Cuadernillo eliminado y archivos privados programados para limpieza.
+     */
+    204: void;
+};
+
+export type EliminarCuadernilloFase1Response = EliminarCuadernilloFase1Responses[keyof EliminarCuadernilloFase1Responses];
+
 export type ObtenerCuadernilloFase1Data = {
     body?: never;
     path: {
@@ -1432,6 +1560,51 @@ export type LeerPaginaFase1Responses = {
 };
 
 export type LeerPaginaFase1Response = LeerPaginaFase1Responses[keyof LeerPaginaFase1Responses];
+
+export type CorregirLecturaCuadernilloData = {
+    body: CorreccionLectura;
+    path: {
+        id: string;
+        examenId: string;
+        cuadernilloId: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/examenes/{examenId}/cuadernillos/{cuadernilloId}/correcciones';
+};
+
+export type CorregirLecturaCuadernilloErrors = {
+    /**
+     * Entrada, UUID o asociación inválida.
+     */
+    400: ErrorFase1;
+    /**
+     * Sesión ausente, vencida o revocada.
+     */
+    401: ErrorFase1;
+    /**
+     * Recurso inexistente o ajeno, con la misma respuesta.
+     */
+    404: ErrorFase1;
+    /**
+     * Conflicto de negocio, de versión o etapa.
+     */
+    409: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type CorregirLecturaCuadernilloError = CorregirLecturaCuadernilloErrors[keyof CorregirLecturaCuadernilloErrors];
+
+export type CorregirLecturaCuadernilloResponses = {
+    /**
+     * Respuesta exitosa.
+     */
+    202: CuadernilloFase1;
+};
+
+export type CorregirLecturaCuadernilloResponse = CorregirLecturaCuadernilloResponses[keyof CorregirLecturaCuadernilloResponses];
 
 export type ReintentarCuadernilloFase1Data = {
     body?: never;

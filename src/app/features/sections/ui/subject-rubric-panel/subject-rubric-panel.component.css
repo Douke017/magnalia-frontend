@@ -97,7 +97,26 @@
 }
 
 .rubric-card__textarea {
-  resize: vertical;
+  resize: none;
+  overflow: hidden;
+}
+.rubric-card__grow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rubric-card__grow > * {
+  grid-area: 1/1;
+  min-width: 0;
+  font: 400 1rem/1.5 var(--font-sans);
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.rubric-card__grow > span {
+  visibility: hidden;
+  pointer-events: none;
+  border: 1.5px solid transparent;
 }
 
 .rubric-panel__validation {
@@ -158,10 +177,4 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-}
-
-@media (min-width: 680px) {
-  .rubric-card__row {
-    grid-template-columns: 180px 1fr;
-  }
 }

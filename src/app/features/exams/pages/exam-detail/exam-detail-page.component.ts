@@ -1,3 +1,7 @@
+import { DockTabsDirective } from '../../../../shared/ui/dock-tabs.directive';
+import { NavIconComponent } from '../../../../shared/ui/nav-icon.component';
+import { RemoveActionComponent } from '../../../../shared/ui/remove-action.component';
+import type { Observable } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -5,6 +9,8 @@ import {
   DestroyRef,
   ElementRef,
   OnInit,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -25,11 +31,16 @@ import {
 import { ExamDetailStore } from '../../data-access/exam-detail.store';
 import { ReferencePanelComponent } from '../../ui/reference-panel/reference-panel.component';
 import { ExamStatementDialogComponent } from '../../ui/exam-statement-dialog.component';
-import { BookletCapturePanelComponent, type LocalProgress } from '../../ui/booklet-capture-panel/booklet-capture-panel.component';
+import {
+  BookletCapturePanelComponent,
+  type LocalProgress,
+} from '../../ui/booklet-capture-panel/booklet-capture-panel.component';
 
 type ExamDetailTab = 'referencia' | 'captura' | 'cuadernillos';
 
 interface BookletListItem {
+  readonly updatedAt: string;
+  readonly remove: (() => Observable<void>) | null;
   readonly id: string;
   readonly studentName: string;
   readonly studentEmail: string;
@@ -41,6 +52,9 @@ interface BookletListItem {
 @Component({
   selector: 'app-exam-detail-page',
   imports: [
+    RemoveActionComponent,
+    NavIconComponent,
+    DockTabsDirective,
     ProcessingProgressComponent,
     RouterLink,
     QueryStateComponent,
@@ -59,8 +73,7 @@ export class ExamDetailPageComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ExamDetailStore);
   protected readonly formatProcessingIssue = formatProcessingIssue;
-  private readonly statementButton =
-    viewChild<ElementRef<HTMLButtonElement>>('statementButton');
+  private readonly statementButton = viewChild<ElementRef<HTMLButtonElement>>('statementButton');
 
   protected readonly sectionId = signal('');
   protected readonly examId = signal('');
@@ -73,11 +86,7 @@ export class ExamDetailPageComponent implements OnInit {
     examId: this.examId(),
   }));
 
-  protected readonly linkExams = computed(() => [
-    '/paralelos',
-    this.sectionId(),
-    'examenes',
-  ]);
+  protected readonly linkExams = computed(() => ['/paralelos', this.sectionId(), 'examenes']);
 
   protected readonly queryExams = computed(() => {
     const id = this.enrollmentId();
@@ -97,12 +106,8 @@ export class ExamDetailPageComponent implements OnInit {
     if (state.type !== 'loaded' || state.exam.estadoReferencia !== 'LISTA') {
       return [];
     }
-    const parentKeys = new Set(
-      state.exam.referencia.map(({ clavePadre }) => clavePadre),
-    );
-    return state.exam.referencia.filter(
-      (exercise) => !parentKeys.has(exercise.claveEjercicio),
-    );
+    const parentKeys = new Set(state.exam.referencia.map(({ clavePadre }) => clavePadre));
+    return state.exam.referencia.filter((exercise) => !parentKeys.has(exercise.claveEjercicio));
   });
 
   protected readonly missingWeightsCount = computed(
@@ -134,8 +139,7 @@ export class ExamDetailPageComponent implements OnInit {
     const scoreables = this.scoreableExercises();
     if (examMax !== null && scoreables.length > 0) {
       const assignedTotalCents = scoreables.reduce(
-        (sum, ex) =>
-          sum + Math.round((ex.criterioResultado?.puntajeMaximo ?? 0) * 100),
+        (sum, ex) => sum + Math.round((ex.criterioResultado?.puntajeMaximo ?? 0) * 100),
         0,
       );
       const examMaxCents = Math.round(examMax * 100);
@@ -159,6 +163,8 @@ export class ExamDetailPageComponent implements OnInit {
       const meta = BOOKLET_STATUS_DISPLAY[item.estado];
       return {
         id: item.id,
+        updatedAt:item.actualizadoEn,
+        remove: item.puedeEliminar && student ? () => this.store.removeBooklet(item.id,item.actualizadoEn) : null,
         studentName: student?.nombre ?? 'Estudiante inscrito',
         studentEmail: student?.correo ?? '',
         statusLabel: meta.label,
@@ -175,9 +181,7 @@ export class ExamDetailPageComponent implements OnInit {
           sectionId: params.get('id') ?? '',
           examId: params.get('examenId') ?? '',
         })),
-        distinctUntilChanged(
-          (a, b) => a.sectionId === b.sectionId && a.examId === b.examId,
-        ),
+        distinctUntilChanged((a, b) => a.sectionId === b.sectionId && a.examId === b.examId),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ sectionId, examId }) => {
@@ -201,8 +205,13 @@ export class ExamDetailPageComponent implements OnInit {
       });
   }
 
+  private readonly renderInjector = inject(Injector);
   protected selectTab(tab: ExamDetailTab): void {
     this.activeTab.set(tab);
+    afterNextRender(
+      () => this.document.getElementById('panel-exam-' + tab)?.scrollIntoView?.({ block: 'start' }),
+      { injector: this.renderInjector },
+    );
   }
 
   protected onTabKeydown(event: KeyboardEvent): void {
@@ -211,9 +220,12 @@ export class ExamDetailPageComponent implements OnInit {
     if (currentIndex === -1) return;
 
     let nextIndex = -1;
-    if (event.key === 'ArrowRight') {
+    if (event.key === 'ArrowRight' || (window.innerWidth >= 1024 && event.key === 'ArrowDown')) {
       nextIndex = (currentIndex + 1) % order.length;
-    } else if (event.key === 'ArrowLeft') {
+    } else if (
+      event.key === 'ArrowLeft' ||
+      (window.innerWidth >= 1024 && event.key === 'ArrowUp')
+    ) {
       nextIndex = (currentIndex - 1 + order.length) % order.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;

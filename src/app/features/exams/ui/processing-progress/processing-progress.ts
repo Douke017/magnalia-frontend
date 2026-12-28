@@ -89,6 +89,8 @@ export function bookletProgress(
       return frame(2, 50 + 25 * fraction(elapsed, 100), 'Avance estimado', true);
     case 'ESPERA_REFERENCIA':
       return frame(2, 75, 'En espera de la solución de referencia');
+    case 'ESPERA_RUBRICA':
+      return frame(2, 75, 'En espera de la rúbrica');
     case 'COMPARANDO':
       return frame(3, 75 + 20 * fraction(elapsed, 50), 'Avance estimado', true);
     case 'GENERANDO_PDF':

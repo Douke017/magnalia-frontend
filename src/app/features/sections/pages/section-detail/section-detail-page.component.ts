@@ -3,6 +3,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   OnInit,
   effect,
   inject,
@@ -40,6 +42,7 @@ import {
 export class SectionDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   protected readonly store = inject(SectionDetailStore);
   protected readonly rubricStore = inject(SubjectRubricStore);
@@ -51,6 +54,9 @@ export class SectionDetailPageComponent implements OnInit {
         const sectionId = state.section.id;
         untracked(() => {
           this.rubricStore.load(sectionId);
+          if (this.route.snapshot?.fragment === 'seccion-rubrica') {
+            afterNextRender(() => this.focusSection('seccion-rubrica'), { injector: this.injector });
+          }
         });
       }
     });
@@ -78,6 +84,10 @@ export class SectionDetailPageComponent implements OnInit {
 
   protected goToSection(event: Event, sectionId: string): void {
     event.preventDefault();
+    this.focusSection(sectionId);
+  }
+
+  private focusSection(sectionId: string): void {
     const target = this.document.getElementById(sectionId);
     if (target) {
       target.focus();

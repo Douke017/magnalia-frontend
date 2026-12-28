@@ -144,7 +144,10 @@ describe('TeacherLayoutComponent', () => {
       '[data-testid="btn-back"]',
     ) as HTMLAnchorElement | null;
     expect(backLink).not.toBeNull();
-    expect(backLink?.textContent).toContain('Mis paralelos');
+    expect(backLink?.textContent).toContain('Mis asignaturas');
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-mobile-menu"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-back-assignments"]').getAttribute('href')).toBe('/paralelos');
+    expect(fixture.nativeElement.querySelector('.work-nav a[aria-current="page"]').textContent).toContain('Mi paralelo');
     expect(
       fixture.nativeElement.querySelector('[data-testid="detail-subject"]')
         ?.textContent,

@@ -31,7 +31,7 @@ import { NotificationStore } from '../../core/notifications/notification.store';
       position: fixed;
       z-index: 80;
       right: 1rem;
-      bottom: max(1rem, env(safe-area-inset-bottom));
+      bottom: calc(var(--nav-bottom, 0px) + 0.8rem);
       display: flex;
       align-items: center;
       gap: 0.35rem;
