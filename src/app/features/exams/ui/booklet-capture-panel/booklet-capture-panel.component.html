@@ -380,15 +380,22 @@
         </div>
       }
 
-      <p class="capture-panel__guide" id="capture-privacy">
-        La detección automática puede omitir datos. Revisa cada copia y usa «Editar» para ocultar
-        los que sigan visibles. Al enviar, confirmas que están todas las hojas del estudiante
-        seleccionado, que los datos personales están ocultos y que los cálculos se leen.
-      </p>
+      @if (pageList.length) {
+        <app-booklet-privacy
+          [pages]="pageList"
+          [busy]="busy()"
+          [canReview]="headersReady() && !!chosen() && !searching()"
+          [confirmed]="privacyConfirmed()"
+          (confirmedChange)="privacyConfirmed.set($event)"
+          (inspect)="inspect($event)"
+          (edit)="edit($event)"
+          (headerStatus)="headerStatus($event.key, $event.url, $event.state)"
+        />
+      }
       <div class="capture-panel__pie">
         <button
           type="button"
-          aria-describedby="capture-privacy"
+          [attr.aria-describedby]="pageList.length ? 'capture-privacy' : null"
           (click)="submitBooklet()"
           class="capture-panel__btn-primary"
           [disabled]="submissionBlocked()"

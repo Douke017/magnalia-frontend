@@ -87,7 +87,10 @@ export class TranscriptionPanelComponent {
     }
 
     for (const step of this.steps()) {
-      entry(transcriptionKey(step.ejercicio), step.ejercicio).steps.push(step);
+      const key = step.pasoId && step.ejercicioId === null
+        ? UNIDENTIFIED
+        : transcriptionKey(step.ejercicio);
+      entry(key, key === UNIDENTIFIED ? 'Sin identificar' : step.ejercicio).steps.push(step);
     }
 
     const groups = new Map<string, ExerciseGroup>();

@@ -1,0 +1,56 @@
+<section class="privacy" aria-labelledby="privacy-title">
+  <h3 id="privacy-title">Revisar encabezados</h3>
+  <p id="capture-privacy">
+    Revisa también el resto de cada hoja. Usa «Editar» para ocultar nombres y otros datos
+    personales.
+  </p>
+  <div class="privacy__grid">
+    @for (page of pages(); track page.key; let idx = $index) {
+      @if (page.previewUrl; as url) {
+        <div class="privacy__page">
+          <button
+            type="button"
+            class="privacy__header"
+            [attr.aria-label]="'Ver hoja completa ' + (idx + 1)"
+            [disabled]="busy()"
+            (click)="inspect.emit(idx)"
+          >
+            <img
+              [src]="url"
+              alt=""
+              #headerImage
+              (load)="headerStatus.emit({ key: page.key, url: headerImage.src, state: 'loaded' })"
+              (error)="headerStatus.emit({ key: page.key, url: headerImage.src, state: 'failed' })"
+            />
+          </button>
+          <div class="privacy__actions">
+            <span>Hoja {{ idx + 1 }}</span>
+            <button
+              type="button"
+              [disabled]="busy()"
+              class="edit"
+              [attr.aria-label]="'Editar datos visibles de la hoja ' + (idx + 1)"
+              (click)="edit.emit(idx)"
+            >
+              Editar
+            </button>
+          </div>
+          @if (page.headerState === 'failed') {
+            <p class="error" role="alert">No se ve la copia. Edita o sustituye esta hoja.</p>
+          }
+        </div>
+      }
+    }
+  </div>
+  <label class="privacy__confirm">
+    <input
+      #privacy
+      type="checkbox"
+      data-testid="privacy-review"
+      [checked]="confirmed()"
+      [disabled]="busy() || !canReview()"
+      (change)="confirmedChange.emit(privacy.checked)"
+    />
+    Revisé todas las hojas. Los cálculos se leen y no quedan datos personales visibles.
+  </label>
+</section>

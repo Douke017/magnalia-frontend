@@ -53,6 +53,21 @@ async function awaitSignatureRead(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+function reviewHeaders(fixture: {nativeElement: HTMLElement; detectChanges: () => void}) {
+  const root = fixture.nativeElement;
+  const check = root.querySelector<HTMLInputElement>('[data-testid="privacy-review"]')!;
+  expect(check.checked).toBe(false);
+  const headers = root.querySelectorAll<HTMLImageElement>('.privacy__header img');
+  const thumbnails = root.querySelectorAll<HTMLImageElement>('.capture-panel__thumbnail');
+  expect(headers.length).toBeGreaterThan(0);
+  expect([...headers].map(h => h.src)).toEqual([...thumbnails].map(h => h.src));
+  for (const img of headers) img.dispatchEvent(new Event('load'));
+  fixture.detectChanges();
+  expect(check.disabled).toBe(false);
+  check.click();
+  fixture.detectChanges();
+}
+
 function chooseStudent(fixture:{nativeElement:HTMLElement;detectChanges:()=>void},name:string){
   const root=fixture.nativeElement;
   const input=root.querySelector<HTMLInputElement>('[data-testid="select-student-booklet"]')!;
@@ -203,6 +218,13 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
     expect(select().value).toBe('Estudiante A');
 
+    const header = page.querySelector<HTMLImageElement>('.privacy__header img')!;
+    header.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(page.querySelector<HTMLInputElement>('[data-testid="privacy-review"]')?.disabled).toBe(true);
+    send();
+    httpTesting.expectNone({method:'POST',url:bookletUrl});
+    reviewHeaders(fixture);
     send();
     const firstPost = httpTesting.expectOne({ method: 'POST', url: bookletUrl });
     const firstBody = firstPost.request.body as FormData;
@@ -243,6 +265,8 @@ describe('ExamDetailPageComponent', () => {
     const secondPhoto = createPng('hoja-b.png');
     await attach(secondPhoto);
     chooseStudent(fixture,otherStudent.nombre);
+    expect(button('Confirmar y enviar').disabled).toBe(true);
+    reviewHeaders(fixture);
     send();
     const secondPost = httpTesting.expectOne({ method: 'POST', url: bookletUrl });
     const secondBody = secondPost.request.body as FormData;
@@ -354,7 +378,8 @@ describe('ExamDetailPageComponent', () => {
     ).click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('.capture-panel__integrity input')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="btn-submit-booklet"]').disabled).toBe(true);
+    reviewHeaders(fixture);
     expect(fixture.nativeElement.querySelector('#capture-privacy')?.textContent).toContain('datos personales');
     httpTesting.expectNone({ method: 'POST', url: '/api/paralelos/' + SECTION_ID + '/examenes/' + EXAM_ID + '/cuadernillos' });
     fixture.nativeElement.querySelector('[data-testid="btn-submit-booklet"]').click();
@@ -799,6 +824,7 @@ describe('ExamDetailPageComponent', () => {
     expect(notice).toContain('falso.jpg');
     expect(notice).toContain('8 MiB');
     chooseStudent(fixture,'Ana Pérez');
+    reviewHeaders(fixture);
 
     const form = fixture.nativeElement.querySelector(
       '[data-testid="form-capture-booklet"]',
@@ -829,6 +855,8 @@ describe('ExamDetailPageComponent', () => {
     ).click();
     fixture.detectChanges();
 
+    expect(form.querySelector<HTMLButtonElement>('[data-testid="btn-submit-booklet"]')!.disabled).toBe(true);
+    reviewHeaders(fixture);
     form.querySelector<HTMLButtonElement>('[data-testid="btn-submit-booklet"]')!.click();
     fixture.detectChanges();
 

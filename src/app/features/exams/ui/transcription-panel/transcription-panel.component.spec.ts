@@ -157,6 +157,22 @@ describe('TranscriptionPanelComponent', () => {
     ).toEqual(['x=3', 'x=4']);
   });
 
+  it('keeps a repeated number without a link out of the closed exercise', () => {
+    const fixture = TestBed.createComponent(TranscriptionPanelComponent);
+    fixture.componentRef.setInput('steps', [
+      { pasoId: 'a', ejercicioId: 'two', ejercicio: '2', paso: 1, pagina: 1, latex: 'a', lectura: 'LEGIBLE' },
+      { pasoId: 'b', ejercicioId: null, ejercicio: '2', paso: 2, pagina: 3, latex: 'b', lectura: 'LEGIBLE' },
+    ]);
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement;
+    const groups = Array.from(panel.querySelectorAll('.exercise'));
+    expect(groups).toHaveLength(2);
+    const unknown = groups.find(group => group.querySelector('h3')?.textContent === 'Sin identificar');
+    expect(unknown?.querySelector('math')?.textContent).toBe('b');
+    expect(unknown?.textContent).toContain('2 · Paso 2');
+    expect(panel.textContent).not.toContain('asignar los pasos');
+  });
+
   it('groups orphan labels and unidentified fragments under one notice', () => {
     const fixture = TestBed.createComponent(TranscriptionPanelComponent);
     fixture.componentRef.setInput(

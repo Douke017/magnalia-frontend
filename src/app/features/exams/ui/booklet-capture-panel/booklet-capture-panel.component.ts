@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   inject,
+  linkedSignal,
   computed,
   effect,
   input,
@@ -23,6 +24,7 @@ import {
   ImagePreprocessingService,
   type ProtectedPage,
 } from '../../data-access/image-preprocessing.service';
+import { BookletPrivacyComponent } from './booklet-privacy.component';
 import { PageReviewComponent } from './page-review.component';
 import {
   type BookletUploadPayload,
@@ -48,6 +50,7 @@ interface DraftPage {
   readonly failed?: boolean;
   readonly sizeText: string;
   readonly previewUrl: string | null;
+  readonly headerState?: 'loaded' | 'failed';
 }
 
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff] as const;
@@ -79,7 +82,12 @@ async function isValidJpegOrPng(file: File): Promise<boolean> {
 
 @Component({
   selector: 'app-booklet-capture-panel',
-  imports: [QueryStateComponent, BookletCameraComponent, PageReviewComponent],
+  imports: [
+    QueryStateComponent,
+    BookletCameraComponent,
+    PageReviewComponent,
+    BookletPrivacyComponent,
+  ],
   templateUrl: './booklet-capture-panel.component.html',
   styleUrl: './booklet-capture-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -142,11 +150,20 @@ export class BookletCapturePanelComponent {
       busy: this.validatingPhotos(),
     };
   });
+  protected readonly headersReady = computed(
+    () => this.pages().length > 0 && this.pages().every((p) => p.headerState === 'loaded'),
+  );
+  protected readonly privacyConfirmed = linkedSignal({
+    source: () => ({ pages: this.pages(), enrollment: this.selection()?.id }),
+    computation: () => false,
+  });
   protected readonly canConfirm = computed(() => {
     const { ready, total } = this.progress();
     return (
       total > 0 &&
       ready === total &&
+      this.headersReady() &&
+      this.privacyConfirmed() &&
       !this.busy() &&
       !this.searching() &&
       !!this.chosen() &&
@@ -433,6 +450,7 @@ export class BookletCapturePanelComponent {
       ...previous,
       prepared,
       failed: false,
+      headerState: undefined,
       identity: prepared.identity,
       sizeText: formatBinarySize(prepared.file.size),
       previewUrl,
@@ -453,6 +471,13 @@ export class BookletCapturePanelComponent {
     } finally {
       if (!signal.aborted) this.validatingPhotos.set(false);
     }
+  }
+
+  protected headerStatus(key: string, url: string, state: 'loaded' | 'failed'): void {
+    const pages = this.pages();
+    const page = pages.find((p) => p.key === key && p.previewUrl === url);
+    if (!page || page.headerState === state) return;
+    this.pages.set(pages.map((p) => (p === page ? { ...p, headerState: state } : p)));
   }
 
   protected inspect(index: number): void {
