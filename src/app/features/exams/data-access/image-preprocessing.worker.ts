@@ -17,6 +17,7 @@ interface Kernel {
     contrast: number,
     ...corners: number[]
   ) => number;
+  enhance: (w: number, h: number) => void;
   redact: (w: number, h: number, x: number, y: number, x1: number, y1: number) => void;
 }
 
@@ -72,6 +73,9 @@ async function processPhoto({ job, wasmUrl }: ImageRequest): Promise<ProcessedPh
     canvas.width = width;
     canvas.height = height;
   } else {
+    // Preserve the exact OCR input. Apply the visual correction only to the
+    // outgoing copy and always paint privacy masks last.
+    if (job.contrast) wasm.enhance(w, h);
     for (const r of job.masks) {
       if (!(
         0 <= r.left &&
@@ -99,7 +103,9 @@ async function processPhoto({ job, wasmUrl }: ImageRequest): Promise<ProcessedPh
   );
   ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
   const blob = await canvas.convertToBlob(
-    job.kind === 'prepare' ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.95 },
+    job.kind === 'prepare'
+      ? { type: 'image/png' }
+      : { type: 'image/jpeg', quality: job.contrast ? 0.88 : 0.95 },
   );
   return { blob, width, height };
 }

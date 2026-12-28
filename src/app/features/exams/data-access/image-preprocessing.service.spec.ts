@@ -52,6 +52,36 @@ describe('Preparación local de hojas', () => {
     expect(validCorners([fullPage[1], fullPage[0], fullPage[2], fullPage[3]])).toBe(false);
     expect(() => outputSize(960, 1280, [])).toThrow();
   });
+  it.each([true, false])(
+    'conserva las zonas y la opción de contraste (%s) al preparar la copia final',
+    async (contrast) => {
+      const service = TestBed.inject(ImagePreprocessingService);
+      const signal = new AbortController().signal;
+      const image = { blob: new Blob(), width: 960, height: 1280 };
+      // Stop at the worker boundary. A failed correction must never return the input.
+      const process = vi.spyOn(service, 'process').mockRejectedValue(new Error('Worker'));
+      try {
+        await expect(
+          service.protect(
+            image,
+            {
+              geometry: { corners: null, turn: 0, contrast },
+              identity: { kind: 'unread' },
+              masks: [region],
+            },
+            1,
+            signal,
+          ),
+        ).rejects.toThrow('Worker');
+        expect(process).toHaveBeenCalledExactlyOnceWith(
+          { kind: 'protect', blob: image.blob, masks: [region], contrast },
+          signal,
+        );
+      } finally {
+        process.mockRestore();
+      }
+    },
+  );
   it('descarta un resultado tardío y termina el worker al cancelar', async () => {
     const terminate = vi.fn();
     class TestWorker {
@@ -62,7 +92,7 @@ describe('Preparación local de hojas', () => {
     try {
       const controller = new AbortController();
       const pending = TestBed.inject(ImagePreprocessingService).process(
-        { kind: 'protect', blob: new Blob(), masks: [] },
+        { kind: 'protect', blob: new Blob(), masks: [], contrast: true },
         controller.signal,
       );
       controller.abort();

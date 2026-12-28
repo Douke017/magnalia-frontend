@@ -125,3 +125,124 @@ pub extern "C" fn redact(w: usize, h: usize, x0: usize, y0: usize, x1: usize, y1
         }
     });
 }
+
+// Run after OCR and before redaction. This changes only the outgoing copy;
+// the geometry and the image on which name detection depends stay the same.
+#[no_mangle]
+pub extern "C" fn enhance(w: usize, h: usize) {
+    BUFFER.with_borrow_mut(|buf| {
+        let pixels = &mut buf[..w * h * 4];
+        let lum: Vec<u8> = pixels
+            .chunks_exact(4)
+            .map(|p| ((77 * p[0] as u32 + 150 * p[1] as u32 + 29 * p[2] as u32 + 128) >> 8) as u8)
+            .collect();
+        // A smaller tile follows folds more closely. Distribute any remainder
+        // over the whole image to avoid very narrow tiles at the margins.
+        let cols = w.div_ceil(24);
+        let rows = h.div_ceil(24);
+        let map = paper_map(&lum, w, h, cols, rows);
+        for y in 0..h {
+            let py = ((y as f32 + 0.5) * rows as f32 / h as f32 - 0.5).max(0.);
+            let (iy, fy) = (py as usize, py.fract());
+            for x in 0..w {
+                let px = ((x as f32 + 0.5) * cols as f32 / w as f32 - 0.5).max(0.);
+                let (ix, fx) = (px as usize, px.fract());
+                let row = |j: usize| {
+                    map[j * cols + ix] * (1. - fx) + map[j * cols + (ix + 1).min(cols - 1)] * fx
+                };
+                let base = row(iy) * (1. - fy) + row((iy + 1).min(rows - 1)) * fy;
+                let i = y * w + x;
+                let v = lum[i] as f32;
+                let delta = base - v;
+                // Lift the paper towards off-white, limiting amplification in
+                // deep shadows where the background estimate is unreliable.
+                let paper = base + (246. - base).clamp(0., (base - 88.).max(0.) * 1.55);
+                let gain = (paper / base.max(130.)).clamp(1., 1.19);
+                let factor = 0.85 + (gain - 0.85) * ((delta - 3.) / 43.).clamp(0., 1.);
+                let rgb = &mut pixels[i * 4..i * 4 + 3];
+                let high = rgb[0].max(rgb[1]).max(rgb[2]) as f32;
+                let low = rgb[0].min(rgb[1]).min(rgb[2]) as f32;
+                let chroma = high - low;
+                // Only soften weak, near-neutral, extended lines. Never
+                // replace a pixel with the background or threshold the page.
+                let ruling = if delta > 5.
+                    && delta < 93.
+                    && chroma < 44.
+                    && x >= 16
+                    && x + 16 < w
+                    && y >= 16
+                    && y + 16 < h
+                {
+                    line_support(&lum, i, 1, w).max(line_support(&lum, i, w, 1))
+                        * ((93. - delta) / 30.).clamp(0., 1.)
+                        * ((44. - chroma) / 21.).clamp(0., 1.)
+                } else {
+                    0.
+                };
+                let light = paper - delta * factor * (1. - 0.38 * ruling);
+                // One bounded shift for all channels preserves their differences.
+                let shift = (light - v).max(-low).min(255. - high).round() as i16;
+                for channel in rgb {
+                    *channel = (*channel as i16 + shift) as u8;
+                }
+            }
+        }
+    });
+}
+
+// Use the 85th percentile rather than the brightest reflection in a tile.
+fn paper_map(lum: &[u8], w: usize, h: usize, cols: usize, rows: usize) -> Vec<f32> {
+    let mut map = vec![0.; cols * rows];
+    for ty in 0..rows {
+        for tx in 0..cols {
+            let mut hist = [0usize; 256];
+            let (x0, x1) = (tx * w / cols, (tx + 1) * w / cols);
+            let (y0, y1) = (ty * h / rows, (ty + 1) * h / rows);
+            for y in y0..y1 {
+                for &v in &lum[y * w + x0..y * w + x1] {
+                    hist[v as usize] += 1;
+                }
+            }
+            let target = (x1 - x0) * (y1 - y0) * 15 / 100;
+            let mut n = 0;
+            for v in (0..256).rev() {
+                n += hist[v];
+                if n > target {
+                    map[ty * cols + tx] = v as f32;
+                    break;
+                }
+            }
+        }
+    }
+    map
+}
+
+// Check both sides over 32 pixels, allowing a one-pixel alignment error.
+// At least four samples are needed, so a mark ending here is insufficient.
+fn line_support(lum: &[u8], i: usize, along: usize, across: usize) -> f32 {
+    let ridge = |j: usize| {
+        lum[j - 3 * across]
+            .min(lum[j + 3 * across])
+            .saturating_sub(lum[j])
+    };
+    if ridge(i) < 6 {
+        return 0.;
+    }
+    let mut count = 0;
+    for j in [
+        i - 16 * along,
+        i - 10 * along,
+        i - 5 * along,
+        i + 5 * along,
+        i + 10 * along,
+        i + 16 * along,
+    ] {
+        if [j - across, j, j + across]
+            .into_iter()
+            .any(|q| ridge(q) >= 5 && lum[q].abs_diff(lum[i]) <= 24)
+        {
+            count += 1;
+        }
+    }
+    ((count as f32 - 3.5) / 2.).clamp(0., 1.)
+}

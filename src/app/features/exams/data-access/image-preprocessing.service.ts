@@ -71,7 +71,12 @@ export class ImagePreprocessingService {
     signal: AbortSignal,
   ): Promise<ProtectedPage> {
     const result = await this.process(
-      { kind: 'protect', blob: image.blob, masks: settings.masks },
+      {
+        kind: 'protect',
+        blob: image.blob,
+        masks: settings.masks,
+        contrast: settings.geometry.contrast,
+      },
       signal,
     );
     signal.throwIfAborted();

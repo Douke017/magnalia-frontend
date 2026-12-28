@@ -15,7 +15,7 @@ export interface Geometry {
 }
 export type ImageJob =
   | { kind: 'prepare'; blob: Blob; geometry: Geometry }
-  | { kind: 'protect'; blob: Blob; masks: readonly Mask[] };
+  | { kind: 'protect'; blob: Blob; masks: readonly Mask[]; contrast: boolean };
 export type ProcessedPhoto = { blob: Blob; width: number; height: number };
 export type ImageRequest = { id: number; job: ImageJob; wasmUrl: string };
 export type ImageResponse = { id: number; result: ProcessedPhoto | null };
