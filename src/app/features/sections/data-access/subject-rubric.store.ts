@@ -21,6 +21,7 @@ import { SectionsApiService } from './sections-api.service';
 import type {
   EditableRubricCriterion,
   RubricCriterionFieldPatch,
+  RubricHistory,
   SubjectRubric,
   SubjectRubricLoadState,
   SubjectRubricPreviewState,
@@ -119,6 +120,9 @@ export class SubjectRubricStore {
     readonly sectionId: string;
     readonly preserveSaveNotice?: boolean;
   }>();
+  private readonly history$ = new Subject<string | null>();
+  private readonly _history = signal<RubricHistory>({ type: 'closed' });
+  readonly history = this._history.asReadonly();
   private readonly preview$ = new Subject<string>();
   private readonly save$ = new Subject<{
     readonly sectionId: string;
@@ -176,12 +180,33 @@ export class SubjectRubricStore {
   });
 
   constructor() {
+    this.history$.pipe(
+      switchMap((sectionId) => {
+        if (!sectionId || this.authStore.hideAcademicContent()) {
+          this._history.set({ type: 'closed' });
+          return EMPTY;
+        }
+        this._history.set({ type: 'loading' });
+        return this.api.rubricHistory(sectionId).pipe(
+          takeUntil(this.logout$),
+          tap((versions) => this._history.set({ type: 'ready', versions })),
+          catchError((err: unknown) => {
+            if (readHttpError(err).status === 401) this.authStore.redirectOnUnauthorized();
+            this._history.set({ type: 'error' });
+            return EMPTY;
+          }),
+        );
+      }),
+      takeUntilDestroyed(),
+    ).subscribe();
+
     this.load$
       .pipe(
         switchMap(({ sectionId, preserveSaveNotice }) => {
           if (this.authStore.hideAcademicContent()) {
             return EMPTY;
           }
+          this.history$.next(null);
           this._state.set({ type: 'loading' });
           this._preview.set({ type: 'closed' });
           if (!preserveSaveNotice) {
@@ -250,6 +275,7 @@ export class SubjectRubricStore {
           if (this.authStore.hideAcademicContent()) {
             return EMPTY;
           }
+          this.history$.next(null);
           this._save.set({ type: 'saving' });
           return this.api
             .saveSubjectRubric(sectionId, payload, idempotencyKey)
@@ -370,6 +396,27 @@ export class SubjectRubricStore {
     this._drafts.update((list) =>
       list.filter((item) => item.draftKey !== draftKey),
     );
+  }
+
+  toggleHistory(): void {
+    const current = this._state();
+    if (current.type !== 'loaded' || !current.rubric.confirmada || this._save().type === 'saving') return;
+    const { type } = this._history();
+    this.history$.next(type === 'closed' || type === 'error' ? this.activeSectionId : null);
+  }
+
+  restoreDraft(hash: string): void {
+    const current = this._state();
+    const history = this._history();
+    if (current.type !== 'loaded' || history.type !== 'ready' ||
+        this._save().type === 'saving' || this.hasDirtyChanges()) return;
+    const prior = history.versions.find((version) => version.rubricaHash === hash);
+    if (!prior?.confirmada || prior.docenteMateriaId !== current.rubric.docenteMateriaId ||
+        !hash || hash === current.rubric.rubricaHash) return;
+    // Only the criteria come from history. Keep the active hash for concurrency checks.
+    this.resetDrafts();
+    this.history$.next(null);
+    this._drafts.set(mapRubricToDraft(prior, () => this.nextDraftKey()));
   }
 
   resetDrafts(): void {

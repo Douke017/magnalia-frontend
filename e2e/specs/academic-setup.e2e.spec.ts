@@ -106,4 +106,33 @@ test.describe('Academic offer, competency element limits, roster import, and sub
     await sectionsPage.gotoSectionDetail(secondary.id);
     await expect(sectionsPage.rubricStatusBadge).toHaveText('Confirmada');
   });
+
+  test('restores past rubric criteria as a draft before confirmation', async ({ api, sectionsPage, page }) => {
+    const section = api.seedSection({ code: 'MAT-101', name: 'Cálculo I', designation: 'Paralelo 1' });
+    await sectionsPage.gotoSectionDetail(section.id);
+    await sectionsPage.confirmSubjectRubric();
+    const name = page.getByTestId('input-rubric-name-1');
+    const publish = async () => {
+      await page.getByTestId('btn-preview-rubric-impact').click();
+      await page.getByTestId('btn-confirm-save-rubric').click();
+      await expect(page.getByTestId('rubric-save-success')).toBeVisible();
+    };
+    await name.fill('Criterio B');
+    await publish();
+    const restore = async () => {
+      await page.getByRole('button', { name: 'Versiones anteriores' }).click();
+      await page.locator('.rubric-history summary').first().click();
+      await page.getByRole('button', { name: 'Usar como borrador' }).click();
+      await expect(name).toHaveValue('Métodos autorizados de Cálculo I');
+    };
+    await restore();
+    await page.getByRole('button', { name: 'Descartar borrador' }).click();
+    await expect(name).toHaveValue('Criterio B');
+    await restore();
+    await publish();
+    await sectionsPage.gotoSectionDetail(section.id);
+    await expect(name).toHaveValue('Métodos autorizados de Cálculo I');
+    await page.getByRole('button', { name: 'Versiones anteriores' }).click();
+    await expect(page.locator('.rubric-history summary')).toHaveCount(2);
+  });
 });

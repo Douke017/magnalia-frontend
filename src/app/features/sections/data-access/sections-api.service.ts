@@ -15,6 +15,7 @@ import type {
   ListarElementosFase1Responses as ListPhase1ElementsResponses,
   ListarNominaFase1Responses as ListPhase1RosterResponses,
   ListarSemestresFase1Responses as ListPhase1SemestersResponses,
+  ListarVersionesRubricaFase1Responses,
   ObtenerRubricaAsignaturaFase1Data as GetSubjectRubricData,
   ObtenerRubricaAsignaturaFase1Responses as GetSubjectRubricResponses,
   PrevisualizarImpactoRubricaFase1Data as PreviewSubjectRubricImpactData,
@@ -115,6 +116,13 @@ export class SectionsApiService {
     return this.http.post<ImportPhase1RosterResponses[200]>(
       `/api/paralelos/${encodeURIComponent(sectionId)}/nomina/importaciones`,
       formData,
+      { withCredentials: true },
+    );
+  }
+
+  rubricHistory(sectionId: string): Observable<ListarVersionesRubricaFase1Responses[200]> {
+    return this.http.get<ListarVersionesRubricaFase1Responses[200]>(
+      `/api/paralelos/${encodeURIComponent(sectionId)}/rubrica/historial`,
       { withCredentials: true },
     );
   }

@@ -21,6 +21,10 @@ export interface RubricCriterionFieldPatch {
   readonly activo?: boolean;
 }
 
+export type RubricHistory =
+  | { type: 'closed' | 'loading' | 'error' }
+  | { type: 'ready'; versions: readonly SubjectRubric[] };
+
 export type SubjectRubricLoadState =
   | { readonly type: 'loading' }
   | { readonly type: 'error'; readonly message: string }

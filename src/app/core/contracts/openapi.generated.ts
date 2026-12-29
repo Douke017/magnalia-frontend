@@ -975,6 +975,33 @@ export type GuardarRubricaAsignaturaFase1Responses = {
 
 export type GuardarRubricaAsignaturaFase1Response = GuardarRubricaAsignaturaFase1Responses[keyof GuardarRubricaAsignaturaFase1Responses];
 
+export type ListarVersionesRubricaFase1Data = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/paralelos/{id}/rubrica/historial';
+};
+
+export type ListarVersionesRubricaFase1Errors = {
+    400: ErrorFase1;
+    401: ErrorFase1;
+    404: ErrorFase1;
+    /**
+     * Dependencia temporalmente indisponible.
+     */
+    503: ErrorFase1;
+};
+
+export type ListarVersionesRubricaFase1Error = ListarVersionesRubricaFase1Errors[keyof ListarVersionesRubricaFase1Errors];
+
+export type ListarVersionesRubricaFase1Responses = {
+    200: Array<RubricaAsignaturaFase1>;
+};
+
+export type ListarVersionesRubricaFase1Response = ListarVersionesRubricaFase1Responses[keyof ListarVersionesRubricaFase1Responses];
+
 export type PrevisualizarImpactoRubricaFase1Data = {
     body?: never;
     path: {

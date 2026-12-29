@@ -69,6 +69,41 @@
       (action)="retry.emit()"
     />
   } @else {
+    @if (loadState.type === 'loaded' && loadState.rubric.confirmada) {
+      @let past = history();
+      <div class="rubric-history">
+        <button type="button" class="btn-secondary" [disabled]="saving()"
+          [attr.aria-expanded]="past.type === 'ready'" (click)="toggleHistory.emit()">
+          @switch (past.type) {
+            @case ('ready') { Cerrar historial }
+            @case ('loading') { Cancelar consulta }
+            @case ('error') { Reintentar consulta }
+            @default { Versiones anteriores }
+          }
+        </button>
+        @if (past.type === 'error') {
+          <p role="alert">No se pudo consultar el historial.</p>
+        } @else if (past.type === 'ready') {
+          @if (hasDirtyChanges() && past.versions.length) {
+            <p role="status">Confirma o descarta tu borrador antes de recuperar otra versión.</p>
+          }
+          @for (version of past.versions; track version.rubricaHash) {
+            <details>
+              <summary>Versión {{ past.versions.length - $index }} · {{ version.confirmadaEn | date:'dd/MM/yyyy HH:mm' }}</summary>
+              @for (item of version.criterios; track item.id) {
+                <p><strong>{{ item.nombre }}{{ item.activo ? '' : ' (inactivo)' }}</strong><br>{{ item.descripcion }}</p>
+              }
+              <button type="button" class="btn-secondary"
+                [disabled]="saving() || hasDirtyChanges() || !version.rubricaHash"
+                (click)="restoreDraft.emit(version.rubricaHash ?? '')">Usar como borrador</button>
+            </details>
+          } @empty { <p role="status">Aún no hay versiones anteriores.</p> }
+        }
+        @if (hasDirtyChanges()) {
+          <p role="status">Borrador sin confirmar. La rúbrica vigente sigue en uso.</p>
+        }
+      </div>
+    }
     <ol
       aria-label="Criterios de la rúbrica de asignatura"
       data-testid="list-rubric-criteria"
@@ -172,7 +207,7 @@
           [disabled]="saving()"
           (click)="resetDrafts.emit()"
         >
-          Restaurar guardada
+          Descartar borrador
         </button>
       }
 

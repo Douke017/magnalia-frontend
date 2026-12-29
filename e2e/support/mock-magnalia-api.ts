@@ -114,6 +114,7 @@ export class MockMagnaliaApi {
     { id: ACTIVE_SEMESTER_ID, periodo: '2-2026', vigente: true },
   ];
   private readonly sections = new Map<string, SectionRecord>();
+  private readonly historyBySubject = new Map<string, RubricaAsignaturaFase1[]>();
   private readonly rubricsBySubject = new Map<string, RubricaAsignaturaFase1>();
   private nextRosterErrors: ErrorFilaNomina[] | null = null;
   private holdNextExamInProcessing = false;
@@ -486,6 +487,11 @@ export class MockMagnaliaApi {
       return;
     }
 
+    if (subPath === 'rubrica/historial' && method === 'GET') {
+      await this.fulfillJson(route, 200, this.historyBySubject.get(section.summary.materia.codigo) ?? []);
+      return;
+    }
+
     if (subPath === 'rubrica/impacto' && method === 'GET') {
       await this.fulfillJson(route, 200, this.buildRubricImpact(section));
       return;
@@ -493,12 +499,17 @@ export class MockMagnaliaApi {
 
     if (subPath === 'rubrica' && method === 'PUT') {
       const payload = request.postDataJSON() as GuardarRubricaAsignatura;
+      const code = section.summary.materia.codigo;
+      const prior = this.rubricsBySubject.get(code);
+      if (prior?.confirmada) {
+        this.historyBySubject.set(code, [prior, ...(this.historyBySubject.get(code) ?? [])]);
+      }
       const updatedRubric: RubricaAsignaturaFase1 = {
         docenteMateriaId: TEACHER_SUBJECT_ID,
         materia: section.summary.materia,
         confirmada: true,
         confirmadaEn: this.nextTimestamp(),
-        rubricaHash: 'c'.repeat(64),
+        rubricaHash: (this.historyBySubject.get(code)?.length ?? 0).toString(16).padStart(64, 'c'),
         criterios: payload.criterios.map((item, idx) => ({
           id: item.id ?? this.nextId(),
           grupoCodigo: item.grupoCodigo,

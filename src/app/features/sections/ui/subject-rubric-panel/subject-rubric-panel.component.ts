@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,6 +10,7 @@ import { QueryStateComponent } from '../../../../shared/ui/query-state/query-sta
 import type {
   EditableRubricCriterion,
   RubricCriterionFieldPatch,
+  RubricHistory,
   SubjectRubricLoadState,
   SubjectRubricPreviewState,
   SubjectRubricSaveState,
@@ -21,7 +23,7 @@ export interface CriterionPatchEvent {
 
 @Component({
   selector: 'app-subject-rubric-panel',
-  imports: [QueryStateComponent],
+  imports: [DatePipe, QueryStateComponent],
   templateUrl: './subject-rubric-panel.component.html',
   styleUrl: './subject-rubric-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,6 +37,9 @@ export class SubjectRubricPanelComponent {
   readonly validationError = input.required<string | null>();
   readonly hasDirtyChanges = input.required<boolean>();
 
+  readonly history = input<RubricHistory>({ type: 'closed' });
+  readonly toggleHistory = output<void>();
+  readonly restoreDraft = output<string>();
   readonly retry = output<void>();
   readonly addCriterion = output<void>();
   readonly patchCriterion = output<CriterionPatchEvent>();

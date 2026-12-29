@@ -178,3 +178,8 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+
+.rubric-history { margin-block: 0.75rem; overflow-wrap: anywhere; }
+.rubric-history details { margin-top: 0.6rem; padding: 0.75rem; border: 1px solid #dfd7d0; border-radius: 0.65rem; }
+.rubric-history summary { cursor: pointer; font-weight: 600; }
+.rubric-history p { margin-block: 0.75rem; white-space: pre-line; }
