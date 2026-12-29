@@ -10,6 +10,8 @@ export class ExamWorkspacePage {
   readonly studentCombobox: Locator;
   readonly privacyCheckbox: Locator;
   readonly submitBookletButton: Locator;
+  readonly takePhotoButton: Locator;
+  readonly cameraDialog: Locator;
 
   constructor(private readonly page: Page) {
     this.referenceTab = page.getByTestId('tab-exam-referencia');
@@ -21,6 +23,8 @@ export class ExamWorkspacePage {
     this.studentCombobox = page.getByTestId('select-student-booklet');
     this.privacyCheckbox = page.getByTestId('privacy-review');
     this.submitBookletButton = page.getByTestId('btn-submit-booklet');
+    this.takePhotoButton = page.getByTestId('btn-take-photo');
+    this.cameraDialog = page.locator('dialog.camera');
   }
 
   async gotoSectionExams(sectionId: string): Promise<void> {

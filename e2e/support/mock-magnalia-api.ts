@@ -54,8 +54,8 @@ function createUuid(sequence: number): string {
 
 function buildInitialCalculusReference(): EjercicioReferencia[] {
   const definitions: ReadonlyArray<readonly [string, string, string]> = [
-    ['1', '(f \\circ g)(x) = \\frac{2x^2+6x+5}{(x+1)(x+2)}', '(f∘g)(x)=(2x^2+6x+5)/((x+1)(x+2)), D=ℝ∖{-2,-1}'],
-    ['2', '|(7-3x)-(-2)| = 3|x-3| < \\varepsilon', '\\delta = \\frac{\\varepsilon}{3}'],
+    ['1', '\\text{Composici\\\'on }(f \\circ g)(x) = \\frac{2x^2+6x+5}{(x+1)(x+2)}', '(f∘g)(x)=(2x^2+6x+5)/((x+1)(x+2)), D=ℝ∖{-2,-1}'],
+    ['2', '\\text{Demostraci\\\'on }|(7-3x)-(-2)| = 3|x-3| < \\varepsilon', '\\delta = \\frac{\\varepsilon}{3}'],
     ['3a', '\\lim_{x \\to 0} \\frac{2}{\\sqrt{1+x}+\\sqrt{1-x}} = 1', '1'],
     ['3b', '\\lim_{x \\to 0} \\frac{1-\\cos x}{x \\sin x} = \\frac{1}{2}', '1/2'],
     ['3c', '\\lim_{x \\to \\infty} \\left(1 + \\frac{x+1}{3x^2-2}\\right)^{2x+1}', 'e^{2/3}'],
@@ -117,6 +117,7 @@ export class MockMagnaliaApi {
   private readonly rubricsBySubject = new Map<string, RubricaAsignaturaFase1>();
   private nextRosterErrors: ErrorFilaNomina[] | null = null;
   private holdNextExamInProcessing = false;
+  deleteBookletRequestsCount = 0;
 
   setAuthenticated(value: boolean): void {
     this.authenticated = value;
@@ -753,6 +754,25 @@ export class MockMagnaliaApi {
             latex: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{(x+1)(x+2)}',
             lectura: 'LEGIBLE',
           },
+          {
+            pasoId: this.nextId(),
+            ejercicioId: exam.detail.referencia[4]?.ejercicioId ?? null,
+            ejercicio: '3c',
+            pagina: 2,
+            paso: 1,
+            latex:
+              '\\begin{array}{l|l} -3x^2+x-1 & 3x^2+0x-2 \\\\ \\underline{-3x^2+0x+2} & 1 \\\\ \\quad \\quad x+1 & \\end{array}',
+            lectura: 'LEGIBLE',
+          },
+          {
+            pasoId: this.nextId(),
+            ejercicioId: exam.detail.referencia[6]?.ejercicioId ?? null,
+            ejercicio: '5',
+            pagina: 3,
+            paso: 1,
+            latex: '\\textcircled{1} F(x)=ax+b \\quad \\lim_{t \\to 20^-} f(t)',
+            lectura: 'LEGIBLE',
+          },
         ],
         observaciones: [],
         referenciaComparada: null,
@@ -792,6 +812,13 @@ export class MockMagnaliaApi {
         codigo: 'RECURSO_NO_ENCONTRADO',
         message: 'Cuadernillo no encontrado.',
       });
+      return;
+    }
+
+    if (bookletAction === '' && method === 'DELETE') {
+      this.deleteBookletRequestsCount += 1;
+      exam.booklets.delete(bookletId);
+      await route.fulfill({ status: 204, body: '' });
       return;
     }
 
