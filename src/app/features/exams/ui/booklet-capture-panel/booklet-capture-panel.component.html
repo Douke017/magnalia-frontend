@@ -87,6 +87,7 @@
   } @else {
     <div class="capture-panel__form" data-testid="form-capture-booklet">
       <div class="capture-panel__selector">
+        <h3>1 · Hojas</h3>
         <p class="capture-panel__guide">
           Adjunta de 1 a 10 páginas en <strong>JPG o PNG</strong> (máx. 8 MiB por foto, 48 MiB
           total). El orden mostrado se conserva al subir.
@@ -138,6 +139,10 @@
         </div>
         @if (cameraOpen()) {
           <app-booklet-camera
+            [count]="pageList.length"
+            [full]="pageLimitReached()"
+            [preparing]="validatingPhotos()"
+            [notice]="noticeSelection()"
             (photo)="onCameraPhoto($event)"
             (close)="closeCamera()"
             (attach)="openGallery()"
@@ -153,6 +158,7 @@
 
       @if (pageList.length > 0) {
         <div class="capture-panel__field">
+          <h3>2 · Estudiante</h3>
           <label for="capture-student" class="capture-panel__label">Nombre del estudiante</label>
           <input
             #nameField
@@ -393,8 +399,20 @@
         />
       }
       <div class="capture-panel__pie">
+        @if (nextStep(); as step) {
+          <button
+            type="button"
+            class="capture-panel__btn-primary"
+            (click)="goToStep()"
+            [disabled]="busy()"
+            [attr.aria-controls]="step === 'student' ? 'capture-student' : 'privacy-title'"
+          >
+            {{ step === 'student' ? 'Elegir estudiante' : 'Revisar privacidad' }}
+          </button>
+        }
         <button
           type="button"
+          [hidden]="!!nextStep()"
           [attr.aria-describedby]="pageList.length ? 'capture-privacy' : null"
           (click)="submitBooklet()"
           class="capture-panel__btn-primary"

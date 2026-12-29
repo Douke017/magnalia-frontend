@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ExamsApiService } from '../../data-access/exams-api.service';
@@ -412,6 +412,37 @@ describe('ReferencePanelComponent', () => {
     expect(element.textContent).toContain('Cálculo I · 1-2026 · Paralelo A');
     expect(submit().disabled).toBe(false);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('locks inputs synchronously until the next exercise is ready', () => {
+    const { click, element, fixture, confirm } = mount();
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    const input = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
+    input.value = '4,2';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    element.querySelector<HTMLButtonElement>('.editor [type=submit]')!.click();
+    expect(input.matches(':disabled')).toBe(true);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the weight draft and explains how to unblock a pending PDF', () => {
+    const { click, element, fixture, confirm, response } = mount();
+    click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    const input = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
+    input.value = '5';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('Guardar y siguiente');
+    const message = 'Hay un informe pendiente de este examen. Espera a que termine o reintenta el informe antes de guardar.';
+    response().error(new HttpErrorResponse({
+      status: 409, error: { codigo: 'REFERENCIA_NO_DISPONIBLE', message },
+    }));
+    fixture.detectChanges();
+    expect(element.querySelector('.editor [role=alert]')?.textContent).toContain(message);
+    expect(element.querySelector<HTMLInputElement>('.criterion-fields input')?.value).toBe('5');
+    expect(element.querySelector<HTMLButtonElement>('.editor [type=submit]')?.disabled).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
   });
 
   it('keeps unsaved edits across network errors and rejects excluded or unrelated exams', () => {

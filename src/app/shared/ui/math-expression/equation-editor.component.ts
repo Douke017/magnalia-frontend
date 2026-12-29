@@ -22,26 +22,44 @@ export function fragmentRanges(source: string, glyphs: readonly string[]): Fragm
   // Mask text and column descriptors that MathML does not emit as math glyphs.
   // Spaces keep the absolute UTF-16 offsets of every editable symbol.
   const structural =
-    /\\(?:operatorname|text|textrm|textnormal)\s*\{[^{}\\]*\}|\\begin\{array\}\{[lcr|]+\}|\\end\{array\}|\\hline\b|\\\\|&/gu;
+    /\\(?:operatorname|text|textrm|textnormal)\s*\{(?:[^{}\\]|\\.|\{[^{}]*\})*\}|\\(?:begin|end)\{cases\}|\\begin\{array\}\{[lcr|]+\}|\\end\{array\}|\\hline\b|\\\\|&/gu;
   const mathOnly = source.replace(structural, (part: string) => ' '.repeat(part.length));
   const tokens =
-    /\\mathbb\s*\{\s*[RNZQC]\s*\}|\\[a-zA-Z]+|\\.|lim(?: sup| inf)?|sin|cos|tan|log|ln|exp|max|min|\d+(?:[.,]\d+)?|[^\s{}^_$]/gu;
+    /\\textcircled\s*\{\s*\d+\s*\}|\\mathbb\s*\{\s*[RNZQC]\s*\}|\\[a-zA-Z]+|\\.|lim(?: sup| inf)?|sin|cos|tan|log|ln|exp|max|min|\d+(?:[.,]\d+)?|[^\s{}^_$]/gu;
   for (const token of mathOnly.matchAll(tokens)) {
     const raw = token[0];
     let label = raw === '-' ? '−' : raw;
     if (raw.startsWith('\\')) {
       const cmd = raw.slice(1);
-      if (cmd.startsWith('mathbb') && cmd.includes('{')) {
+      if (cmd === ' ') continue;
+      if (cmd.startsWith('textcircled') && cmd.includes('{')) {
+        const number = Number(cmd.slice(cmd.indexOf('{') + 1, -1));
+        if (number > 20) return [];
+        label = number === 0 ? '⓪' : String.fromCodePoint(0x245f + number);
+      } else if (cmd.startsWith('mathbb') && cmd.includes('{')) {
         label = doubleStruck[cmd.slice(cmd.indexOf('{') + 1, -1).trim()];
       } else if (/^[{}%$#_|\[\]]$/u.test(cmd)) label = cmd;
       else if (Object.hasOwn(symbols, cmd)) label = symbols[cmd];
       else if (
-        /^(?:[dt]?frac|sqrt|left|right|boxed|mathrm|mathbf|mathit|mathcal|mathsf|displaystyle|limits|,|;|!|quad|qquad|\(|\)|\[|\])$/u.test(
+        /^(?:[dt]?frac|sqrt|left|right|middle|underline|boxed|mathrm|mathbf|mathit|mathcal|mathsf|displaystyle|limits|,|;|!|quad|qquad|\(|\)|\[|\])$/u.test(
           cmd,
         )
       )
         continue;
       else return [];
+    }
+    // In 20^- the exponent belongs to the last digit. MathML emits
+    // separate numbers; map only exact, contiguous slices of this token.
+    if (/^\d+$/u.test(raw) && label !== glyphs[ranges.length]) {
+      let offset = 0;
+      while (offset < raw.length) {
+        const glyph = glyphs[ranges.length];
+        if (!glyph || !/^\d+$/u.test(glyph) || !raw.startsWith(glyph, offset)) return [];
+        const start = token.index + offset;
+        ranges.push({ start, end: start + glyph.length, label: glyph });
+        offset += glyph.length;
+      }
+      continue;
     }
     if (label !== glyphs[ranges.length]) return [];
     ranges.push({ start: token.index, end: token.index + raw.length, label });
@@ -117,7 +135,7 @@ export class EquationEditorComponent {
       if (!host) return;
       appendMath(host, this.nodes() ?? []);
       host.querySelectorAll('math').forEach((node) => node.setAttribute('display', 'block'));
-      const glyphs = [...host.querySelectorAll('mn,mi,mo')];
+      const glyphs = [...host.querySelectorAll('mn,mi,mo:not([data-decoration])')];
       const ranges = fragmentRanges(
         this.value(),
         glyphs.map((g) => g.textContent ?? ''),

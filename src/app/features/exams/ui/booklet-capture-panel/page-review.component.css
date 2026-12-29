@@ -39,6 +39,11 @@ header {
   width: 100%;
   cursor: crosshair;
 }
+.gutter {
+  padding: 22px;
+  box-sizing: border-box;
+}
+.gutter.zoom,
 .sheet.zoom {
   width: 220%;
 }
@@ -50,20 +55,31 @@ img {
 .point,
 .mask {
   position: absolute;
-  pointer-events: none;
 }
 .mask {
+  pointer-events: none;
   background: #263d4c;
   opacity: 0.78;
   outline: 1px dashed white;
 }
 .point {
-  border-radius: 50%;
-  background: var(--burgundy-pro);
-  color: white;
+  width: 44px;
+  height: 44px;
   transform: translate(-50%, -50%);
-  width: 1.3rem;
-  text-align: center;
+  touch-action: none;
+  cursor: move;
+  display: grid;
+  place-items: center;
+}
+.point::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat,
+    linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
+  color: var(--burgundy-pro);
+  filter: drop-shadow(0 0 1px white);
 }
 .tools,
 footer {
@@ -73,6 +89,7 @@ footer {
   padding-top: 0.6rem;
 }
 label {
+  flex-wrap: wrap;
   display: flex;
   gap: 0.7rem;
   min-height: 44px;
@@ -80,7 +97,8 @@ label {
 }
 input {
   min-width: 21px;
-  height: 21px;
+  flex: 1;
+  height: 44px;
   accent-color: var(--burgundy-pro);
 }
 button {

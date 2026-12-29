@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   DOCUMENT,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   computed,
@@ -94,6 +95,7 @@ export class ReferencePanelComponent {
   readonly openStatement = output<void>();
   readonly currentExam = output<Phase1ExamDetail>();
   private readonly api = inject(ExamsApiService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private impactRequest?: Subscription;
   protected readonly impact = signal<{ message: string; allowed: boolean; retry: boolean } | null>(null);
   private readonly confirmation = inject(REFERENCE_CONFIRMATION, { optional: true });
@@ -405,6 +407,9 @@ export class ReferencePanelComponent {
     }
     this.saving.set(true);
     this.message.set('');
+    // Lock this editor in the submit event itself. Otherwise another input
+    // can land on the outgoing exercise before Angular paints the busy state.
+    this.changeDetector.detectChanges();
     this.confirmation
       .confirm(scope, { ...edit, idempotencyKey: this.attempt.key })
       .pipe(
@@ -484,8 +489,10 @@ export class ReferencePanelComponent {
             this.message.set(message ?? 'Revisa el semestre del paralelo antes de guardar.');
           } else if (status === 400) {
             this.message.set('Revisa el puntaje máximo ingresado.');
-          } else if (code === 'REFERENCIA_NO_DISPONIBLE' || code === 'CLAVE_REUTILIZADA') {
-            if (code === 'CLAVE_REUTILIZADA') this.attempt = undefined;
+          } else if (code === 'REFERENCIA_NO_DISPONIBLE') {
+            this.message.set(message ?? 'La referencia no está disponible. Conservamos tu valor.');
+          } else if (code === 'CLAVE_REUTILIZADA') {
+            this.attempt = undefined;
             this.message.set('No se pudo guardar con la referencia actual. Intenta de nuevo.');
           } else {
             this.message.set('No se pudo guardar el puntaje. Conservamos tu valor.');

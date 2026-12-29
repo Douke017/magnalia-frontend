@@ -69,6 +69,11 @@ export function checkIdentity(
       /\b(NOMBRE[S]?|APELLIDOS?|ESTUDIANTE|ALUMN[OA]|CORREO|CEDULA|MATRICULA)\b/u.test(
         tokens.join(' '),
       );
+    const likelyLabel = tokens.some((word) =>
+      ['NOMBRE', 'APELLIDO', 'ESTUDIANTE', 'ALUMNO', 'CORREO', 'CEDULA', 'MATRICULA'].some(
+        (label) => resembles(word, label),
+      ),
+    );
     const otherId = /@|\d{6,}/u.test(line.text);
     const possible = names.filter((n) =>
       n.tokens.some((t) => tokens.some((word) => resembles(word, t))),
@@ -81,8 +86,18 @@ export function checkIdentity(
         (t) =>
           t.length >= 3 && names.some((person) => person.tokens.some((name) => name.includes(t))),
       );
-    if (!labelled && !otherId && !possible.length && !partial) continue;
-    masks.push(line.region);
+    if (!labelled && !likelyLabel && !otherId && !possible.length && !partial) continue;
+    const region = line.region;
+    if (
+      !masks.some(
+        (m) =>
+          m.top <= region.top &&
+          m.left <= region.left &&
+          m.right >= region.right &&
+          m.bottom >= region.bottom,
+      )
+    )
+      masks.push(region);
     const clean = tokens
       .filter(
         (t) =>

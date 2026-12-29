@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 
 interface HeaderPreview {
   readonly key: string;
@@ -13,6 +20,14 @@ interface HeaderPreview {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BookletPrivacyComponent {
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
+
+  focusReview(): void {
+    const title = this.title().nativeElement;
+    title.focus({ preventScroll: true });
+    title.scrollIntoView?.({ block: 'start' });
+  }
+
   readonly pages = input.required<readonly HeaderPreview[]>();
   readonly busy = input.required<boolean>();
   readonly canReview = input.required<boolean>();

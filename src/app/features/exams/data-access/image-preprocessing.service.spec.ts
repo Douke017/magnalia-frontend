@@ -37,6 +37,20 @@ describe('Preparación local de hojas', () => {
       checkIdentity([line, { ...line, text: 'local@example.invalid', region: second }], roster),
     ).toEqual({ identity: { kind: 'unread' }, masks: [region, second] });
   });
+  it('aprovecha una segunda lectura del encabezado sin ocultar el cálculo ni forzar una inscripción', () => {
+    const formula = { ...line, text: '−x + 1 = 0', region: { ...region, top: 0.11, bottom: 0.15 } };
+    const hint = { ...line, text: 'Nombrf: A. B.' };
+    const nested = { ...line, region: { ...region, left: 0.25, right: 0.5 } };
+    expect(checkIdentity([formula, line], roster)).toEqual({
+      identity: { kind: 'unique', id: 'a' },
+      masks: [region],
+    });
+    expect(checkIdentity([hint, formula, nested], roster)).toEqual({
+      identity: { kind: 'unread' },
+      masks: [region],
+    });
+  });
+
   it('propone solo una inscripción para todo el cuadernillo y omite las hojas sin nombre', () => {
     const a = checkIdentity([line], roster).identity;
     const b = checkIdentity([{ ...line, text: 'Otra Persona' }], roster).identity;

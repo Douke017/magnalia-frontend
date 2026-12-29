@@ -112,6 +112,9 @@ export class BookletCapturePanelComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly cameraButton = viewChild<ElementRef<HTMLButtonElement>>('cameraButton');
 
+  private readonly camera = viewChild(BookletCameraComponent);
+  private readonly nameField = viewChild<ElementRef<HTMLInputElement>>('nameField');
+  private readonly privacy = viewChild(BookletPrivacyComponent);
   protected readonly cameraOpen = signal(false);
   protected readonly validatingPhotos = signal(false);
   private readonly galleryInput = viewChild<ElementRef<HTMLInputElement>>('galleryInput');
@@ -157,6 +160,25 @@ export class BookletCapturePanelComponent {
     source: () => ({ pages: this.pages(), enrollment: this.selection()?.id }),
     computation: () => false,
   });
+  protected readonly nextStep = computed(() => {
+    if (!this.pages().length || this.weightsBlocked() || this.submitting()) return null;
+    if (!this.chosen() || this.searching()) return 'student';
+    if (!this.privacyConfirmed()) return 'privacy';
+    return null;
+  });
+
+  protected goToStep(): void {
+    if (this.busy()) return;
+    if (this.nextStep() === 'student') {
+      if (!this.searching()) this.search('');
+      const field = this.nameField()?.nativeElement;
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView?.({ block: 'center' });
+    } else if (this.nextStep() === 'privacy') {
+      this.privacy()?.focusReview();
+    }
+  }
+
   protected readonly canConfirm = computed(() => {
     const { ready, total } = this.progress();
     return (
@@ -314,12 +336,20 @@ export class BookletCapturePanelComponent {
     }
   }
 
-  private canAddPhotos(replacing = false): boolean {
-    return !this.busy() && !!this.students().length && (replacing || !this.pageLimitReached());
+  private canAddPhotos(replacing = false, fromCamera = false): boolean {
+    return (
+      this.cameraOpen() === fromCamera &&
+      !this.weightsBlocked() &&
+      !this.submitting() &&
+      !this.validatingPhotos() &&
+      !!this.students().length &&
+      (replacing || !this.pageLimitReached())
+    );
   }
 
   protected openCamera(): void {
     if (this.canAddPhotos()) {
+      this.noticeSelection.set(null);
       this.cameraOpen.set(true);
     }
   }
@@ -329,11 +359,20 @@ export class BookletCapturePanelComponent {
     this.cameraButton()?.nativeElement.focus({ preventScroll: true });
   }
 
-  protected onCameraPhoto(photo: File): void {
-    this.closeCamera();
-    void this.addPhotos([
-      new File([photo], `pagina-${this.sequencePage + 1}.jpg`, { type: photo.type }),
-    ]);
+  protected async onCameraPhoto(photo: File): Promise<void> {
+    const camera = this.camera();
+    if (!camera || !this.canAddPhotos(false, true)) return;
+    const previousCount = this.pages().length;
+    await this.addPhotos([photo], undefined, true);
+    if (!this.cameraOpen() || this.camera() !== camera || this.pages().length <= previousCount)
+      return;
+    if (this.pages().at(-1)?.failed) {
+      this.noticeSelection.set(
+        'La hoja necesita revisión. Termina la captura para reintentar la protección.',
+      );
+    }
+    if (this.pageLimitReached()) this.closeCamera();
+    else camera.retake();
   }
 
   protected openGallery(): void {
@@ -363,10 +402,14 @@ export class BookletCapturePanelComponent {
     return this.active.signal;
   }
 
-  private async addPhotos(files: readonly File[], replacementKey?: string): Promise<void> {
+  private async addPhotos(
+    files: readonly File[],
+    replacementKey?: string,
+    fromCamera = false,
+  ): Promise<void> {
     const target = replacementKey ? this.pages().findIndex((p) => p.key === replacementKey) : -1;
     if (replacementKey && (target < 0 || files.length !== 1)) return;
-    if (!files.length || !this.canAddPhotos(target >= 0)) return;
+    if (!files.length || !this.canAddPhotos(target >= 0, fromCamera)) return;
     const signal = this.startTask();
     const current = [...this.pages()];
     const errors: string[] = [];

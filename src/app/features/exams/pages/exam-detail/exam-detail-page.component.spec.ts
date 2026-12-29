@@ -132,6 +132,36 @@ describe('ExamDetailPageComponent', () => {
     });
   }
 
+  it('cancels removal without sending a request or losing the eligible booklet', () => {
+    const url = `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`;
+    const fixture = TestBed.createComponent(ExamDetailPageComponent);
+    fixture.detectChanges();
+    httpTesting.expectOne(url).flush(QUEUED_DETAIL);
+    flushSection();
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
+      { id: ENROLLMENT_ID, nombre: 'Estudiante A', correo: 'a@example.test' },
+    ]);
+    httpTesting.expectOne(url + '/cuadernillos').flush([{
+      id: BOOKLET_ID, inscripcionId: ENROLLMENT_ID, version: 1, estado: 'LISTO',
+      actualizadoEn: '2026-12-27T10:00:00.123Z', puedeEliminar: true,
+    }]);
+    fixture.detectChanges();
+    const page: HTMLElement = fixture.nativeElement;
+    const remove = page.querySelector<HTMLButtonElement>('.remove')!;
+    const before = page.textContent;
+    remove.click();
+    fixture.detectChanges();
+    const cancel = page.querySelector<HTMLButtonElement>('app-remove-action dialog button')!;
+    expect(cancel.textContent).toContain('Cancelar');
+    cancel.click();
+    fixture.detectChanges();
+    expect(page.querySelector('app-remove-action dialog')).toBeNull();
+    expect(page.querySelector('.remove')).toBe(remove);
+    expect(page.textContent).toBe(before);
+    httpTesting.expectNone(() => true);
+  });
+
   it('removes an eligible booklet using the exact version displayed and refreshes its list', () => {
     const url=`/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`;
     const fixture=TestBed.createComponent(ExamDetailPageComponent);

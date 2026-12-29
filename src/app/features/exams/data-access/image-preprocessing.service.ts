@@ -1,3 +1,4 @@
+import type { Page } from 'tesseract.js';
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import type {
   Geometry,
@@ -55,7 +56,7 @@ export class ImagePreprocessingService {
       signal.addEventListener('abort', cancel, { once: true });
     });
     try {
-      const lines = await Promise.race([this.read(image, ocr.signal), interrupted]);
+      const lines = await Promise.race([this.read(image, ocr.signal, roster), interrupted]);
       signal.throwIfAborted();
       return { geometry, ...checkIdentity(lines, roster) };
     } finally {
@@ -124,7 +125,11 @@ export class ImagePreprocessingService {
     });
   }
 
-  async read(photo: ProcessedPhoto, signal: AbortSignal): Promise<Reading[]> {
+  async read(
+    photo: ProcessedPhoto,
+    signal: AbortSignal,
+    roster: readonly Candidate[],
+  ): Promise<Reading[]> {
     const { createWorker, OEM, PSM } = (await import('tesseract.js')).default;
     signal.throwIfAborted();
     const base = this.assets.href;
@@ -153,28 +158,47 @@ export class ImagePreprocessingService {
       signal.addEventListener('abort', terminate, { once: true });
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
       const { data } = await worker.recognize(photo.blob, {}, { blocks: true });
-      const lines: Reading[] = [];
-      for (const block of data.blocks ?? [])
-        for (const paragraph of block.paragraphs)
-          for (const line of paragraph.lines) {
-            const { x0, y0, x1, y1 } = line.bbox;
-            if (x0 >= x1 || y0 >= y1) continue;
-            const margin = Math.max(5, (y1 - y0) * 0.25);
-            lines.push({
-              text: line.text,
-              confidence: line.confidence,
-              region: {
-                left: Math.max(0, (x0 - margin) / photo.width),
-                top: Math.max(0, (y0 - margin) / photo.height),
-                right: Math.min(1, (x1 + margin) / photo.width),
-                bottom: Math.min(1, (y1 + margin) / photo.height),
-              },
-            });
-          }
-      return lines;
+      const lines = this.lines(data, photo);
+      signal.throwIfAborted();
+      if (checkIdentity(lines, roster).identity.kind !== 'unread') return lines;
+
+      // Retry only the header as a block. Coordinates remain relative to the
+      // full image. The region is a search window, never a mask or a crop.
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
+      signal.throwIfAborted();
+      const rectangle = {
+        left: 0,
+        top: 0,
+        width: photo.width,
+        height: Math.ceil(photo.height * 0.14),
+      };
+      const header = await worker.recognize(photo.blob, { rectangle }, { blocks: true });
+      return [...lines, ...this.lines(header.data, photo)];
     } finally {
       signal.removeEventListener('abort', terminate);
       terminate();
     }
+  }
+
+  private lines(data: Page, photo: ProcessedPhoto): Reading[] {
+    const lines: Reading[] = [];
+    for (const block of data.blocks ?? [])
+      for (const paragraph of block.paragraphs)
+        for (const line of paragraph.lines) {
+          const { x0, y0, x1, y1 } = line.bbox;
+          if (x0 >= x1 || y0 >= y1) continue;
+          const margin = Math.max(5, (y1 - y0) * 0.25);
+          lines.push({
+            text: line.text,
+            confidence: line.confidence,
+            region: {
+              left: Math.max(0, (x0 - margin) / photo.width),
+              top: Math.max(0, (y0 - margin) / photo.height),
+              right: Math.min(1, (x1 + margin) / photo.width),
+              bottom: Math.min(1, (y1 + margin) / photo.height),
+            },
+          });
+        }
+    return lines;
   }
 }

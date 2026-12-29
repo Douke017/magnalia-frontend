@@ -65,6 +65,12 @@ export const symbols: Readonly<Record<string, string>> = {
   ne: '≠',
   neq: '≠',
   approx: '≈',
+  wedge: '∧',
+  vee: '∨',
+  nearrow: '↗',
+  searrow: '↘',
+  Leftrightarrow: '⇔',
+  iff: '⇔',
   equiv: '≡',
   in: '∈',
   notin: '∉',
@@ -103,6 +109,7 @@ export const symbols: Readonly<Record<string, string>> = {
 const formatting = new Set([
   'left',
   'right',
+  'middle',
   'big',
   'Big',
   'bigl',
@@ -118,9 +125,35 @@ const spacing = new Set([',', ';', ':', '!', ' ', 'quad', 'qquad', 'enspace', '\
 const textNode = (value: string): MathNode => ({ kind: 'text', value });
 const mathNode = (value: string): MathNode => ({ kind: 'math', value });
 
+// Interpret display escapes without rewriting the stored source or editor offsets.
+// Consume row breaks as a pair. In Spanish \" can also delimit quoted text.
+function displayEscapes(source: string): string {
+  return source.replace(
+    /\\\\|(?<!\p{L})\\"([^"\\{}]*)\\"|\\textcircled\s*\{\s*(0|[1-9]|1\d|20)\s*\}|\\(['"~])(?:\{([aeiouAEIOUnN]|\\i)\}|([aeiouAEIOUnN]|\\i\b))|\\"/gu,
+    (
+      original,
+      quote?: string,
+      number?: string,
+      accent?: string,
+      grouped?: string,
+      single?: string,
+    ) => {
+      if (quote !== undefined) return '"' + quote + '"';
+      if (number !== undefined)
+        return number === '0' ? '⓪' : String.fromCodePoint(0x245f + Number(number));
+      const letter = grouped ?? single;
+      if (!letter) return original === '\\"' ? '"' : original;
+      if (accent === '"' && !/[uU]/u.test(letter)) return '"' + original.slice(2);
+      const base = letter === '\\i' ? 'i' : letter;
+      const mark = accent === "'" ? '\u0301' : accent === '~' ? '\u0303' : '\u0308';
+      return (base + mark).normalize('NFC');
+    },
+  );
+}
+
 export function parseMath(source: string): MathNode[] | null {
   if (source.length > 8192) return null;
-  const value = source.trim();
+  const value = displayEscapes(source.trim());
   if (!value) return [];
   const inline = /\$\$([\s\S]*?)\$\$|\$([^$]+)\$|\\\((.*?)\\\)|\\\[([\s\S]*?)\\\]/gu;
   const segments = Array.from(value.matchAll(inline));
@@ -281,7 +314,11 @@ export function parseMath(source: string): MathNode[] | null {
     }
     if (['text', 'textrm', 'textnormal', 'operatorname'].includes(command))
       return textNode(textArgument());
-    if (['mathrm', 'mathbf', 'mathit', 'mathsf', 'mathcal', 'mathbb', 'boxed'].includes(command)) {
+    if (
+      ['mathrm', 'mathbf', 'mathit', 'mathsf', 'mathcal', 'mathbb', 'boxed', 'underline'].includes(
+        command,
+      )
+    ) {
       return { kind: 'group', parts: [argument(depth)], style: command };
     }
     if (Object.hasOwn(symbols, command))
@@ -370,9 +407,10 @@ export function appendMath(
           ),
         );
         const grid = create('mtable', rows);
-        return node.environment === 'cases'
-          ? [create('mrow', [create('mo', [], '{'), grid])]
-          : [grid];
+        if (node.environment !== 'cases') return [grid];
+        const brace = create('mo', [], '{');
+        brace.setAttribute('data-decoration', '');
+        return [create('mrow', [brace, grid])];
       }
       const parts = node.parts.map((child) => create('mrow', render(child)));
       const tags = {
@@ -388,6 +426,12 @@ export function appendMath(
         if (Object.hasOwn(doubleStruck, value)) return [create('mi', [], doubleStruck[value])];
       }
       const element = create(tags[node.kind], parts);
+      if (node.style === 'underline') {
+        element.setAttribute(
+          'style',
+          'border-bottom: 1px solid currentColor; padding-bottom: 0.12em',
+        );
+      }
       if (node.style === 'boxed') {
         element.setAttribute('style', 'border: 1px solid currentColor; padding: 0.1em 0.2em');
       }

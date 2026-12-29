@@ -14,9 +14,15 @@ import { appendMath, parseMath, type MathNode } from './math-expression';
   selector: 'app-math-expression',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span #expression class="expression" [hidden]="unsupported()"></span>
+    <span #target class="expression" [hidden]="unsupported()"></span>
     @if (unsupported()) {
       <span>No se pudo mostrar esta fórmula.</span>
+      <details #source (toggle)="expanded.set(source.open)">
+        <summary>Ver texto original</summary>
+        @if (expanded()) {
+          <code>{{ expression() }}</code>
+        }
+      </details>
       @if (originalLabel()) {
         <button type="button" (click)="showOriginal.emit()">{{ originalLabel() }}</button>
       }
@@ -45,6 +51,13 @@ import { appendMath, parseMath, type MathNode } from './math-expression';
       .expression[hidden] {
         display: none;
       }
+      summary {
+        cursor: pointer;
+        line-height: 44px;
+      }
+      code {
+        white-space: pre-wrap;
+      }
       button {
         min-height: 44px;
         margin-inline-start: 0.35rem;
@@ -58,7 +71,8 @@ export class MathExpressionComponent {
   readonly selected = input<MathNode>();
   readonly originalLabel = input('');
   readonly showOriginal = output<void>();
-  private readonly target = viewChild<ElementRef<HTMLElement>>('expression');
+  private readonly target = viewChild<ElementRef<HTMLElement>>('target');
+  protected readonly expanded = signal(false);
   protected readonly unsupported = signal(false);
 
   constructor() {

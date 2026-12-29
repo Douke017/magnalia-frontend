@@ -1,0 +1,84 @@
+import { fragmentRanges } from './equation-editor.component';
+import { TestBed } from '@angular/core/testing';
+import { MathExpressionComponent } from './math-expression.component';
+import { parseMath } from './math-expression';
+
+describe('Presentación de expresiones', () => {
+  it('presenta los acentos del solucionador junto a la fórmula sin editar la fuente', () => {
+    const source = String.raw`\text{Demostraci\'on de la composici\'on}\quad x^2`;
+    const fixture = TestBed.createComponent(MathExpressionComponent);
+    fixture.componentRef.setInput('expression', source);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('Demostración de la composición');
+    expect(root.querySelector('msup')).not.toBeNull();
+    expect(root.querySelector('details')).toBeNull();
+    expect(fixture.componentInstance.expression()).toBe(source);
+  });
+
+  it('acepta acentos agrupados, prosa mixta y símbolos de límites laterales', () => {
+    expect(parseMath(String.raw`Composici\'{o}n en $x^2$ y se\~nal ping\"uino`)).toMatchObject([
+      { value: 'Composición en ' },
+      { kind: 'power' },
+      { value: ' y señal pingüino' },
+    ]);
+    expect(
+      parseMath(String.raw`\nearrow \lim_{x\to 1^-} f(x) \wedge \searrow \lim_{x\to 1^+} f(x)`),
+    ).not.toBeNull();
+  });
+
+  it('permite consultar texto desconocido sin interpretarlo como HTML', () => {
+    const fixture = TestBed.createComponent(MathExpressionComponent);
+    const original = String.raw`\unknown{<img src=x>}`;
+    fixture.componentRef.setInput('expression', original);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const details = root.querySelector('details')!;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    expect(root.querySelector('code')?.textContent).toBe(original);
+    expect(root.querySelector('img')).toBeNull();
+  });
+});
+
+it('conserva comillas, numeración, tramos y subrayado con posiciones de edición originales', () => {
+  const examples = [
+    String.raw`\text{Usar \"una\" se\~nal}\quad x^2`,
+    String.raw`\textcircled{1}\lim_{x\to 1^-}\begin{cases} x & x<1 \\ 2 & x\ge 1 \end{cases}`,
+    String.raw`\begin{array}{l|l} -x^2 & x^2 \\ \underline{-x^2+x+1} & 1 \\ \quad \quad x+1 & \end{array}`,
+    String.raw`\text{Demostraci\'on }x=2`,
+  ];
+  for (const source of examples) {
+    const fixture = TestBed.createComponent(MathExpressionComponent);
+    fixture.componentRef.setInput('expression', source);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('details')).toBeNull();
+    const glyphs = Array.from(
+      root.querySelectorAll('mn,mi,mo:not([data-decoration])'),
+      (node) => node.textContent!,
+    );
+    const ranges = fragmentRanges(source, glyphs);
+    expect(ranges.length).toBeGreaterThan(0);
+    const x = ranges.find((r) => r.label === 'x')!;
+    expect(source.slice(x.start, x.end)).toBe('x');
+    if (source === examples[0]) expect(root.textContent).toContain('Usar "una" señal');
+    if (source === examples[1]) {
+      expect(root.textContent).toContain('①');
+      expect(root.querySelectorAll('mtr')).toHaveLength(2);
+      expect(root.querySelector('munder')).not.toBeNull();
+      expect(source.slice(ranges[0].start, ranges[0].end)).toBe(String.raw`\textcircled{1}`);
+    }
+    if (source === examples[2]) {
+      expect(root.querySelectorAll('mtr')).toHaveLength(3);
+      expect(root.querySelector('mrow[style*="border-bottom"]')?.textContent).toBe('−x2+x+1');
+    }
+  }
+});
+
+it('distingue dos diéresis de las comillas escapadas', () => {
+  expect(parseMath(String.raw`\text{ping\"uino y cig\"ueña}`)).toEqual([
+    { kind: 'text', value: 'pingüino y cigüeña' },
+  ]);
+});

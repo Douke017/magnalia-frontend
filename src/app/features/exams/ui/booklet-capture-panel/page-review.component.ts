@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -174,13 +175,55 @@ export class PageReviewComponent {
     this.stage.set('crop');
   }
 
-  protected mark(event: MouseEvent): void {
-    const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const pt = {
-      x: (event.clientX - bounds.left) / bounds.width,
-      y: (event.clientY - bounds.top) / bounds.height,
+  private readonly paper = viewChild<ElementRef<HTMLElement>>('paper');
+  protected readonly header = computed(() => {
+    const last = this.boxes().at(-1);
+    return last && last.top === 0 && last.left === 0 && last.right === 1 ? last : null;
+  });
+
+  protected coverHeader(): void {
+    if (this.points().length || this.header()) return;
+    this.boxes.update((boxes) => [...boxes, { left: 0, top: 0, right: 1, bottom: 0.08 }]);
+    this.revealHeader();
+  }
+
+  protected adjustHeader(percent: number): void {
+    if (!this.header() || !Number.isFinite(percent)) return;
+    this.boxes.update((boxes) => [
+      ...boxes.slice(0, -1),
+      { left: 0, top: 0, right: 1, bottom: Math.max(0.001, Math.min(1, percent / 100)) },
+    ]);
+  }
+
+  private revealHeader(): void {
+    const viewport = this.paper()?.nativeElement.closest('.viewport');
+    if (viewport) viewport.scrollTop = 0;
+  }
+
+  // The gutter is measured in CSS pixels. Only taps outside the paper are
+  // projected to its edges, independently of the current zoom.
+  private location(event: MouseEvent, dragging = false): Point | null {
+    const bounds = this.paper()?.nativeElement.getBoundingClientRect();
+    if (!bounds?.width || !bounds.height) return null;
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    if (!dragging && (x < -22 || x > bounds.width + 22 || y < -22 || y > bounds.height + 22))
+      return null;
+    return {
+      x: Math.max(0, Math.min(1, x / bounds.width)),
+      y: Math.max(0, Math.min(1, y / bounds.height)),
     };
-    if (!(pt.x >= 0 && pt.y >= 0 && pt.x <= 1 && pt.y <= 1)) return;
+  }
+
+  protected movePoint(event: PointerEvent, index: number): void {
+    if (!(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) return;
+    const point = this.location(event, true);
+    if (point) this.points.update((points) => points.map((p, i) => (i === index ? point : p)));
+  }
+
+  protected mark(event: MouseEvent): void {
+    const pt = this.location(event);
+    if (!pt) return;
     const points = [...this.points(), pt];
     this.status.set('');
     if (this.stage() === 'crop') {

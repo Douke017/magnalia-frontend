@@ -5,6 +5,7 @@ import {
   ElementRef,
   afterNextRender,
   inject,
+  input,
   output,
   signal,
   viewChild,
@@ -17,24 +18,32 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BookletCameraComponent {
+  readonly count = input(0);
+  readonly full = input(false);
+  readonly preparing = input(false);
+  readonly notice = input<string | null>(null);
   readonly photo = output<File>();
   readonly close = output<void>();
   readonly attach = output<void>();
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly destroyRef = inject(DestroyRef);
   private stream: MediaStream | null = null;
   private image: Blob | null = null;
+  protected readonly ratio = signal(1);
   protected readonly previewUrl = signal('');
   protected readonly state = signal<'opening' | 'live' | 'taking' | 'review' | 'failed'>('opening');
   protected readonly message = signal('');
 
   constructor() {
     afterNextRender(() => {
+      this.dialog().nativeElement.showModal?.();
       this.heading().nativeElement.focus();
       void this.startPreview();
     });
     this.destroyRef.onDestroy(() => {
+      this.dialog()?.nativeElement.close?.();
       this.stop();
       this.clearPhoto();
     });
@@ -78,7 +87,10 @@ export class BookletCameraComponent {
   }
 
   protected ready(): void {
-    if (this.state() === 'opening' && this.video().nativeElement.videoWidth > 0) {
+    const { videoWidth, videoHeight } = this.video().nativeElement;
+    if (!videoWidth || !videoHeight) return;
+    this.ratio.set(videoWidth / videoHeight);
+    if (this.state() === 'opening') {
       this.state.set('live');
     }
   }
@@ -95,7 +107,7 @@ export class BookletCameraComponent {
   }
 
   protected takePhoto(): void {
-    if (this.state() !== 'live') return;
+    if (this.state() !== 'live' || this.full() || this.preparing()) return;
     const video = this.video().nativeElement;
     const canvas = video.ownerDocument.createElement('canvas');
     if (!video.videoWidth || !video.videoHeight) {
@@ -131,7 +143,7 @@ export class BookletCameraComponent {
     }
   }
 
-  protected retake(): void {
+  retake(): void {
     this.clearPhoto();
     const hasActiveStream =
       this.stream !== null &&
@@ -146,7 +158,7 @@ export class BookletCameraComponent {
   }
 
   protected usePhoto(): void {
-    if (this.state() !== 'review' || !this.image) return;
+    if (this.state() !== 'review' || !this.image || this.preparing() || this.full()) return;
     this.photo.emit(new File([this.image], 'captura.jpg', { type: 'image/jpeg' }));
   }
 

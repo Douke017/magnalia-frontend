@@ -229,3 +229,18 @@ button:disabled {
   background: var(--surface-subtle);
   border-color: var(--burgundy-pro);
 }
+
+h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.capture-panel__pie {
+  position: sticky;
+  bottom: var(--nav-bottom, 0);
+  padding-block: 8px;
+  background: var(--surface);
+  text-align: end;
+}
+.capture-panel__select {
+  font-size: 1rem;
+}

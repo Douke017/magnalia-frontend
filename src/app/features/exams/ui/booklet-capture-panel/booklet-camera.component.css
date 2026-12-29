@@ -1,34 +1,101 @@
 .camera {
-  padding: 0.75rem;
-  margin-top: 0.75rem;
-  border: 1px solid var(--rule);
-  border-radius: 0.6rem;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border: 0;
+  background: #101216;
+  color: white;
+  overscroll-behavior: contain;
 }
-h3 {
-  margin: 0 0 0.5rem;
+.camera[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+header,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+h3,
+p {
+  margin: 0;
+  font-size: 1rem;
+}
+header span {
+  font-size: 0.875rem;
+  color: #dce0e6;
+}
+.finder {
+  container-type: size;
+  position: relative;
+  flex: 1 0 80px;
+  display: grid;
+  place-items: center;
+  background: #050608;
+  overflow: auto;
 }
 video,
 img {
-  display: block;
-  max-height: 45vh;
+  position: absolute;
   width: 100%;
+  height: 100%;
   object-fit: contain;
-  background: var(--surface-subtle);
 }
-video[hidden] {
-  display: none;
+.guide {
+  position: absolute;
+  /* Match the uncropped video inside the finder, excluding letterboxing. */
+  width: min(88cqw, calc(88cqh * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  border: 1px dashed #ffffffba;
+  border-radius: 0.45rem;
+  box-shadow: 0 0 0 1px #0003;
+  pointer-events: none;
+}
+p {
+  padding: 0.5rem;
+  text-align: center;
+}
+.finder p {
+  position: relative;
+  background: #101216df;
 }
 .actions {
-  display: flex;
+  justify-content: center;
+  min-height: 68px;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
 }
 button {
-  padding-inline: 0.65rem;
+  padding: 0.55rem 0.85rem;
   min-height: 44px;
-  border-radius: 0.45rem;
-  border: 1px solid var(--rule);
-  background: var(--surface);
-  color: var(--ink);
+  border-radius: 0.75rem;
+  border: 1px solid #797d85;
+  background: #282c34;
+  color: white;
+  font-weight: 600;
+}
+.accept,
+.shutter {
+  background: white;
+  color: #101216;
+}
+.shutter {
+  width: 64px;
+  height: 64px;
+  border: 4px solid #101216;
+  box-shadow: 0 0 0 2px white;
+  border-radius: 50%;
+}
+button:focus-visible {
+  outline: 3px solid #91caff;
+  outline-offset: 3px;
 }

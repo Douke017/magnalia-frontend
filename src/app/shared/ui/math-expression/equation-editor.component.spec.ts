@@ -49,3 +49,15 @@ describe('Equation editor', () => {
     expect(fragmentRanges('\\unknown{a} + 1', ['+', '1'])).toEqual([]);
   });
 });
+
+it('maps explicit spaces and split digits of a lateral limit without changing the source', () => {
+  const source = String.raw`1.\ \lim_{t \to 20^-} f(t)`;
+  const glyphs = ['1', '.', 'lim', 't', '→', '2', '0', '−', 'f', '(', 't', ')'];
+  const ranges = fragmentRanges(source, glyphs);
+  expect(ranges.map(r => source.slice(r.start, r.end))).toEqual([
+    '1', '.', '\\lim', 't', '\\to', '2', '0', '-', 'f', '(', 't', ')',
+  ]);
+  expect(ranges[5].end).toBe(ranges[6].start);
+  expect(fragmentRanges('20^-', ['2', '1', '−'])).toEqual([]);
+  expect(fragmentRanges('2 0', ['20'])).toEqual([]);
+});
