@@ -15,7 +15,7 @@ vi.mock('tesseract.js', () => ({
   },
 }));
 
-describe('Segunda lectura local de la cabecera', () => {
+describe('Lectura local de la cabecera', () => {
   const image = { width: 600, height: 1000, blob: new Blob() };
   const geometry = { contrast: true, turn: 0, corners: null };
   const roster = [{ id: 'a', nombre: 'Prueba Local' }];
@@ -30,11 +30,11 @@ describe('Segunda lectura local de la cabecera', () => {
       ],
     },
   });
-  const locate = () =>
+  const locate = (students = roster) =>
     TestBed.inject(ImagePreprocessingService).locate(
       image,
       geometry,
-      roster,
+      students,
       new AbortController().signal,
     );
   afterEach(() => vi.resetAllMocks());
@@ -49,6 +49,7 @@ describe('Segunda lectura local de la cabecera', () => {
   it('conserva los indicios del pie, limita la segunda búsqueda y no tapa toda la franja', async () => {
     worker.recognize
       .mockResolvedValueOnce(reading('Correo: prueba@example.test', 850))
+      .mockResolvedValueOnce(reading('Prueba Local', 20))
       .mockResolvedValueOnce(reading('Prueba Local', 20));
     const settings = await locate();
     expect(worker.recognize).toHaveBeenNthCalledWith(
@@ -65,6 +66,43 @@ describe('Segunda lectura local de la cabecera', () => {
       { top: 0.015, bottom: 0.045 },
     ]);
     expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it('busca la inscripción aunque ya haya una máscara sobre el nombre parcial', async () => {
+    worker.recognize
+      .mockResolvedValueOnce(reading('Nombre: Prueba', 18))
+      .mockResolvedValueOnce(reading('Nombre:', 40))
+      .mockResolvedValueOnce(reading('Prueba Local', 20));
+
+    const settings = await locate();
+    expect(worker.recognize).toHaveBeenCalledTimes(3);
+    expect(settings.identity).toEqual({ kind: 'unique', id: 'a' });
+    expect(settings.masks).toMatchObject([
+      { top: 0.013, bottom: 0.043 },
+      { top: 0.035, bottom: 0.065 },
+      { top: 0.015, bottom: 0.045 },
+    ]);
+  });
+
+  it('no decide entre homónimos con una lectura adicional', async () => {
+    worker.recognize
+      .mockResolvedValueOnce(reading('Nombre: Prueba', 20))
+      .mockResolvedValueOnce(reading('Prueba Local', 22));
+    const settings = await locate([...roster, { id: 'b', nombre: 'Prueba Local' }]);
+    expect(settings.identity.kind).toBe('ambiguous');
+    expect(worker.recognize).toHaveBeenCalledTimes(2);
+    expect(settings.masks).not.toHaveLength(0);
+  });
+
+  it('conserva las máscaras y exige selección manual si las lecturas se contradicen', async () => {
+    worker.recognize
+      .mockResolvedValueOnce(reading('Nombre: Otro', 18))
+      .mockResolvedValueOnce(reading('Nombre:', 40))
+      .mockResolvedValueOnce(reading('Prueba Local', 20));
+    const settings = await locate();
+    expect(settings.identity.kind).toBe('unread');
+    expect(worker.recognize).toHaveBeenCalledTimes(3);
+    expect(settings.masks).toHaveLength(3);
   });
 
   it('aísla el margen superior encima de TEMA/FECHA cuando el bloque de cabecera no detecta el nombre', async () => {

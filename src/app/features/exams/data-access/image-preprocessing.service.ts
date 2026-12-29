@@ -175,10 +175,9 @@ export class ImagePreprocessingService {
       const header = await worker.recognize(photo.blob, { rectangle }, { blocks: true });
       const combined = [...lines, ...this.lines(header.data, photo)];
       signal.throwIfAborted();
-      const afterHeader = checkIdentity(combined, roster);
-      if (afterHeader.identity.kind !== 'unread' || afterHeader.masks.some((m) => m.top < 0.12)) {
-        return combined;
-      }
+      // A privacy mask can cover a partial name. Keep it and finish reading
+      // the top line unless the roster match is already unique or ambiguous.
+      if (checkIdentity(combined, roster).identity.kind !== 'unread') return combined;
 
       await worker.setParameters({
         tessedit_pageseg_mode: PSM.SINGLE_LINE ?? PSM.SINGLE_BLOCK,
