@@ -13,7 +13,7 @@ ul {
 
 ul {
   display: grid;
-  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr);
   padding: 0;
   list-style: none;
 }
@@ -27,21 +27,18 @@ ul {
 .exercise-index,
 .exercise-index__group {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-.exercise-index {
-  gap: 0.65rem;
+  flex-wrap: nowrap;
 }
 .exercise-index__group:not(:only-child) {
   padding-inline-end: 0.25rem;
 }
 .exercise + .exercise {
   border-top: 1px solid var(--rule);
-  padding-block-start: 1rem;
+  margin-top: 1.35rem;
+  padding-block-start: 1.35rem;
 }
 .exercise__subpart {
-  margin-block: 0.85rem;
+  margin-block: 1.35rem;
 }
 [tabindex='-1'] {
   scroll-margin-top: 6rem;
@@ -54,14 +51,18 @@ ul {
 .transcription-line {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.5rem;
+  align-items: center;
+  gap: 0.6rem 0.85rem;
+  padding-block: 0.8rem;
+  border-bottom: 1px solid var(--rule-subtle);
   min-width: 0;
 }
 
 .transcription-line app-math-expression {
   min-width: 0;
   max-width: 100%;
+  font-size: 1.08rem;
+  line-height: 1.65;
 }
 
 .exercise__header,
@@ -101,11 +102,6 @@ ul {
   color: var(--surface);
 }
 
-.transcription-line {
-  align-items: center;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--rule-subtle);
-}
 .transcription-line strong {
   font-size: 0.8rem;
 }
@@ -126,14 +122,12 @@ ul {
 }
 
 .exercise-index {
-  flex-wrap: nowrap;
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: thin;
   padding: 3px;
 }
 .exercise-index__group {
-  flex-wrap: nowrap;
   gap: 5px;
 }
 .exercise-index button {
