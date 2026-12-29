@@ -13,6 +13,9 @@
     "config:runtime": "node scripts/write-runtime-config.js",
     "contract:generate": "node scripts/generate-openapi-types.js",
     "contract:check": "node scripts/verify-openapi-contract.js",
+    "e2e:typecheck": "tsc --noEmit -p tsconfig.e2e.json",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
     "ci": "npm run lint && npm run contract:check && npm run test:ci && npm run build"
   },
   "private": true,
@@ -42,6 +45,8 @@
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
     "@hey-api/openapi-ts": "^0.99.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
     "jsdom": "^31.0.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
