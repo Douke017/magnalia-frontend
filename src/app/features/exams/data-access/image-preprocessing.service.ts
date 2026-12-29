@@ -173,7 +173,29 @@ export class ImagePreprocessingService {
         height: Math.ceil(photo.height * 0.14),
       };
       const header = await worker.recognize(photo.blob, { rectangle }, { blocks: true });
-      return [...lines, ...this.lines(header.data, photo)];
+      const combined = [...lines, ...this.lines(header.data, photo)];
+      signal.throwIfAborted();
+      const afterHeader = checkIdentity(combined, roster);
+      if (afterHeader.identity.kind !== 'unread' || afterHeader.masks.some((m) => m.top < 0.12)) {
+        return combined;
+      }
+
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_LINE ?? PSM.SINGLE_BLOCK,
+      });
+      signal.throwIfAborted();
+      const topMarginRectangle = {
+        left: 0,
+        top: 0,
+        width: photo.width,
+        height: Math.ceil(photo.height * 0.085),
+      };
+      const topMargin = await worker.recognize(
+        photo.blob,
+        { rectangle: topMarginRectangle },
+        { blocks: true },
+      );
+      return [...combined, ...this.lines(topMargin.data, photo)];
     } finally {
       signal.removeEventListener('abort', terminate);
       terminate();

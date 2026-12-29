@@ -183,16 +183,8 @@ export class PageReviewComponent {
 
   protected coverHeader(): void {
     if (this.points().length || this.header()) return;
-    this.boxes.update((boxes) => [...boxes, { left: 0, top: 0, right: 1, bottom: 0.08 }]);
+    this.boxes.update((boxes) => [...boxes, { left: 0, top: 0, right: 1, bottom: 0.1 }]);
     this.revealHeader();
-  }
-
-  protected adjustHeader(percent: number): void {
-    if (!this.header() || !Number.isFinite(percent)) return;
-    this.boxes.update((boxes) => [
-      ...boxes.slice(0, -1),
-      { left: 0, top: 0, right: 1, bottom: Math.max(0.001, Math.min(1, percent / 100)) },
-    ]);
   }
 
   private revealHeader(): void {

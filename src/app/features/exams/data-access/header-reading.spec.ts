@@ -11,7 +11,7 @@ vi.mock('tesseract.js', () => ({
   default: {
     createWorker: async () => worker,
     OEM: { LSTM_ONLY: 1 },
-    PSM: { SPARSE_TEXT: 11, SINGLE_BLOCK: 6 },
+    PSM: { SPARSE_TEXT: 11, SINGLE_BLOCK: 6, SINGLE_LINE: 7 },
   },
 }));
 
@@ -64,6 +64,26 @@ describe('Segunda lectura local de la cabecera', () => {
       { top: 0.845, bottom: 0.875 },
       { top: 0.015, bottom: 0.045 },
     ]);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it('aísla el margen superior encima de TEMA/FECHA cuando el bloque de cabecera no detecta el nombre', async () => {
+    const empty = { data: { blocks: [] } };
+    worker.recognize
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(reading('TEMA FECHA Dia Mes Ano', 95))
+      .mockResolvedValueOnce(reading('Prueba Local', 22));
+    const settings = await locate();
+    expect(worker.recognize).toHaveBeenNthCalledWith(
+      3,
+      image.blob,
+      {
+        rectangle: { left: 0, top: 0, width: 600, height: 85 },
+      },
+      { blocks: true },
+    );
+    expect(settings.identity).toEqual({ kind: 'unique', id: 'a' });
+    expect(settings.masks).toMatchObject([{ top: 0.017, bottom: 0.047 }]);
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 });

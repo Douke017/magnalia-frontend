@@ -11,6 +11,22 @@ import {
   viewChild,
 } from '@angular/core';
 
+interface FocusCapableCapabilities {
+  readonly focusMode?: readonly string[];
+}
+
+interface FocusConstraintSet extends MediaTrackConstraintSet {
+  readonly focusMode?: string;
+}
+
+const GUIDE_FRAME_SCALE = 0.92;
+
+const CAMERA_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+  facingMode: { ideal: 'environment' },
+  width: { ideal: 2560 },
+  height: { ideal: 1920 },
+};
+
 @Component({
   selector: 'app-booklet-camera',
   templateUrl: './booklet-camera.component.html',
@@ -56,20 +72,34 @@ export class BookletCameraComponent {
       return;
     }
     try {
-      const stream = await devices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' } },
-      });
+      let stream: MediaStream;
+      try {
+        stream = await devices.getUserMedia({
+          audio: false,
+          video: CAMERA_VIDEO_CONSTRAINTS,
+        });
+      } catch (initialError) {
+        const errorName =
+          initialError instanceof DOMException || initialError instanceof Error
+            ? initialError.name
+            : '';
+        if (errorName !== 'OverconstrainedError') {
+          throw initialError;
+        }
+        stream = await devices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' } },
+        });
+      }
       if (this.destroyRef.destroyed) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
       this.stream = stream;
-      stream
-        .getVideoTracks()
-        .forEach((track) =>
-          track.addEventListener('ended', () => this.previewFailed(), { once: true }),
-        );
+      stream.getVideoTracks().forEach((track) => {
+        track.addEventListener('ended', () => this.previewFailed(), { once: true });
+        this.enableContinuousFocus(track);
+      });
       const video = this.video().nativeElement;
       video.srcObject = stream;
       await video.play();
@@ -84,6 +114,15 @@ export class BookletCameraComponent {
             : 'No se pudo abrir la vista previa de la cámara.',
       );
     }
+  }
+
+  private enableContinuousFocus(track: MediaStreamTrack): void {
+    const capabilities = track.getCapabilities?.() as FocusCapableCapabilities | undefined;
+    if (!capabilities?.focusMode?.includes('continuous')) {
+      return;
+    }
+    const focusConstraint: FocusConstraintSet = { focusMode: 'continuous' };
+    void track.applyConstraints?.({ advanced: [focusConstraint] }).catch(() => undefined);
   }
 
   protected ready(): void {
@@ -114,8 +153,13 @@ export class BookletCameraComponent {
       this.previewFailed();
       return;
     }
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const insetRatio = (1 - GUIDE_FRAME_SCALE) / 2;
+    const cropX = Math.round(video.videoWidth * insetRatio);
+    const cropY = Math.round(video.videoHeight * insetRatio);
+    const cropWidth = Math.max(1, video.videoWidth - cropX * 2);
+    const cropHeight = Math.max(1, video.videoHeight - cropY * 2);
+    canvas.width = cropWidth;
+    canvas.height = cropHeight;
     const context = canvas.getContext('2d');
     if (!context) {
       this.previewFailed();
@@ -123,7 +167,17 @@ export class BookletCameraComponent {
     }
     this.state.set('taking');
     try {
-      context.drawImage(video, 0, 0);
+      context.drawImage(
+        video,
+        cropX,
+        cropY,
+        cropWidth,
+        cropHeight,
+        0,
+        0,
+        cropWidth,
+        cropHeight,
+      );
       canvas.toBlob(
         (image) => {
           if (this.destroyRef.destroyed || this.state() !== 'taking') return;
@@ -136,7 +190,7 @@ export class BookletCameraComponent {
           this.state.set('review');
         },
         'image/jpeg',
-        0.9,
+        0.94,
       );
     } catch {
       this.previewFailed();

@@ -13,6 +13,8 @@ dialog {
 }
 dialog::backdrop {
   background: rgba(18, 18, 24, 0.68);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 header span {
   font-size: 0.82rem;
@@ -23,7 +25,6 @@ h2 {
   margin: 0.25rem 0;
 }
 p,
-label,
 header {
   margin: 0.6rem 0;
   line-height: 1.4;
@@ -87,19 +88,6 @@ footer {
   gap: 0.4rem;
   flex-wrap: wrap;
   padding-top: 0.6rem;
-}
-label {
-  flex-wrap: wrap;
-  display: flex;
-  gap: 0.7rem;
-  min-height: 44px;
-  align-items: center;
-}
-input {
-  min-width: 21px;
-  flex: 1;
-  height: 44px;
-  accent-color: var(--burgundy-pro);
 }
 button {
   font: inherit;

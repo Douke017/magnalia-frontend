@@ -107,7 +107,7 @@ describe('Revisión privada de la hoja', () => {
     },
   );
 
-  it('puede deshacer la franja y solo acepta el límite que pasó por la vista previa', async () => {
+  it('cubre el encabezado en un toque sin slider y permite deshacer antes de confirmar vista previa', async () => {
     const { root, fixture, action, review } = mount();
     process.mockResolvedValue(photo);
     const result = review();
@@ -121,14 +121,11 @@ describe('Revisión privada de la hoja', () => {
     };
     click('Ocultar encabezado');
     expect(root.querySelectorAll('.mask')).toHaveLength(1);
+    expect(root.querySelector('input[type="range"]')).toBeNull();
     click('Deshacer');
     expect(root.querySelector('.mask')).toBeNull();
     click('Ocultar encabezado');
-    const slider = root.querySelector<HTMLInputElement>('input[type="range"]')!;
-    slider.value = '4.5';
-    slider.dispatchEvent(new Event('input', { bubbles: true }));
-    fixture.detectChanges();
-    const masks = [{ top: 0, left: 0, right: 1, bottom: 0.045 }];
+    const masks = [{ top: 0, left: 0, right: 1, bottom: 0.1 }];
     const copy = { file: new File([], 'salida'), masks, identity: { kind: 'unread' } };
     protect.mockResolvedValue(copy);
     action().click();

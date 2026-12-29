@@ -51,6 +51,42 @@ describe('Preparación local de hojas', () => {
     });
   });
 
+  it('reconoce Nombre + Apellido inequívoco con tolerancia manuscrita y oculta nombres fuera de nómina en el margen superior', () => {
+    const extendedRoster = [
+      { id: 'est-1', nombre: 'Mateo Solís Prado' },
+      { id: 'est-2', nombre: 'Lucía Vega Paredes' },
+    ];
+    const partialFirstPass = {
+      text: 'Solis',
+      confidence: 51,
+      region: { left: 0.12, top: 0.02, right: 0.3, bottom: 0.07 },
+    };
+    const headerSecondPass = {
+      text: 'Matco Solis FECHA Dia Mes Ano',
+      confidence: 64,
+      region: { left: 0.1, top: 0.015, right: 0.65, bottom: 0.08 },
+    };
+    expect(checkIdentity([partialFirstPass, headerSecondPass], extendedRoster)).toEqual({
+      identity: { kind: 'unique', id: 'est-1' },
+      masks: [partialFirstPass.region, headerSecondPass.region],
+    });
+
+    const homonymRoster = [...extendedRoster, { id: 'est-3', nombre: 'Mateo Solís Rojas' }];
+    expect(checkIdentity([headerSecondPass], homonymRoster).identity).toEqual({
+      kind: 'ambiguous',
+    });
+
+    const unlistedTopName = {
+      text: 'Bruno Salazar',
+      confidence: 62,
+      region: { left: 0.08, top: 0.02, right: 0.45, bottom: 0.07 },
+    };
+    expect(checkIdentity([unlistedTopName], extendedRoster)).toEqual({
+      identity: { kind: 'unread' },
+      masks: [unlistedTopName.region],
+    });
+  });
+
   it('propone solo una inscripción para todo el cuadernillo y omite las hojas sin nombre', () => {
     const a = checkIdentity([line], roster).identity;
     const b = checkIdentity([{ ...line, text: 'Otra Persona' }], roster).identity;

@@ -3,7 +3,76 @@ import type { Mask } from './image-preprocessing.cpu';
 export type Candidate = { id: string; nombre: string; correo?: string | null };
 export type Reading = { text: string; confidence: number; region: Mask };
 export type PageIdentity =
-  { kind: 'unread' } | { kind: 'ambiguous' } | { kind: 'unique'; id: string };
+  | { kind: 'unread' }
+  | { kind: 'ambiguous' }
+  | { kind: 'unique'; id: string };
+
+const IDENTITY_LABELS = [
+  'NOMBRE',
+  'APELLIDO',
+  'ESTUDIANTE',
+  'ALUMNO',
+  'CORREO',
+  'CEDULA',
+  'MATRICULA',
+] as const;
+
+const HEADER_FORM_STOPWORDS = new Set([
+  'NOMBRE',
+  'NOMBRES',
+  'APELLIDO',
+  'APELLIDOS',
+  'ALUMNO',
+  'ALUMNA',
+  'ESTUDIANTE',
+  'TEMA',
+  'FECHA',
+  'DIA',
+  'MES',
+  'ANO',
+  'PARALELO',
+  'GRUPO',
+  'CURSO',
+  'FILA',
+  'HOJA',
+  'PAGINA',
+  'Y',
+  'DE',
+  'DEL',
+  'LA',
+]);
+
+const NON_NAME_HEADER_WORDS = new Set([
+  ...HEADER_FORM_STOPWORDS,
+  'MATERIA',
+  'ASIGNATURA',
+  'CARRERA',
+  'EXAMEN',
+  'PARCIAL',
+  'CALCULO',
+  'NOTA',
+  'HALLAR',
+  'CALCULAR',
+  'DEMOSTRAR',
+  'DETERMINAR',
+  'CONTINUA',
+  'EXISTE',
+  'LIMITE',
+  'LIMITES',
+  'VALOR',
+  'PARA',
+  'DONDE',
+  'SEA',
+  'FUNCION',
+  'FUNCIONES',
+  'DOMINIO',
+  'EJERCICIO',
+  'INCISO',
+  'PROBLEMA',
+  'SOLUCION',
+]);
+
+const MIN_HANDWRITING_CONFIDENCE = 58;
 
 export function bookletIdentity(pages: readonly PageIdentity[]): PageIdentity {
   let result: PageIdentity = { kind: 'unread' };
@@ -34,9 +103,15 @@ function words(value: string): string[] {
   );
 }
 
-// A single OCR error may suggest a region, but never certifies a match.
 function resembles(token: string, expected: string): boolean {
   if (token === expected) return token.length >= 3;
+  if (token.length === 4 && expected.length === 4) {
+    let same = 0;
+    for (let k = 0; k < 4; k++) {
+      if (token[k] === expected[k]) same++;
+    }
+    return same >= 3;
+  }
   if (expected.length < 5 || Math.abs(token.length - expected.length) > 1) return false;
   let i = 0,
     j = 0,
@@ -54,15 +129,63 @@ function resembles(token: string, expected: string): boolean {
   return errors + token.length - i + expected.length - j <= 1;
 }
 
+function isFormStopword(token: string): boolean {
+  return (
+    HEADER_FORM_STOPWORDS.has(token) || IDENTITY_LABELS.some((label) => resembles(token, label))
+  );
+}
+
+function isTopMarginUnlistedName(text: string, tokens: readonly string[], region: Mask): boolean {
+  if (region.top >= 0.1 || region.bottom > 0.15) return false;
+  if (/[=+\-−*/\\^<>()[\]{}\d@]/u.test(text)) return false;
+  const candidateWords = tokens.filter((t) => t.length >= 3 && !NON_NAME_HEADER_WORDS.has(t));
+  return candidateWords.length >= 2;
+}
+
+function matchesPersonTokens(
+  cleanTokens: readonly string[],
+  personTokens: readonly string[],
+): boolean {
+  if (cleanTokens.length < 2 || personTokens.length < 2 || cleanTokens.length > personTokens.length)
+    return false;
+  if (cleanTokens.some((t) => t.length < 2)) return false;
+  const hasExactAnchor = cleanTokens.some((t) => t.length >= 3 && personTokens.includes(t));
+  if (!hasExactAnchor) return false;
+
+  const used = new Set<number>();
+  for (const token of cleanTokens) {
+    const matchIndex = personTokens.findIndex(
+      (expected, idx) => !used.has(idx) && (token === expected || resembles(token, expected)),
+    );
+    if (matchIndex < 0) return false;
+    used.add(matchIndex);
+  }
+  return used.size >= 2;
+}
+
+function isSubsetOfPerson(
+  cleanTokens: readonly string[],
+  personTokens: readonly string[],
+): boolean {
+  return cleanTokens.every(
+    (token) =>
+      token.length >= 3 &&
+      personTokens.some((expected) => token === expected || resembles(token, expected)),
+  );
+}
+
 export function checkIdentity(
   lines: readonly Reading[],
   roster: readonly Candidate[],
 ): { identity: PageIdentity; masks: Mask[] } {
   const names = roster.map((s) => ({ id: s.id, tokens: words(s.nombre).sort() }));
+  const byId = new Map(names.map((n) => [n.id, n.tokens]));
 
   const matches = new Set<string>();
   const masks: Mask[] = [];
-  let uncertain = false;
+  const unmatchedTokenGroups: Array<readonly string[]> = [];
+  let hasUnverifiedIdentifier = false;
+
   for (const line of lines) {
     const tokens = words(line.text);
     const labelled =
@@ -70,23 +193,22 @@ export function checkIdentity(
         tokens.join(' '),
       );
     const likelyLabel = tokens.some((word) =>
-      ['NOMBRE', 'APELLIDO', 'ESTUDIANTE', 'ALUMNO', 'CORREO', 'CEDULA', 'MATRICULA'].some(
-        (label) => resembles(word, label),
-      ),
+      IDENTITY_LABELS.some((label) => resembles(word, label)),
     );
     const otherId = /@|\d{6,}/u.test(line.text);
     const possible = names.filter((n) =>
       n.tokens.some((t) => tokens.some((word) => resembles(word, t))),
     );
-    // Handwriting is often split into several fragments. Use a partial
-    // inscription only to suggest a mask. Never promote it to a match.
     const partial =
       tokens.join('').length >= 8 &&
       tokens.some(
         (t) =>
           t.length >= 3 && names.some((person) => person.tokens.some((name) => name.includes(t))),
       );
-    if (!labelled && !likelyLabel && !otherId && !possible.length && !partial) continue;
+    const unlistedHeaderName = isTopMarginUnlistedName(line.text, tokens, line.region);
+    if (!labelled && !likelyLabel && !otherId && !possible.length && !partial && !unlistedHeaderName)
+      continue;
+
     const region = line.region;
     if (
       !masks.some(
@@ -96,35 +218,38 @@ export function checkIdentity(
           m.right >= region.right &&
           m.bottom >= region.bottom,
       )
-    )
+    ) {
       masks.push(region);
-    const clean = tokens
-      .filter(
-        (t) =>
-          ![
-            'NOMBRE',
-            'NOMBRES',
-            'Y',
-            'APELLIDOS',
-            'APELLIDO',
-            'ALUMNO',
-            'ALUMNA',
-            'ESTUDIANTE',
-          ].includes(t),
-      )
-      .sort();
-    const exact = possible.filter(
-      (n) => n.tokens.length >= 2 && n.tokens.join(' ') === clean.join(' '),
-    );
-    if (!exact.length || !Number.isFinite(line.confidence) || line.confidence < 75 || otherId)
-      uncertain = true;
-    for (const match of exact) matches.add(match.id);
+    }
+
+    if (otherId) {
+      hasUnverifiedIdentifier = true;
+      continue;
+    }
+
+    const clean = tokens.filter((t) => !isFormStopword(t)).sort();
+    const confident = Number.isFinite(line.confidence) && line.confidence >= MIN_HANDWRITING_CONFIDENCE;
+    const matched = confident
+      ? possible.filter((n) => matchesPersonTokens(clean, n.tokens))
+      : [];
+
+    if (matched.length > 0) {
+      for (const match of matched) matches.add(match.id);
+    } else if (clean.length > 0) {
+      unmatchedTokenGroups.push(clean);
+    }
   }
+
   const [id] = matches;
+  const personTokens = id ? byId.get(id) : undefined;
+  const compatiblePartials =
+    personTokens !== undefined &&
+    unmatchedTokenGroups.every((group) => isSubsetOfPerson(group, personTokens));
+
   const identity: PageIdentity =
     matches.size > 1
       ? { kind: 'ambiguous' }
-      : id && !uncertain
+      : id && !hasUnverifiedIdentifier && compatiblePartials
         ? { kind: 'unique', id }
         : { kind: 'unread' };
   return { identity, masks };

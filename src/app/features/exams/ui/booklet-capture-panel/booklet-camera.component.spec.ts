@@ -25,8 +25,9 @@ describe('BookletCameraComponent', () => {
     const request = vi.fn().mockResolvedValue(stream);
     mediaDevices(request);
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const drawImage = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: vi.fn(),
+      drawImage,
     } as never);
     const captured = [
       new Blob(['first'], { type: 'image/jpeg' }),
@@ -55,9 +56,49 @@ describe('BookletCameraComponent', () => {
     click('Tomar');
     click('Usar foto');
     expect(await received.mock.calls[0][0].text()).toBe('replacement');
+    expect(drawImage).toHaveBeenLastCalledWith(video, 26, 19, 588, 442, 0, 0, 588, 442);
     expect(request).toHaveBeenCalledWith({
       audio: false,
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 2560 },
+        height: { ideal: 1920 },
+      },
+    });
+    fixture.destroy();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('enables continuous autofocus when supported and falls back on OverconstrainedError', async () => {
+    const stop = vi.fn();
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const track = Object.assign(new EventTarget(), {
+      stop,
+      getCapabilities: () => ({ focusMode: ['manual', 'continuous'] }),
+      applyConstraints,
+    });
+    const stream = {
+      getTracks: () => [track],
+      getVideoTracks: () => [track],
+    } as unknown as MediaStream;
+    const request = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('', 'OverconstrainedError'))
+      .mockResolvedValueOnce(stream);
+    mediaDevices(request);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+
+    const fixture = TestBed.createComponent(BookletCameraComponent);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(applyConstraints).toHaveBeenCalled());
+
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith({
+      audio: false,
       video: { facingMode: { ideal: 'environment' } },
+    });
+    expect(applyConstraints).toHaveBeenCalledWith({
+      advanced: [{ focusMode: 'continuous' }],
     });
     fixture.destroy();
     expect(stop).toHaveBeenCalledTimes(1);
@@ -103,8 +144,9 @@ describe('BookletCameraComponent', () => {
     const request = vi.fn().mockResolvedValue(stream);
     mediaDevices(request);
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const drawImage = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      drawImage: vi.fn(),
+      drawImage,
     } as never);
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) =>
       callback(new Blob(['captured-photo'], { type: 'image/jpeg' })),
