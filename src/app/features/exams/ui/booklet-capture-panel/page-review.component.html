@@ -72,7 +72,7 @@
                   [style.height.%]="(zone.bottom - zone.top) * 100"
                 ></span>
               }
-              @for (mask of boxes(); track $index) {
+              @for (mask of paintedBoxes(); track $index) {
                 <span
                   class="mask"
                   [style.left.%]="mask.left * 100"

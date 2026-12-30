@@ -5,6 +5,7 @@ import {
   grayscale,
   lineRegions,
   isolatedInkBand,
+  rowMask,
 } from './vision-regions';
 import { decodeLine, lineTensor } from './vision-reader';
 import type { VisionRequest, VisionReply, VisionResult } from './vision-protocol';
@@ -88,7 +89,9 @@ async function processRequest(req: VisionRequest): Promise<VisionResult> {
       req.type === 'lines' ? lineRegions(gray, w, h) : await detect(req.assets, gray, w, h);
     const lines = [];
     for (const region of regions) {
-      const { data, stride } = lineTensor(image, region);
+      const inkBand =
+        req.type === 'detect' ? isolatedInkBand(gray, w, h, region) : rowMask(region, w, h);
+      const { data, stride } = lineTensor(image, inkBand?.strips ? inkBand : region);
       const line = await infer(
         reader,
         new Tensor('float32', data, [1, 3, 48, stride]),
@@ -98,7 +101,6 @@ async function processRequest(req: VisionRequest): Promise<VisionResult> {
         },
       );
       if (!line.text) continue;
-      const inkBand = req.type === 'detect' ? isolatedInkBand(gray, w, h, region) : undefined;
       lines.push({ ...line, inkBand });
     }
     return { lines, hasInk, warning };

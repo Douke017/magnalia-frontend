@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   PendingTasks,
@@ -15,6 +16,8 @@ import {
 } from '../../data-access/image-preprocessing.service';
 import {
   fullPage,
+  rotateMask,
+  paintRegions,
   type Point,
   type Mask,
   type Geometry,
@@ -52,10 +55,6 @@ function cornersFromRotatedCrop(box: Mask, turn: number): readonly Point[] {
   return [0, 1, 2, 3].map((k) => rotated[(k + turn) % 4]!);
 }
 
-function rotateBox(m: Mask): Mask {
-  return { top: m.left, right: 1 - m.top, bottom: m.right, left: 1 - m.bottom };
-}
-
 @Component({
   selector: 'app-page-review',
   templateUrl: './page-review.component.html',
@@ -84,6 +83,7 @@ export class PageReviewComponent {
   protected readonly status = signal('');
   protected readonly url = signal('');
   protected readonly boxes = signal<readonly Mask[]>([]);
+  protected readonly paintedBoxes = computed(() => paintRegions(this.boxes()));
   protected readonly points = signal<readonly Point[]>([]);
   protected readonly cropBox = signal<Mask>(FULL_CROP_BOX);
   protected readonly zoom = signal(false);
@@ -168,10 +168,10 @@ export class PageReviewComponent {
         if (signal.aborted) return;
         this.restore(settings);
       } else if (next.turn !== old.turn) {
-        this.savedCropByTurn = rotateBox(this.savedCropByTurn);
-        this.boxes.update((boxes) => boxes.map(rotateBox));
-        this.nameRegions = this.nameRegions.map(rotateBox);
-        this.suggestions.update((boxes) => boxes.map(rotateBox));
+        this.savedCropByTurn = rotateMask(this.savedCropByTurn);
+        this.boxes.update((boxes) => boxes.map(rotateMask));
+        this.nameRegions = this.nameRegions.map(rotateMask);
+        this.suggestions.update((boxes) => boxes.map(rotateMask));
       }
       this.image = image;
       this.geometry = next;

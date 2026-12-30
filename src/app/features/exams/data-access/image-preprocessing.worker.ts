@@ -1,5 +1,6 @@
 import {
   outputSize,
+  paintRegions,
   paperCorners,
   type ImageRequest,
   type ImageResponse,
@@ -76,7 +77,7 @@ async function processPhoto({ job, wasmUrl }: ImageRequest): Promise<ProcessedPh
     // Preserve the exact OCR input. Apply the visual correction only to the
     // outgoing copy and always paint privacy masks last.
     if (job.contrast) wasm.enhance(w, h);
-    for (const r of job.masks) {
+    for (const r of paintRegions(job.masks)) {
       if (!(
         0 <= r.left &&
         r.left < r.right &&

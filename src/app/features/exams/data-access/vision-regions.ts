@@ -152,6 +152,17 @@ export function detectedRegions(prob: Float32Array, w: number, h: number): Mask[
   return prioritize(regions);
 }
 
+// The downsampled projection can omit antialiased edges. Keep OCR crops
+// unchanged and include a one-cell border only on the protected copy.
+export function rowMask(r: Mask, w: number, h: number): Mask {
+  return {
+    left: Math.max(0, r.left - 1 / w),
+    right: Math.min(1, r.right + 1 / w),
+    top: Math.max(0, r.top - 1 / h),
+    bottom: Math.min(1, r.bottom + 1 / h),
+  };
+}
+
 // A detector crop has padding for recognition. Require separate whitespace
 // boundaries before using any of it to hide text next to a formula.
 export function isolatedInkBand(
@@ -166,20 +177,67 @@ export function isolatedInkBand(
     bottom = Math.ceil(region.bottom * h);
   const height = bottom - top;
   if (height < 8 || right - left < height * 3 || height > h * 0.09) return;
+  const width = right - left;
   const ink = new Uint16Array(height);
-  for (let y = top; y < bottom; y++) {
-    for (let x = left; x < right; x++) if (gray[y * w + x] < 170) ink[y - top]++;
-  }
-  const center = Math.floor(height / 2);
-  const threshold = Math.floor((right - left) * 0.003);
-  function boundary(step: 1 | -1) {
-    for (let i = center; i >= 0 && i < height; i += step) {
-      if (ink[i] <= threshold && ink[i + step] <= threshold) return i;
+  const shift = (x: number, rise: number) => Math.round(rise * (x / width - 0.5));
+  // Search for blank separators parallel to the handwriting. A horizontal
+  // rectangle alone can intersect both the printed form and the next exercise.
+  function project(rise: number) {
+    ink.fill(0);
+    for (let x = 0; x < width; x++) {
+      const offset = shift(x, rise);
+      for (let y = 0; y < height; y++) {
+        const row = y - offset;
+        if (row >= 0 && row < height && gray[(top + y) * w + left + x] < 170) ink[row]++;
+      }
     }
-    return -1;
+    const middle = Math.floor(height / 2);
+    const quiet = Math.floor(width * 0.003);
+    let start = middle,
+      end = middle;
+    while (start > 0 && (ink[start] > quiet || ink[start - 1] > quiet)) start--;
+    while (end < height - 1 && (ink[end] > quiet || ink[end + 1] > quiet)) end++;
+    if (start === 0 || end === height - 1 || end - start < height * 0.4) return;
+    // Both sides of the text must be inside the observed crop.
+    const drift = Math.ceil(Math.abs(rise) / 2);
+    if (start <= drift || end + drift + 1 >= height) return;
+    let count = 0;
+    for (let i = start; i <= end; i++) count += ink[i];
+    return { start, end, rise, density: count / (end - start + 1) };
   }
-  const start = boundary(-1),
-    end = boundary(1);
-  if (start < 0 || end < 0 || end - start < height * 0.4) return;
-  return { ...region, top: (top + start) / h, bottom: (top + end + 1) / h };
+  const straight = project(0);
+  if (straight)
+    return { ...region, top: (top + straight.start) / h, bottom: (top + straight.end + 1) / h };
+  let best: ReturnType<typeof project>;
+  const bound = Math.min(height * 0.6, width * 0.14);
+  for (let rise = 2; rise <= bound; rise += 2) {
+    for (const delta of [rise, -rise]) {
+      const candidate = project(delta);
+      if (candidate && (!best || candidate.density > best.density)) best = candidate;
+    }
+  }
+  if (!best) return;
+  const { rise, start, end } = best;
+  const strips: Mask[] = [];
+  // Merge consecutive columns with equal offsets. The editor and encoder use
+  // exactly these same rectangles, in normalized coordinates.
+  for (let x = 0; x < width;) {
+    const offset = shift(x, rise);
+    let next = x + 1;
+    while (next < width && shift(next, rise) === offset) next++;
+    strips.push({
+      left: (left + x) / w,
+      right: (left + next) / w,
+      top: (top + start + offset - 1) / h,
+      bottom: (top + end + offset + 2) / h,
+    });
+    x = next;
+  }
+  return {
+    left: left / w,
+    right: right / w,
+    top: Math.min(...strips.map((s) => s.top)),
+    bottom: Math.max(...strips.map((s) => s.bottom)),
+    strips,
+  };
 }

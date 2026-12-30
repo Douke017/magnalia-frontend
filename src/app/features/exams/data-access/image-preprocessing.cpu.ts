@@ -2,11 +2,30 @@ export interface Point {
   x: number;
   y: number;
 }
-export interface Mask {
+interface Rectangle {
   left: number;
   top: number;
   right: number;
   bottom: number;
+}
+// Sloped names are a single undoable zone, painted in narrow rectangles.
+export interface Mask extends Rectangle {
+  readonly strips?: readonly Rectangle[];
+}
+
+export function paintRegions(masks: readonly Mask[]): Rectangle[] {
+  return masks.flatMap((mask) => (mask.strips?.length ? mask.strips : [mask]));
+}
+
+export function rotateMask(mask: Mask): Mask {
+  const rotate = (m: Rectangle): Rectangle => ({
+    top: m.left,
+    right: 1 - m.top,
+    bottom: m.right,
+    left: 1 - m.bottom,
+  });
+  const bounds = rotate(mask);
+  return mask.strips ? { ...bounds, strips: mask.strips.map(rotate) } : bounds;
 }
 export interface Geometry {
   corners: readonly Point[] | null;

@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { LocalVisionService } from './local-vision.service';
 import { ImagePreprocessingService } from './image-preprocessing.service';
 import { decideVision, hasExposedName } from './vision-policy';
+import { paintRegions, rotateMask } from './image-preprocessing.cpu';
 import { decodeLine } from './vision-reader';
 import {
   assessQuality,
@@ -10,6 +11,7 @@ import {
   lineRegions,
   prioritize,
   isolatedInkBand,
+  rowMask,
 } from './vision-regions';
 
 const region = { left: 0.08, top: 0.03, right: 0.52, bottom: 0.06 };
@@ -187,6 +189,105 @@ describe('Roster matches on printed forms', () => {
     });
     for (let y = 18; y < 20; y++) gray.fill(25, y * 200 + 14, y * 200 + 142);
     expect(isolatedInkBand(gray, 200, 300, crop)).toBeUndefined();
+  });
+
+  it('allows an extra middle name and a single OCR error with two complete anchors at the edge', () => {
+    const roster = [{ id: 'a', nombre: 'Luna Pérez Mario' }];
+    const extra = { ...detected, text: 'Mario Rodrigo Lun Pérez' };
+    expect(decideVision([], [extra], roster)).toMatchObject({
+      identity: { kind: 'unique', id: 'a' },
+      masks: [inkBand],
+      review: false,
+    });
+    const other = { id: 'b', nombre: 'Mario Luno Pérez' };
+    expect(decideVision([], [extra], [...roster, other]).identity.kind).toBe('ambiguous');
+    const email = {
+      ...line,
+      text: 'correo: ejemplo@example.invalid',
+      region: { ...region, top: 0.12, bottom: 0.14 },
+    };
+    expect(decideVision([email], [extra], roster).identity.kind).toBe('unread');
+  });
+
+  it('rejects extra words next to calculations, in the body, or without sufficient name evidence', () => {
+    const roster = [{ id: 'a', nombre: 'Mario Luna Pérez' }];
+    for (const text of [
+      'Mario Cálculo Luna Pérez',
+      'Mario lim Luna Pérez',
+      'Mario Rodrigo Lun Pérez + x',
+      'Mario Rodrg Lun Péres',
+      'Pedro Mario Luna Pérez',
+      'Mario Luna Pérez Pedro',
+      'Mario Rodrigo Pérez',
+    ]) {
+      expect(decideVision([], [{ ...detected, text }], roster)).toMatchObject({
+        identity: { kind: 'unread' },
+        masks: [],
+      });
+    }
+    expect(
+      decideVision(
+        [],
+        [
+          {
+            ...detected,
+            text: 'Mario Rodrigo Luna Pérez',
+            region: { ...box, top: 0.4, bottom: 0.46 },
+          },
+        ],
+        roster,
+      ).masks,
+    ).toEqual([]);
+    expect(
+      decideVision(
+        [],
+        [{ ...detected, text: 'Mario Rodrigo Pérez' }],
+        [{ id: 'a', nombre: 'Mario Pérez' }],
+      ).masks,
+    ).toEqual([]);
+  });
+
+  it('clamps the antialiasing margin to the page', () => {
+    expect(rowMask({ left: 0, top: 0, right: 1, bottom: 1 }, 200, 300)).toEqual({
+      left: 0,
+      top: 0,
+      right: 1,
+      bottom: 1,
+    });
+    expect(rowMask({ left: 0.25, top: 0.25, right: 0.75, bottom: 0.75 }, 100, 100)).toEqual({
+      left: 0.24,
+      top: 0.24,
+      right: 0.76,
+      bottom: 0.76,
+    });
+  });
+
+  it('covers the tilted ink as one editable zone while leaving neighboring rows intact', () => {
+    const w = 240,
+      h = 400;
+    const gray = new Uint8Array(w * h).fill(255);
+    const crop = { left: 20 / w, right: 220 / w, top: 20 / h, bottom: 52 / h };
+    const offset = (x: number) => Math.round(-12 * ((x - 20) / 200 - 0.5));
+    for (let x = 20; x < 220; x++) {
+      for (let y = 24; y <= 47; y++) {
+        if (y <= 25 || (y >= 29 && y <= 42) || y >= 46) gray[(y + offset(x)) * w + x] = 30;
+      }
+    }
+    const zone = isolatedInkBand(gray, w, h, crop)!;
+    const strips = paintRegions([zone]);
+    expect(strips.length).toBeGreaterThan(1);
+    for (let x = 20; x < 220; x++) {
+      const r = strips.find((s) => s.left <= (x + 0.5) / w && s.right > (x + 0.5) / w)!;
+      const upper = r.top * h - offset(x),
+        lower = r.bottom * h - offset(x);
+      expect(upper).toBeGreaterThanOrEqual(26);
+      expect(upper).toBeLessThanOrEqual(29);
+      expect(lower).toBeGreaterThanOrEqual(43);
+      expect(lower).toBeLessThanOrEqual(46);
+    }
+    expect(hasExposedName([zone], strips.slice(1))).toBe(true);
+    expect(hasExposedName([zone], strips)).toBe(false);
+    expect(paintRegions([rotateMask(zone)])).toEqual(strips.map(rotateMask));
   });
 
   it('masks the isolated ink despite two OCR errors, even with a duplicate full-width reading', () => {

@@ -128,6 +128,17 @@ function words(value: string): string[] {
   );
 }
 
+export function isPossibleGivenName(word: string): boolean {
+  const [token] = words(word);
+  return (
+    !!token &&
+    token.length >= 3 &&
+    !BODY_PROSE_WORDS.has(token) &&
+    !isFormStopword(token) &&
+    !/^(?:LIM|SEN|SIN|COS|TAN|COT|SEC|CSC|LOG|EXP|MAX|MIN)$/u.test(token)
+  );
+}
+
 function resembles(token: string, expected: string): boolean {
   if (token === expected) return token.length >= 3;
   if (token.length === 4 && expected.length === 4) {

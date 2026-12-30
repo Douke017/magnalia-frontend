@@ -27,10 +27,14 @@ export function decodeLine(scores: Float32Array, vocab: readonly string[], regio
 }
 
 export function lineTensor(source: ImageBitmap, box: Mask) {
+  const first = box.strips?.[0],
+    last = box.strips?.at(-1);
   const x = Math.floor(box.left * source.width),
     y = Math.floor(box.top * source.height);
   const w = Math.ceil(box.right * source.width) - x,
-    h = Math.ceil(box.bottom * source.height) - y;
+    h = first
+      ? Math.round((first.bottom - first.top) * source.height)
+      : Math.ceil(box.bottom * source.height) - y;
   const pad = Math.max(1, Math.round(h * 0.09));
   const width = Math.max(1, Math.min(960, Math.round((48 * (w + 2 * pad)) / (h + 2 * pad))));
   const canvas = new OffscreenCanvas(width, 48);
@@ -40,7 +44,20 @@ export function lineTensor(source: ImageBitmap, box: Mask) {
   ctx.fillRect(0, 0, width, 48);
   const dx = (pad * width) / (w + 2 * pad),
     dy = (pad * 48) / (h + 2 * pad);
-  ctx.drawImage(source, x, y, w, h, dx, dy, width - 2 * dx, 48 - 2 * dy);
+  if (first && last) {
+    // Deskew the recognition input only. The source and all masks stay in
+    // the same page coordinates.
+    const rise = (last.top - first.top) * source.height;
+    ctx.beginPath();
+    ctx.rect(dx, dy, width - 2 * dx, 48 - 2 * dy);
+    ctx.clip();
+    ctx.translate(dx, dy);
+    ctx.scale((width - 2 * dx) / w, (48 - 2 * dy) / h);
+    ctx.transform(1, -rise / w, 0, 1, 0, 0);
+    ctx.drawImage(source, -x, -first.top * source.height);
+  } else {
+    ctx.drawImage(source, x, y, w, h, dx, dy, width - 2 * dx, 48 - 2 * dy);
+  }
   const pixels = ctx.getImageData(0, 0, width, 48).data;
   const stride = Math.max(width, 320);
   const plane = stride * 48;
