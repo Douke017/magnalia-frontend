@@ -169,6 +169,7 @@ button:disabled {
   border: 1px solid var(--rule-strong);
   background: var(--surface);
   font-size: 0.82rem;
+  overflow-wrap: anywhere;
 }
 
 .capture-panel__btn-mini--danger {
@@ -223,7 +224,6 @@ button:disabled {
 }
 .name-options button {
   text-align: left;
-  overflow-wrap: anywhere;
 }
 .name-options [aria-selected='true'] {
   background: var(--surface-subtle);

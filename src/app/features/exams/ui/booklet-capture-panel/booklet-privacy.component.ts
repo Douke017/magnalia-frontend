@@ -8,7 +8,12 @@ import {
 } from '@angular/core';
 
 interface HeaderPreview {
-  readonly prepared?: { readonly exposedName?: boolean };
+  readonly prepared?: {
+    readonly exposedName?: boolean;
+    readonly uncertainHeader?: boolean;
+    readonly studentHints?: readonly string[];
+    readonly masks?: readonly unknown[];
+  };
   readonly key: string;
   readonly previewUrl: string | null;
   readonly headerState?: 'loaded' | 'failed';
@@ -34,6 +39,7 @@ export class BookletPrivacyComponent {
   readonly canReview = input.required<boolean>();
   readonly confirmed = input.required<boolean>();
   readonly confirmedChange = output<boolean>();
+  readonly conceal = output<number>();
   readonly inspect = output<number>();
   readonly headerStatus = output<{ key: string; url: string; state: 'loaded' | 'failed' }>();
 }

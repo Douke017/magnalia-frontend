@@ -72,7 +72,10 @@ export class PageReviewComponent {
   private geometry: Geometry = { turn: 0, corners: null, contrast: true };
   private identity: PageIdentity = { kind: 'unread' };
   private nameRegions: readonly Mask[] = [];
-  private notes: Pick<PageSettings, 'reader' | 'warning' | 'review'> = {};
+  private notes: Pick<
+    PageSettings,
+    'reader' | 'warning' | 'review' | 'studentHints' | 'uncertainHeader'
+  > = {};
   protected readonly suggestions = signal<readonly Mask[]>([]);
   private savedCropByTurn = FULL_CROP_BOX;
   private activeDragSide: CropSide | null = null;
@@ -125,7 +128,13 @@ export class PageReviewComponent {
 
   private restore(settings: PageSettings): void {
     const { reader, warning, review, identity, masks, suggestions } = settings;
-    this.notes = { reader, warning, review };
+    this.notes = {
+      reader,
+      warning,
+      review,
+      studentHints: settings.studentHints,
+      uncertainHeader: settings.uncertainHeader,
+    };
     this.boxes.set(masks);
     this.identity = identity;
     this.nameRegions = settings.nameRegions ?? [];

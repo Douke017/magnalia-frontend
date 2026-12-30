@@ -242,6 +242,18 @@
               >{{ automatic() ? 'Nombre leído en las hojas' : 'Inscripción seleccionada' }} ·
               {{ student.correo }}</span
             >
+          } @else if (studentHint(); as hint) {
+            <span role="status" class="capture-panel__guide">
+              Posible coincidencia. Comprueba el nombre o busca otra inscripción.
+            </span>
+            <button
+              type="button"
+              class="capture-panel__btn-mini"
+              data-testid="student-hint"
+              (click)="choose(hint.id)"
+            >
+              Elegir {{ hint.nombre }} · {{ hint.correo }}
+            </button>
           } @else {
             <span role="status" class="capture-panel__guide"
               >{{
@@ -432,6 +444,7 @@
           [confirmed]="privacyConfirmed()"
           (confirmedChange)="privacyConfirmed.set($event)"
           (inspect)="inspect($event)"
+          (conceal)="edit($event)"
           (headerStatus)="headerStatus($event.key, $event.url, $event.state)"
         />
       }

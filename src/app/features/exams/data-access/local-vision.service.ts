@@ -8,6 +8,7 @@ export class LocalVisionService {
   private pending?: { id: number; finish: (reply: VisionResult | null) => void };
   private idle?: ReturnType<typeof setTimeout>;
   private sequence = 0;
+  private wordsUnavailable = false;
   private loading?: Promise<void>;
   private readonly phase = signal<'idle' | 'loading' | 'ready' | 'detect' | 'fallback'>('idle');
   readonly state = this.phase.asReadonly();
@@ -43,8 +44,15 @@ export class LocalVisionService {
     this.loading = loading;
   }
 
-  async read(image: Blob, mode: 'lines' | 'detect', signal: AbortSignal): Promise<VisionResult> {
+  async read(
+    image: Blob,
+    mode: 'lines' | 'detect' | 'words',
+    signal: AbortSignal,
+  ): Promise<VisionResult> {
     signal.throwIfAborted();
+    if (mode === 'words' && this.wordsUnavailable) {
+      return { lines: [], wordGroups: [], hasInk: false };
+    }
     if (this.loading) {
       const cancel = () => this.close();
       signal.addEventListener('abort', cancel, { once: true });
@@ -64,13 +72,18 @@ export class LocalVisionService {
       return result;
     } catch (error) {
       if (signal.aborted) this.phase.set('idle');
-      else if (this.phase() !== 'idle') this.phase.set('fallback');
+      else if (mode === 'words') {
+        // A failed optional lookup must not disable the main reader on later pages.
+        this.wordsUnavailable = true;
+        this.phase.set('idle');
+      } else if (this.phase() !== 'idle') this.phase.set('fallback');
       signal.throwIfAborted();
       throw error;
     }
   }
 
   close(): void {
+    this.wordsUnavailable = false;
     this.loading = undefined;
     clearTimeout(this.idle);
     this.pending?.finish(null);

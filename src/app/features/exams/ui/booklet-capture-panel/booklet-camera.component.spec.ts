@@ -15,7 +15,7 @@ describe('BookletCameraComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('repeats a photo, accepts the replacement and releases the stream on close', async () => {
+  it('keeps every visible edge when retaking a photo and releases the stream on close', async () => {
     const stop = vi.fn();
     const track = Object.assign(new EventTarget(), { stop });
     const stream = {
@@ -56,7 +56,8 @@ describe('BookletCameraComponent', () => {
     click('Tomar');
     click('Usar foto');
     expect(await received.mock.calls[0][0].text()).toBe('replacement');
-    expect(drawImage).toHaveBeenLastCalledWith(video, 26, 19, 588, 442, 0, 0, 588, 442);
+    expect(drawImage).toHaveBeenNthCalledWith(1, video, 0, 0, 640, 480);
+    expect(drawImage).toHaveBeenLastCalledWith(video, 0, 0, 640, 480);
     expect(request).toHaveBeenCalledWith({
       audio: false,
       video: {

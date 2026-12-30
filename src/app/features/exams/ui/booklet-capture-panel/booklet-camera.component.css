@@ -57,7 +57,8 @@ img {
 }
 .guide {
   position: absolute;
-  width: calc(0.92 * min(100cqw, calc(100cqh * var(--ratio))));
+  box-sizing: border-box;
+  width: min(100cqw, calc(100cqh * var(--ratio)));
   aspect-ratio: var(--ratio);
   border: 2px solid #ffffffd9;
   border-radius: 0.45rem;

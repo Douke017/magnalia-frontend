@@ -4,9 +4,10 @@ import { LocalVisionService } from './local-vision.service';
 import { ImagePreprocessingService } from './image-preprocessing.service';
 import { decideVision, hasExposedName } from './vision-policy';
 import { paintRegions, rotateMask } from './image-preprocessing.cpu';
-import { decodeLine } from './vision-reader';
+import { decodeLine, retryNameBand } from './vision-reader';
 import {
   assessQuality,
+  detectorBand,
   detectedRegions,
   lineRegions,
   prioritize,
@@ -39,6 +40,13 @@ describe('Decisiones de lectura local', () => {
     const gray = new Uint8Array(10000);
     expect(assessQuality(gray, 100, 100)).toBe('dark');
     expect(assessQuality(gray.fill(255), 100, 100)).toBe('blank');
+  });
+  it('reintenta solo texto de baja confianza sin eliminar signos de un cálculo', () => {
+    expect(retryNameBand({ ...line, confidence: 79 })).toBe(true);
+    expect(retryNameBand({ ...line, confidence: 80 })).toBe(false);
+    for (const text of ['x = 2', 'Sol Díaz + x', 'Sol Díaz 2', 'Sol Díaz²', 'Sol']) {
+      expect(retryNameBand({ ...line, text, confidence: 75 })).toBe(false);
+    }
   });
   it('CTC colapsa repeticiones salvo cuando media un blanco y rechaza valores no finitos', () => {
     const alphabet = ['', 'ñ'];
@@ -175,6 +183,24 @@ describe('Roster matches on printed forms', () => {
     const header = prioritize([...labels, box]);
     expect(header).toHaveLength(3);
     expect(header[0]).toEqual(box);
+  });
+
+  it('separates a faint grid from ink without bridging a dark calculation', () => {
+    const w = 240,
+      h = 400;
+    const crop = { left: 20 / w, right: 220 / w, top: 20 / h, bottom: 52 / h };
+    const gray = new Uint8Array(w * h).fill(255);
+    for (let y = 20; y < 52; y++) {
+      for (let x = 30; x < 220; x += 15) gray[y * w + x] = 162;
+      if ((y >= 27 && y <= 42) || y >= 47) gray.fill(55, y * w + 30, y * w + 200);
+    }
+    expect(isolatedInkBand(gray, w, h, crop)).toBeUndefined();
+    expect(detectorBand(gray, w, h, crop)).toEqual({
+      gain: 2,
+      inkBand: { ...crop, top: 26 / h, bottom: 44 / h },
+    });
+    for (let y = 43; y < 47; y++) gray.fill(45, y * w + 60, y * w + 80);
+    expect(detectorBand(gray, w, h, crop)).toEqual({ gain: 1, inkBand: undefined });
   });
 
   it('requires two quiet boundaries and excludes the adjacent computation', () => {

@@ -11,11 +11,20 @@ import type {
 import { checkIdentity, type Reading, type Candidate, type PageIdentity } from './photo-identity';
 import { EXAM_LIMITS } from './exams-contract.types';
 
+import { matchesEntireHeader, needsHeaderReview, suggestedStudents } from './vision-search';
 import { LocalVisionService } from './local-vision.service';
 import { decideVision, hasExposedName } from './vision-policy';
 import type { PhotoWarning } from './vision-regions';
 
+interface HeaderCheck {
+  studentHints: string[];
+  mask?: Mask;
+  uncertainHeader?: boolean;
+}
+
 export interface PageSettings {
+  readonly studentHints?: readonly string[];
+  readonly uncertainHeader?: boolean;
   readonly warning?: PhotoWarning;
   readonly review?: boolean;
   readonly suggestions?: readonly Mask[];
@@ -205,9 +214,17 @@ export class ImagePreprocessingService {
         try {
           const extra = await this.vision.read(image.blob, 'detect', signal);
           signal.throwIfAborted();
+          const decision = decideVision(first.lines, extra.lines, roster);
+          const header: HeaderCheck =
+            decision.identity.kind === 'unread' && roster.length
+              ? await this.searchHeader(image.blob, roster, signal)
+              : { studentHints: [] };
           return {
             geometry,
-            ...decideVision(first.lines, extra.lines, roster),
+            ...decision,
+            studentHints: header.studentHints,
+            uncertainHeader: header.uncertainHeader,
+            masks: header.mask && !decision.masks.length ? [header.mask] : decision.masks,
             warning: first.warning,
             reader: 'detector',
           };
@@ -243,6 +260,31 @@ export class ImagePreprocessingService {
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', cancel);
+    }
+  }
+
+  private async searchHeader(
+    image: Blob,
+    roster: readonly Candidate[],
+    signal: AbortSignal,
+  ): Promise<HeaderCheck> {
+    try {
+      const result = await this.vision.read(image, 'words', signal);
+      signal.throwIfAborted();
+      const groups = result.wordGroups ?? [];
+      const studentHints = suggestedStudents(groups, roster);
+      const student =
+        studentHints.length === 1 ? roster.find((s) => s.id === studentHints[0]) : undefined;
+      const mask = result.isolatedHeader;
+      if (student && mask?.strips?.length === groups.length && matchesEntireHeader(groups, student))
+        return { studentHints, mask };
+      return !studentHints.length && needsHeaderReview(groups)
+        ? { studentHints, uncertainHeader: true }
+        : { studentHints };
+    } catch {
+      signal.throwIfAborted();
+      // Optional lookup must preserve the detector's existing privacy decision.
+      return { studentHints: [] };
     }
   }
 

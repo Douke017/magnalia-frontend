@@ -21,8 +21,6 @@ interface FocusConstraintSet extends MediaTrackConstraintSet {
   readonly focusMode?: string;
 }
 
-const GUIDE_FRAME_SCALE = 0.92;
-
 const CAMERA_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   facingMode: { ideal: 'environment' },
   width: { ideal: 2560 },
@@ -156,13 +154,10 @@ export class BookletCameraComponent {
       this.previewFailed();
       return;
     }
-    const insetRatio = (1 - GUIDE_FRAME_SCALE) / 2;
-    const cropX = Math.round(video.videoWidth * insetRatio);
-    const cropY = Math.round(video.videoHeight * insetRatio);
-    const cropWidth = Math.max(1, video.videoWidth - cropX * 2);
-    const cropHeight = Math.max(1, video.videoHeight - cropY * 2);
-    canvas.width = cropWidth;
-    canvas.height = cropHeight;
+    // Preserve the visible margins. Even a small fixed crop can cut off a
+    // handwritten name before the local reader has a chance to inspect it.
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
     if (!context) {
       this.previewFailed();
@@ -170,7 +165,7 @@ export class BookletCameraComponent {
     }
     this.state.set('taking');
     try {
-      context.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
       canvas.toBlob(
         (image) => {
           if (this.destroyRef.destroyed || this.state() !== 'taking') return;

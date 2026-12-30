@@ -42,6 +42,18 @@
   gap: 10px;
   padding: 6px 10px;
 }
+.privacy__page-number {
+  justify-content: space-between;
+}
+.privacy__conceal {
+  color: var(--burgundy-pro);
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
 .privacy__confirm {
   min-height: var(--touch-min);
   background: var(--burgundy-tint);

@@ -146,9 +146,19 @@ export class BookletCapturePanelComponent {
   protected readonly ambiguous = computed(
     () => bookletIdentity(this.pages().map((p) => p.identity)).kind === 'ambiguous',
   );
+  protected readonly studentHint = computed(() => {
+    if (this.ambiguous() || this.chosen() || this.busy()) return undefined;
+    const ids = new Set(this.pages().flatMap((p) => p.prepared?.studentHints ?? []));
+    return ids.size === 1 ? this.students().find((student) => ids.has(student.id)) : undefined;
+  });
+
   protected readonly options = computed(() => {
     const terms = normalizeQuery(this.query()).split(/\s+/u);
-    return this.students()
+    const hint = this.studentHint();
+    const list = this.students();
+    const ordered =
+      hint && !this.query().trim() ? [hint, ...list.filter((s) => s.id !== hint.id)] : list;
+    return ordered
       .filter((student) => {
         const text = normalizeQuery(student.nombre + ' ' + student.correo);
         return terms.every((word) => text.includes(word));
@@ -562,6 +572,7 @@ export class BookletCapturePanelComponent {
   protected async edit(index: number): Promise<void> {
     const entry = this.pages()[index];
     if (this.busy() || !entry?.prepared) return;
+    this.privacyConfirmed.set(false);
     const signal = this.startTask();
     try {
       const edited = await this.reviewer().review(

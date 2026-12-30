@@ -6,7 +6,7 @@ import {
   type PageIdentity,
 } from './photo-identity';
 import { paintRegions, type Mask } from './image-preprocessing.cpu';
-import type { VisionReading } from './vision-protocol';
+import { MIN_NAME_SCORE, type VisionReading } from './vision-protocol';
 import { edgeDistance } from './vision-regions';
 
 export interface VisionDecision {
@@ -17,8 +17,6 @@ export interface VisionDecision {
   review: boolean;
 }
 
-// A decoding score is a screening heuristic, not a calibrated probability.
-const MIN_SCORE = 80;
 function nameKey(text: string): string[] | null {
   const words =
     text
@@ -31,7 +29,7 @@ function nameKey(text: string): string[] | null {
 function readingKey(line: Reading): string[] | null {
   if (
     !Number.isFinite(line.confidence) ||
-    line.confidence < MIN_SCORE ||
+    line.confidence < MIN_NAME_SCORE ||
     /[^\p{L}\p{M}\s:.,'’-]/u.test(line.text)
   )
     return null;
@@ -101,7 +99,7 @@ function closeName(words: string[], recorded: string[], maxErrors: number): bool
 // Accept only standalone personal fields. Missing OCR operators can leave
 // digits or superscripts next to the name, even in a high-scoring line.
 function isolatedField(line: Reading): boolean {
-  if (!Number.isFinite(line.confidence) || line.confidence < MIN_SCORE) return false;
+  if (!Number.isFinite(line.confidence) || line.confidence < MIN_NAME_SCORE) return false;
   const text = line.text.trim();
   return (
     /^(?:nombres?|apellidos?|alumn[oa]|estudiante)\s*:[\p{L}\p{M}\s.,'’-]*$/iu.test(text) ||
@@ -153,7 +151,7 @@ export function decideVision(
       const r = line.region;
       if (
         !rows.includes(line) ||
-        line.confidence >= MIN_SCORE ||
+        line.confidence >= MIN_NAME_SCORE ||
         r.right - r.left <= 0.9 ||
         /[@\d]/u.test(line.text)
       )

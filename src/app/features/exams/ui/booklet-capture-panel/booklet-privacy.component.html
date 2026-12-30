@@ -1,6 +1,9 @@
 <section class="privacy" aria-labelledby="privacy-title">
   <h3 #title tabindex="-1" id="privacy-title">Antes de enviar</h3>
-  <p>Toca una imagen para ver la copia completa.</p>
+  <p>
+    Toca cada hoja para ampliarla. Si ves un nombre u otro dato personal, pulsa «Ocultar dato» y
+    marca sus dos esquinas opuestas.
+  </p>
   <div class="privacy__grid">
     @for (page of pages(); track page.key; let idx = $index) {
       @if (page.previewUrl; as url) {
@@ -20,13 +23,35 @@
               (error)="headerStatus.emit({ key: page.key, url: headerImage.src, state: 'failed' })"
             />
           </button>
-          <span class="privacy__page-number">Hoja {{ idx + 1 }}</span>
+          <div class="privacy__page-number">
+            <span>Hoja {{ idx + 1 }}</span>
+            <button
+              type="button"
+              class="privacy__conceal"
+              [attr.aria-label]="'Ocultar dato en hoja ' + (idx + 1)"
+              [disabled]="busy()"
+              (click)="conceal.emit(idx)"
+            >
+              Ocultar dato
+            </button>
+          </div>
           @if (page.prepared?.exposedName) {
             <p class="error" role="alert">
-              El nombre sigue visible. Sustituye esta hoja por otra foto antes de enviar.
+              El nombre sigue visible. Usa «Ocultar dato». Sustituye esta hoja si el nombre se cruza
+              con un cálculo.
             </p>
           } @else if (page.headerState === 'failed') {
             <p class="error" role="alert">No se ve la copia. Vuelve a fotografiar esta hoja.</p>
+          } @else if (page.prepared?.studentHints?.length && !page.prepared?.masks?.length) {
+            <p class="error" role="status">
+              Detectamos un posible nombre sin ocultar. Si aparece en la copia, usa «Ocultar dato» o
+              vuelve a tomar la foto.
+            </p>
+          } @else if (page.prepared?.uncertainHeader && !page.prepared?.masks?.length) {
+            <p class="error" role="status">
+              Revisa el encabezado. Si se ve un nombre, usa «Ocultar dato». Si se cruza con un
+              cálculo, sustituye la hoja.
+            </p>
           }
         </div>
       }
@@ -41,6 +66,6 @@
       [disabled]="busy() || !canReview()"
       (change)="confirmedChange.emit(privacy.checked)"
     />
-    Revisé todas las hojas. Los cálculos se leen y no quedan datos personales visibles.
+    Confirmo que los cálculos se leen y los datos personales están ocultos.
   </label>
 </section>

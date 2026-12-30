@@ -163,6 +163,18 @@ export function rowMask(r: Mask, w: number, h: number): Mask {
   };
 }
 
+// Light grid lines can merge handwriting with printed rules. Keep the
+// conservative band when available, then try a contrast-adjusted projection
+// on long margin crops only. Never erase a box without distinct separators.
+export function detectorBand(gray: Uint8Array, w: number, h: number, region: Mask) {
+  const normal = isolatedInkBand(gray, w, h, region);
+  if (normal?.strips || edgeDistance(region) >= 0.16 || region.right - region.left < 0.18)
+    return { inkBand: normal, gain: 1 };
+  const gain = 2;
+  const inkBand = normal ?? isolatedInkBand(gray, w, h, region, gain);
+  return { inkBand, gain: inkBand ? gain : 1 };
+}
+
 // A detector crop has padding for recognition. Require separate whitespace
 // boundaries before using any of it to hide text next to a formula.
 export function isolatedInkBand(
@@ -170,7 +182,9 @@ export function isolatedInkBand(
   w: number,
   h: number,
   region: Mask,
+  gain = 1,
 ): Mask | undefined {
+  const threshold = 127.5 + (170 - 127.5) / gain;
   const left = Math.floor(region.left * w),
     right = Math.ceil(region.right * w);
   const top = Math.floor(region.top * h),
@@ -188,7 +202,7 @@ export function isolatedInkBand(
       const offset = shift(x, rise);
       for (let y = 0; y < height; y++) {
         const row = y - offset;
-        if (row >= 0 && row < height && gray[(top + y) * w + left + x] < 170) ink[row]++;
+        if (row >= 0 && row < height && gray[(top + y) * w + left + x] < threshold) ink[row]++;
       }
     }
     const middle = Math.floor(height / 2);

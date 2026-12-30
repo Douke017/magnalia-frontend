@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { ImagePreprocessingService } from '../../data-access/image-preprocessing.service';
 import type { PageIdentity } from '../../data-access/photo-identity';
+import { PageReviewComponent } from './page-review.component';
 import { BookletCapturePanelComponent } from './booklet-capture-panel.component';
 
 const jpeg = () =>
@@ -95,6 +96,27 @@ describe('Captura con revisión local', () => {
     expect(submit.disabled).toBe(true);
     submit.click();
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('permite ocultar un dato desde la revisión y exige confirmar de nuevo incluso al cancelar', async () => {
+    const { root, fixture, attach, footer } = mount({ kind: 'unique', id: 'a' });
+    const review = vi.spyOn(PageReviewComponent.prototype, 'review').mockResolvedValue(null);
+    await attach(2);
+    const check = root.querySelector<HTMLInputElement>('[data-testid=privacy-review]')!;
+    check.click();
+    fixture.detectChanges();
+    expect(footer()).toBe('Confirmar y enviar');
+    root
+      .querySelector<HTMLButtonElement>(
+        'app-booklet-privacy [aria-label="Ocultar dato en hoja 2"]',
+      )!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(review).toHaveBeenCalledOnce();
+    expect(review.mock.calls[0][2]).toBe(2);
+    expect(check.checked).toBe(false);
+    expect(footer()).toBe('Revisar privacidad');
   });
 
   it('exige revisar la mezcla de estudiantes antes de confirmar la privacidad', async () => {
@@ -214,5 +236,72 @@ describe('Captura con revisión local', () => {
       if (devices) Object.defineProperty(navigator, 'mediaDevices', devices);
       else Reflect.deleteProperty(navigator, 'mediaDevices');
     }
+  });
+});
+
+describe('Booklet roster suggestions', () => {
+  const pageWithHints = (studentHints: string[]) => ({
+    file: jpeg(),
+    identity: { kind: 'unread' as const },
+    masks: [],
+    studentHints,
+    geometry: { turn: 0, corners: null, contrast: true },
+  });
+  it('requires a deliberate choice and supports hints beyond the first twelve entries', async () => {
+    const { root, fixture, attach, preparePage, sent } = mount({ kind: 'unread' });
+    fixture.componentRef.setInput('roster', {
+      type: 'loaded',
+      enrollments: Array.from({ length: 15 }, (_, i) => ({
+        id: String(i),
+        nombre: 'Estudiante ' + i,
+        correo: 'student' + i + '@example.test',
+      })),
+    });
+    preparePage.mockResolvedValueOnce(pageWithHints(['14']));
+    await attach(1);
+    const input = root.querySelector<HTMLInputElement>('#capture-student')!;
+    expect(input.value).toBe('');
+    const suggestion = root.querySelector<HTMLButtonElement>('[data-testid=student-hint]')!;
+    expect(suggestion.textContent).toContain('Estudiante 14');
+    suggestion.click();
+    fixture.detectChanges();
+    expect(input.value).toBe('Estudiante 14');
+    expect(root.querySelector('app-booklet-privacy')?.textContent).toContain(
+      'posible nombre sin ocultar',
+    );
+    expect(root.querySelector('[data-testid=student-hint]')).toBeNull();
+    expect(sent).not.toHaveBeenCalled();
+  });
+  it('suppresses competing suggestions across pages', async () => {
+    const { root, attach, preparePage } = mount({ kind: 'unread' });
+    preparePage
+      .mockResolvedValueOnce(pageWithHints(['a']))
+      .mockResolvedValueOnce(pageWithHints(['b']));
+    await attach(2);
+    expect(root.querySelector('[data-testid=student-hint]')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('#capture-student')!.value).toBe('');
+  });
+});
+
+describe('Mixed handwriting and math', () => {
+  it('points to the affected page without assigning a student or confirming privacy', async () => {
+    const { root, attach, preparePage, sent } = mount({ kind: 'unread' });
+    const mixed = {
+      file: jpeg(),
+      identity: { kind: 'unread' as const },
+      masks: [],
+      uncertainHeader: true,
+      geometry: { turn: 0, corners: null, contrast: true },
+    };
+    preparePage.mockResolvedValueOnce(mixed);
+    await attach(2);
+    const pages = root.querySelectorAll('.privacy__page');
+    expect(pages[0].textContent).toContain('Revisa el encabezado');
+    expect(pages[1].textContent).not.toContain('Revisa el encabezado');
+    expect(root.querySelector<HTMLInputElement>('#capture-student')!.value).toBe('');
+    expect(root.querySelector<HTMLInputElement>('[data-testid=privacy-review]')!.checked).toBe(
+      false,
+    );
+    expect(sent).not.toHaveBeenCalled();
   });
 });
