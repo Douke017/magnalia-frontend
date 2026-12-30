@@ -2,9 +2,15 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { LocalVisionService } from './local-vision.service';
 import { ImagePreprocessingService } from './image-preprocessing.service';
-import { decideVision } from './vision-policy';
+import { decideVision, hasExposedName } from './vision-policy';
 import { decodeLine } from './vision-reader';
-import { assessQuality, detectedRegions, lineRegions } from './vision-regions';
+import {
+  assessQuality,
+  detectedRegions,
+  lineRegions,
+  prioritize,
+  isolatedInkBand,
+} from './vision-regions';
 
 const region = { left: 0.08, top: 0.03, right: 0.52, bottom: 0.06 };
 const line = { region, text: 'Nombre: Sol Díaz', confidence: 95 };
@@ -148,5 +154,71 @@ describe('Disponibilidad del lector del dispositivo', () => {
       suggestions: [region],
     });
     expect(backup).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Roster matches on printed forms', () => {
+  const names = [{ id: 'a', nombre: 'Mario Rodrigo Luna Pérez' }];
+  const box = { left: 0.05, right: 0.62, top: 0.02, bottom: 0.08 };
+  const inkBand = { ...box, top: 0.03, bottom: 0.07 };
+  const detected = { text: 'Mario Rodrlgo Lun Pérez', confidence: 86, region: box, inkBand };
+
+  it('reads long lines before small date fields without increasing the OCR budget', () => {
+    const labels = Array.from({ length: 5 }, (_, i) => ({
+      left: i * 0.08,
+      right: i * 0.08 + 0.04,
+      top: 0.001,
+      bottom: 0.01,
+    }));
+    const header = prioritize([...labels, box]);
+    expect(header).toHaveLength(3);
+    expect(header[0]).toEqual(box);
+  });
+
+  it('requires two quiet boundaries and excludes the adjacent computation', () => {
+    const gray = new Uint8Array(200 * 300).fill(255);
+    const crop = { left: 0.05, right: 0.75, top: 0, bottom: 0.08 };
+    for (let y = 4; y < 18; y++) gray.fill(25, y * 200 + 14, y * 200 + 142);
+    for (let y = 20; y < 24; y++) gray.fill(25, y * 200 + 14, y * 200 + 142);
+    expect(isolatedInkBand(gray, 200, 300, crop)).toEqual({
+      ...crop,
+      top: 3 / 300,
+      bottom: 19 / 300,
+    });
+    for (let y = 18; y < 20; y++) gray.fill(25, y * 200 + 14, y * 200 + 142);
+    expect(isolatedInkBand(gray, 200, 300, crop)).toBeUndefined();
+  });
+
+  it('masks the isolated ink despite two OCR errors, even with a duplicate full-width reading', () => {
+    const wide = {
+      text: 'Otro Texto Manuscrito',
+      confidence: 61,
+      region: { ...box, left: 0, right: 1 },
+    };
+    const result = decideVision([wide], [detected], names);
+    expect(result.identity).toEqual({ kind: 'unique', id: 'a' });
+    expect(result.masks).toEqual([inkBand]);
+    expect(hasExposedName(result.nameRegions, result.masks)).toBe(false);
+    expect(hasExposedName(result.nameRegions, [])).toBe(true);
+    const separate = { ...wide, region: { ...wide.region, top: 0.1, bottom: 0.13 } };
+    expect(decideVision([separate], [detected], names).identity.kind).toBe('unread');
+  });
+
+  it('keeps identity ambiguous for similar enrollments and hides a shared name', () => {
+    const other = { id: 'b', nombre: 'Mario Rodrigo Luno Pérez' };
+    const result = decideVision([], [detected], [...names, other]);
+    expect(result.identity.kind).toBe('ambiguous');
+    expect(result.masks).toEqual([inkBand]);
+  });
+
+  it('rejects incomplete or mixed lines and never masks an unverified detector crop', () => {
+    for (const text of ['Mario Pérez', 'Mario Toledo Sosa Pérez', 'Mario Rodrigo Luna Pérez x²']) {
+      const result = decideVision([], [{ ...detected, text }], names);
+      expect(result.identity.kind).toBe('unread');
+      expect(result.masks).toEqual([]);
+    }
+    const unresolved = decideVision([], [{ ...detected, inkBand: undefined }], names);
+    expect(unresolved.masks).toEqual([]);
+    expect(hasExposedName(unresolved.nameRegions, unresolved.masks)).toBe(true);
   });
 });

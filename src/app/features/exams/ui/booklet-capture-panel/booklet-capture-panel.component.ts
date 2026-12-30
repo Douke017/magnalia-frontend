@@ -165,7 +165,9 @@ export class BookletCapturePanelComponent {
     };
   });
   protected readonly headersReady = computed(
-    () => this.pages().length > 0 && this.pages().every((p) => p.headerState === 'loaded'),
+    () =>
+      this.pages().length > 0 &&
+      this.pages().every((p) => p.headerState === 'loaded' && !p.prepared?.exposedName),
   );
   protected readonly privacyConfirmed = linkedSignal({
     source: () => ({ pages: this.pages(), enrollment: this.selection()?.id }),

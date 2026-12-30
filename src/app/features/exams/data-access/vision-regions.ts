@@ -91,10 +91,14 @@ export function lineRegions(gray: Uint8Array, w: number, h: number): Mask[] {
 
 export function prioritize(boxes: Mask[]): Mask[] {
   const ordered = boxes.sort((a, b) => edgeDistance(a) - edgeDistance(b));
+  // A date field can contain several tiny labels closer to the paper edge
+  // than the name. Reserve the first reads for lines long enough for a name.
   const top = ordered.filter((b) => b.top < 0.18);
+  const longLine = (r: Mask) => r.right - r.left >= 0.18;
+  const header = [...top.filter(longLine), ...top.filter((r) => !longLine(r))];
   const bottom = ordered.filter((b) => b.bottom > 0.85);
   const body = ordered.filter((b) => b.top >= 0.18 && b.bottom <= 0.85);
-  return [...top.slice(0, 3), ...bottom.slice(0, 2), ...body.slice(0, 2)];
+  return [...header.slice(0, 3), ...bottom.slice(0, 2), ...body.slice(0, 2)];
 }
 
 // Approximate DB polygons with axis-aligned connected regions. They are OCR
@@ -146,4 +150,36 @@ export function detectedRegions(prob: Float32Array, w: number, h: number): Mask[
     });
   }
   return prioritize(regions);
+}
+
+// A detector crop has padding for recognition. Require separate whitespace
+// boundaries before using any of it to hide text next to a formula.
+export function isolatedInkBand(
+  gray: Uint8Array,
+  w: number,
+  h: number,
+  region: Mask,
+): Mask | undefined {
+  const left = Math.floor(region.left * w),
+    right = Math.ceil(region.right * w);
+  const top = Math.floor(region.top * h),
+    bottom = Math.ceil(region.bottom * h);
+  const height = bottom - top;
+  if (height < 8 || right - left < height * 3 || height > h * 0.09) return;
+  const ink = new Uint16Array(height);
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) if (gray[y * w + x] < 170) ink[y - top]++;
+  }
+  const center = Math.floor(height / 2);
+  const threshold = Math.floor((right - left) * 0.003);
+  function boundary(step: 1 | -1) {
+    for (let i = center; i >= 0 && i < height; i += step) {
+      if (ink[i] <= threshold && ink[i + step] <= threshold) return i;
+    }
+    return -1;
+  }
+  const start = boundary(-1),
+    end = boundary(1);
+  if (start < 0 || end < 0 || end - start < height * 0.4) return;
+  return { ...region, top: (top + start) / h, bottom: (top + end + 1) / h };
 }

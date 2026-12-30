@@ -1,5 +1,11 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
-import { assessQuality, detectedRegions, grayscale, lineRegions } from './vision-regions';
+import {
+  assessQuality,
+  detectedRegions,
+  grayscale,
+  lineRegions,
+  isolatedInkBand,
+} from './vision-regions';
 import { decodeLine, lineTensor } from './vision-reader';
 import type { VisionRequest, VisionReply, VisionResult } from './vision-protocol';
 
@@ -91,7 +97,9 @@ async function processRequest(req: VisionRequest): Promise<VisionResult> {
           return decodeLine(scores, vocab, region);
         },
       );
-      if (line.text) lines.push(line);
+      if (!line.text) continue;
+      const inkBand = req.type === 'detect' ? isolatedInkBand(gray, w, h, region) : undefined;
+      lines.push({ ...line, inkBand });
     }
     return { lines, hasInk, warning };
   } finally {

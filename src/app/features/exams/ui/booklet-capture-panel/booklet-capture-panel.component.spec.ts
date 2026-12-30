@@ -73,6 +73,30 @@ function mount(identity: PageIdentity) {
 describe('Captura con revisión local', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('shows one final check and blocks sending when a recognized name remains visible', async () => {
+    const identity: PageIdentity = { kind: 'unique', id: 'a' };
+    const { root, attach, preparePage, sent } = mount(identity);
+    const page = {
+      file: jpeg(),
+      identity,
+      masks: [],
+      geometry: { turn: 0, corners: null, contrast: true },
+      exposedName: true,
+    };
+    preparePage.mockResolvedValueOnce(page);
+    await attach(1);
+    const preview = root.querySelector('app-booklet-privacy')!;
+    expect(preview.textContent).toContain('Antes de enviar');
+    expect(preview.textContent).not.toContain('Editar');
+    expect(preview.textContent).toContain('Sustituye esta hoja');
+    const check = preview.querySelector<HTMLInputElement>('[data-testid=privacy-review]')!;
+    expect(check.disabled).toBe(true);
+    const submit = root.querySelector<HTMLButtonElement>('[data-testid=btn-submit-booklet]')!;
+    expect(submit.disabled).toBe(true);
+    submit.click();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
   it('exige revisar la mezcla de estudiantes antes de confirmar la privacidad', async () => {
     const { fixture, root, preparePage, attach, button, footer } = mount({
       kind: 'unique',

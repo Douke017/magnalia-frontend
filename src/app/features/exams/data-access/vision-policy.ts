@@ -1,10 +1,12 @@
 import { checkIdentity, type Reading, type Candidate, type PageIdentity } from './photo-identity';
 import type { Mask } from './image-preprocessing.cpu';
+import type { VisionReading } from './vision-protocol';
 import { edgeDistance } from './vision-regions';
 
 export interface VisionDecision {
   identity: PageIdentity;
   masks: Mask[];
+  nameRegions: Mask[];
   suggestions: Mask[];
   review: boolean;
 }
@@ -20,7 +22,7 @@ function nameKey(text: string): string | null {
   if (words.length < 2) return null;
   return words.sort().join(' ');
 }
-function exactName(line: Reading): string | null {
+function readingKey(line: Reading): string | null {
   if (
     !Number.isFinite(line.confidence) ||
     line.confidence < MIN_SCORE ||
@@ -31,6 +33,47 @@ function exactName(line: Reading): string | null {
     line.text.replace(/^\s*(?:nombres?|apellidos?|alumn[oa]|estudiante)\s*:\s*/iu, ''),
   );
 }
+function oneEdit(a: string, b: string): boolean {
+  if (a.length > b.length) return oneEdit(b, a);
+  if (a.length < 3 || b.length - a.length > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + Number(a.length === b.length)) === b.slice(i + 1);
+}
+
+// Partial matches from the general identity check cannot authorize a mask.
+// For longer names require two complete anchors and account for every word,
+// allowing at most two single-character OCR errors in separate words.
+function fullNameMatches(read: string, expected: string): boolean {
+  if (read === expected) return true;
+  const normalize = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/\u0301/gu, '')
+      .normalize('NFC')
+      .split(' ');
+  const actual = normalize(read),
+    remaining = normalize(expected);
+  if (actual.length < 3 || actual.length !== remaining.length) return false;
+  const missed: string[] = [];
+  let anchors = 0;
+  for (const word of actual) {
+    const index = remaining.indexOf(word);
+    if (index < 0) missed.push(word);
+    else {
+      remaining.splice(index, 1);
+      if (word.length >= 4) anchors++;
+    }
+  }
+  if (anchors < 2 || missed.length > 2) return false;
+  if (!missed.length) return true;
+  if (missed.length === 1) return oneEdit(missed[0], remaining[0]);
+  return (
+    (oneEdit(missed[0], remaining[0]) && oneEdit(missed[1], remaining[1])) ||
+    (oneEdit(missed[0], remaining[1]) && oneEdit(missed[1], remaining[0]))
+  );
+}
+
 // Accept only standalone personal fields. Missing OCR operators can leave
 // digits or superscripts next to the name, even in a high-scoring line.
 function isolatedField(line: Reading): boolean {
@@ -47,22 +90,54 @@ function covers(a: Mask, b: Mask): boolean {
   return a.left <= b.left && a.right >= b.right && a.top <= b.top && a.bottom >= b.bottom;
 }
 
+export function hasExposedName(names: readonly Mask[], masks: readonly Mask[]): boolean {
+  return names.some((name) => !masks.some((mask) => covers(mask, name)));
+}
+
 // A detector rectangle includes context. Only a separate row with strong
 // evidence can become an editable mask. Uncertain boxes stay in the editor.
 export function decideVision(
   rows: readonly Reading[],
-  detected: readonly Reading[],
+  detected: readonly VisionReading[],
   roster: readonly Candidate[],
 ): VisionDecision {
-  const evidence = [...rows, ...detected];
+  const evidence: VisionReading[] = [...rows, ...detected];
   const checked = checkIdentity(evidence, roster);
-  const keys = new Map(roster.map((person) => [person.id, nameKey(person.nombre)]));
-  const names = new Set(keys.values());
+  const keys = roster.map((person) => ({ id: person.id, key: nameKey(person.nombre) }));
+  const matches = new Map(
+    evidence.map((line) => {
+      const read = readingKey(line);
+      const candidates = read ? keys.filter((p) => p.key && fullNameMatches(read, p.key)) : [];
+      return [line, candidates.map((p) => p.id)];
+    }),
+  );
+  const candidates = new Set([...matches.values()].flat());
   let identity: PageIdentity = checked.identity;
-  if (identity.kind === 'unique') {
-    const key = keys.get(identity.id);
-    if (!key || !evidence.some((line) => exactName(line) === key)) identity = { kind: 'unread' };
+  // A noisy edge-to-edge projection can duplicate a more precise detector
+  // reading. Never discard a competing identity or a separate identifier.
+  if (identity.kind === 'unread' && candidates.size === 1) {
+    const localized = detected.filter((line) => line.inkBand && matches.get(line)?.length);
+    const distinct = evidence.filter((line) => {
+      const r = line.region;
+      if (
+        !rows.includes(line) ||
+        line.confidence >= MIN_SCORE ||
+        r.right - r.left <= 0.9 ||
+        /[@\d]/u.test(line.text)
+      )
+        return true;
+      return !localized.some((other) => {
+        const box = other.region;
+        const mid = (box.top + box.bottom) / 2;
+        return r.left <= box.left && r.right >= box.right && r.top <= mid && mid <= r.bottom;
+      });
+    });
+    if (distinct.length < evidence.length) identity = checkIdentity(distinct, roster).identity;
   }
+  if (candidates.size > 1) identity = { kind: 'ambiguous' };
+  else if (identity.kind === 'unique' && !candidates.has(identity.id))
+    identity = { kind: 'unread' };
+  const nameRegions: Mask[] = [];
   const masks: Mask[] = [],
     suggestions: Mask[] = [];
   for (const line of evidence) {
@@ -70,22 +145,24 @@ export function decideVision(
     const flagged = checked.masks.some((m) => covers(m, r));
     const plausibleName =
       edgeDistance(r) < 0.16 && nameKey(line.text) && !/[\d=+*/^]/u.test(line.text);
-    if (!flagged && !plausibleName) continue;
-    const key = exactName(line);
+    const fullName = !!matches.get(line)?.length;
+    if (!flagged && !plausibleName && !fullName) continue;
     const bounded = r.right - r.left <= 0.9 && r.bottom - r.top <= 0.085;
+    const target = rows.includes(line) ? r : line.inkBand;
+    if (fullName) nameRegions.push(target ?? r);
     if (
-      flagged &&
-      rows.includes(line) &&
+      target &&
       bounded &&
-      ((key && names.has(key)) || isolatedField(line))
+      (fullName || (flagged && rows.includes(line) && isolatedField(line)))
     ) {
-      if (!masks.some((m) => covers(m, r))) masks.push(r);
+      if (!masks.some((m) => covers(m, target))) masks.push(target);
     } else if (!suggestions.some((m) => covers(m, r))) suggestions.push(r);
   }
   const uncovered = suggestions.filter((s) => !masks.some((m) => covers(m, s)));
   return {
     identity,
     masks,
+    nameRegions,
     suggestions: uncovered,
     review: !!uncovered.length || !masks.length || identity.kind !== 'unique',
   };

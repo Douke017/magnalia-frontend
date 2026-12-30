@@ -72,6 +72,7 @@ export class PageReviewComponent {
   private preview?: ProtectedPage;
   private geometry: Geometry = { turn: 0, corners: null, contrast: true };
   private identity: PageIdentity = { kind: 'unread' };
+  private nameRegions: readonly Mask[] = [];
   private notes: Pick<PageSettings, 'reader' | 'warning' | 'review'> = {};
   protected readonly suggestions = signal<readonly Mask[]>([]);
   private savedCropByTurn = FULL_CROP_BOX;
@@ -127,6 +128,7 @@ export class PageReviewComponent {
     this.notes = { reader, warning, review };
     this.boxes.set(masks);
     this.identity = identity;
+    this.nameRegions = settings.nameRegions ?? [];
     this.suggestions.set(suggestions ?? []);
   }
 
@@ -168,6 +170,7 @@ export class PageReviewComponent {
       } else if (next.turn !== old.turn) {
         this.savedCropByTurn = rotateBox(this.savedCropByTurn);
         this.boxes.update((boxes) => boxes.map(rotateBox));
+        this.nameRegions = this.nameRegions.map(rotateBox);
         this.suggestions.update((boxes) => boxes.map(rotateBox));
       }
       this.image = image;
@@ -355,6 +358,7 @@ export class PageReviewComponent {
     const settings: PageSettings = {
       ...this.notes,
       suggestions: this.suggestions(),
+      nameRegions: this.nameRegions,
       geometry: this.geometry,
       identity: this.identity,
       masks: this.boxes(),
@@ -405,6 +409,7 @@ export class PageReviewComponent {
     this.preview = undefined;
     this.boxes.set([]);
     this.notes = {};
+    this.nameRegions = [];
     this.suggestions.set([]);
     this.dialog()?.nativeElement.close?.();
     job.resolve(result);

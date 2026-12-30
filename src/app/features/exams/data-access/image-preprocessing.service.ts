@@ -12,19 +12,21 @@ import { checkIdentity, type Reading, type Candidate, type PageIdentity } from '
 import { EXAM_LIMITS } from './exams-contract.types';
 
 import { LocalVisionService } from './local-vision.service';
-import { decideVision } from './vision-policy';
+import { decideVision, hasExposedName } from './vision-policy';
 import type { PhotoWarning } from './vision-regions';
 
 export interface PageSettings {
   readonly warning?: PhotoWarning;
   readonly review?: boolean;
   readonly suggestions?: readonly Mask[];
+  readonly nameRegions?: readonly Mask[];
   readonly reader?: 'lines' | 'detector' | 'fallback';
   readonly geometry: Geometry;
   readonly masks: readonly Mask[];
   readonly identity: PageIdentity;
 }
 export interface ProtectedPage extends PageSettings {
+  readonly exposedName?: boolean;
   readonly file: File;
 }
 
@@ -268,6 +270,7 @@ export class ImagePreprocessingService {
       throw new Error('Copia protegida inválida.');
     return {
       ...settings,
+      exposedName: hasExposedName(settings.nameRegions ?? [], settings.masks),
       file: new File([result.blob], `pagina-${index}.jpg`, { type: 'image/jpeg', lastModified: 0 }),
     };
   }

@@ -35,15 +35,12 @@
   width: 100%;
   height: auto;
 }
-.privacy__actions,
+.privacy__page-number,
 .privacy__confirm {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-}
-.privacy__actions {
-  justify-content: space-between;
 }
 .privacy__confirm {
   min-height: var(--touch-min);
@@ -71,12 +68,6 @@ button {
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-.edit {
-  padding: 6px 14px;
-  color: var(--burgundy-pro);
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
 }
 .error {
   padding: 0 10px 8px;

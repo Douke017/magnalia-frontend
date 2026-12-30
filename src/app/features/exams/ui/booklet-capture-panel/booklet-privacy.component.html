@@ -1,10 +1,6 @@
 <section class="privacy" aria-labelledby="privacy-title">
-  <h3 #title tabindex="-1" id="privacy-title">3 · Privacidad</h3>
-  <strong>Revisar encabezados</strong>
-  <p id="capture-privacy">
-    Revisa también el resto de cada hoja. Usa «Editar» para ocultar nombres y otros datos
-    personales.
-  </p>
+  <h3 #title tabindex="-1" id="privacy-title">Antes de enviar</h3>
+  <p>Toca una imagen para ver la copia completa.</p>
   <div class="privacy__grid">
     @for (page of pages(); track page.key; let idx = $index) {
       @if (page.previewUrl; as url) {
@@ -24,32 +20,19 @@
               (error)="headerStatus.emit({ key: page.key, url: headerImage.src, state: 'failed' })"
             />
           </button>
-          <div class="privacy__actions">
-            <span>Hoja {{ idx + 1 }}</span>
-            <button
-              type="button"
-              [disabled]="busy()"
-              class="edit"
-              [attr.aria-label]="'Editar datos visibles de la hoja ' + (idx + 1)"
-              (click)="edit.emit(idx)"
-            >
-              Editar
-            </button>
-          </div>
-          @if (page.prepared?.review) {
-            <p class="error">
-              Comprueba la hoja completa. Usa «Editar» para ocultar datos visibles sin cubrir
-              cálculos.
+          <span class="privacy__page-number">Hoja {{ idx + 1 }}</span>
+          @if (page.prepared?.exposedName) {
+            <p class="error" role="alert">
+              El nombre sigue visible. Sustituye esta hoja por otra foto antes de enviar.
             </p>
-          }
-          @if (page.headerState === 'failed') {
-            <p class="error" role="alert">No se ve la copia. Edita o sustituye esta hoja.</p>
+          } @else if (page.headerState === 'failed') {
+            <p class="error" role="alert">No se ve la copia. Vuelve a fotografiar esta hoja.</p>
           }
         </div>
       }
     }
   </div>
-  <label class="privacy__confirm">
+  <label id="capture-privacy" class="privacy__confirm">
     <input
       #privacy
       type="checkbox"

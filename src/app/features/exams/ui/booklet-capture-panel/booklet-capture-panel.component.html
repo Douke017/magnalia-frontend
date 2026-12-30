@@ -315,10 +315,10 @@
                     type="button"
                     class="capture-panel__btn-mini"
                     [disabled]="busy()"
-                    [attr.aria-label]="'Editar hoja ' + (idx + 1)"
+                    [attr.aria-label]="'Editar hoja ' + (idx + 1) + ': ajustar foto'"
                     (click)="edit(idx)"
                   >
-                    Editar
+                    Ajustar foto
                   </button>
                 } @else if (page.failed) {
                   <button
@@ -432,7 +432,6 @@
           [confirmed]="privacyConfirmed()"
           (confirmedChange)="privacyConfirmed.set($event)"
           (inspect)="inspect($event)"
-          (edit)="edit($event)"
           (headerStatus)="headerStatus($event.key, $event.url, $event.state)"
         />
       }
