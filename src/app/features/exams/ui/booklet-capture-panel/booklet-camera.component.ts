@@ -11,6 +11,8 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { assessQuality, grayscale, qualityMessage } from '../../data-access/vision-regions';
+
 interface FocusCapableCapabilities {
   readonly focusMode?: readonly string[];
 }
@@ -47,6 +49,7 @@ export class BookletCameraComponent {
   private readonly destroyRef = inject(DestroyRef);
   private stream: MediaStream | null = null;
   private image: Blob | null = null;
+  protected readonly qualityHint = signal('');
   protected readonly ratio = signal(1);
   protected readonly previewUrl = signal('');
   protected readonly state = signal<'opening' | 'live' | 'taking' | 'review' | 'failed'>('opening');
@@ -167,23 +170,19 @@ export class BookletCameraComponent {
     }
     this.state.set('taking');
     try {
-      context.drawImage(
-        video,
-        cropX,
-        cropY,
-        cropWidth,
-        cropHeight,
-        0,
-        0,
-        cropWidth,
-        cropHeight,
-      );
+      context.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
       canvas.toBlob(
         (image) => {
           if (this.destroyRef.destroyed || this.state() !== 'taking') return;
           if (!image) {
             this.previewFailed();
             return;
+          }
+          // A failed advisory check must not discard a valid capture.
+          try {
+            this.qualityHint.set(this.inspectCapture(canvas));
+          } catch {
+            this.qualityHint.set('');
           }
           this.image = image;
           this.previewUrl.set(URL.createObjectURL(image));
@@ -195,6 +194,24 @@ export class BookletCameraComponent {
     } catch {
       this.previewFailed();
     }
+  }
+
+  private inspectCapture(canvas: HTMLCanvasElement): string {
+    // Bound work in the viewfinder. The worker checks the rectified page separately.
+    if (typeof OffscreenCanvas === 'undefined') return '';
+    const scale = Math.min(1, 480 / Math.max(canvas.width, canvas.height));
+    const width = Math.max(1, Math.round(canvas.width * scale));
+    const height = Math.max(1, Math.round(canvas.height * scale));
+    const thumb = new OffscreenCanvas(width, height);
+    const ctx = thumb.getContext('2d');
+    if (!ctx) return '';
+    ctx.drawImage(canvas, 0, 0, width, height);
+    const warning = assessQuality(
+      grayscale(ctx.getImageData(0, 0, width, height).data),
+      width,
+      height,
+    );
+    return warning ? qualityMessage[warning] : '';
   }
 
   retake(): void {
@@ -229,6 +246,7 @@ export class BookletCameraComponent {
 
   private clearPhoto(): void {
     if (this.previewUrl()) URL.revokeObjectURL(this.previewUrl());
+    this.qualityHint.set('');
     this.previewUrl.set('');
     this.image = null;
   }

@@ -24,6 +24,19 @@
       Con error: {{ progress().failed }}.
     }
   </span>
+  @if (vision.state() === 'loading') {
+    <p role="status">Preparando lector local. La primera carga puede tardar.</p>
+  } @else if (vision.state() === 'detect') {
+    <p role="status">Buscando otras zonas de escritura en el dispositivo…</p>
+  } @else if (vision.state() === 'fallback') {
+    <p role="status">Lectura limitada. Verifica la inscripción y los datos de cada hoja.</p>
+  }
+  @if (conflictingPages(); as numbers) {
+    <p role="alert" class="capture-panel__error-field">
+      Posible mezcla de estudiantes en las hojas {{ numbers }}. Comprueba cada hoja antes de elegir
+      la inscripción.
+    </p>
+  }
   <ng-content />
 
   @if (weightsBlockedReason(); as blockReason) {
@@ -272,6 +285,18 @@
                 }
                 @if (page.prepared; as copy) {
                   <span class="capture-panel__name">Hoja {{ idx + 1 }}</span>
+                  @if (copy.warning; as warning) {
+                    <span>{{ qualityMessage[warning] }}</span>
+                  }
+                  @if (copy.reader) {
+                    <span>{{
+                      copy.reader === 'detector'
+                        ? 'Lector local con detector'
+                        : copy.reader === 'fallback'
+                          ? 'Lector de respaldo'
+                          : 'Lector local por renglones'
+                    }}</span>
+                  }
                   <span>{{
                     copy.masks.length ? 'Zonas ocultas: ' + copy.masks.length : 'Sin zonas ocultas'
                   }}</span>
@@ -387,10 +412,23 @@
       }
 
       @if (pageList.length) {
+        @if (conflictingPages() && chosen() && !searching()) {
+          <label class="capture-panel__guide capture-panel__conflict">
+            <input
+              type="checkbox"
+              id="capture-conflict"
+              #conflict
+              [checked]="conflictReviewed()"
+              [disabled]="busy()"
+              (change)="conflictReviewed.set(conflict.checked); privacyConfirmed.set(false)"
+            />
+            Comprobé que las hojas {{ conflictingPages() }} pertenecen a la inscripción elegida.
+          </label>
+        }
         <app-booklet-privacy
           [pages]="pageList"
           [busy]="busy()"
-          [canReview]="headersReady() && !!chosen() && !searching()"
+          [canReview]="headersReady() && !!chosen() && !searching() && !conflictPending()"
           [confirmed]="privacyConfirmed()"
           (confirmedChange)="privacyConfirmed.set($event)"
           (inspect)="inspect($event)"
@@ -405,9 +443,21 @@
             class="capture-panel__btn-primary"
             (click)="goToStep()"
             [disabled]="busy()"
-            [attr.aria-controls]="step === 'student' ? 'capture-student' : 'privacy-title'"
+            [attr.aria-controls]="
+              step === 'student'
+                ? 'capture-student'
+                : conflictPending()
+                  ? 'capture-conflict'
+                  : 'privacy-title'
+            "
           >
-            {{ step === 'student' ? 'Elegir estudiante' : 'Revisar privacidad' }}
+            {{
+              step === 'student'
+                ? 'Elegir estudiante'
+                : conflictPending()
+                  ? 'Comprobar hojas'
+                  : 'Revisar privacidad'
+            }}
           </button>
         }
         <button

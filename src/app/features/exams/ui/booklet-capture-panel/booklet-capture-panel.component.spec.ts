@@ -73,6 +73,38 @@ function mount(identity: PageIdentity) {
 describe('Captura con revisión local', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('exige revisar la mezcla de estudiantes antes de confirmar la privacidad', async () => {
+    const { fixture, root, preparePage, attach, button, footer } = mount({
+      kind: 'unique',
+      id: 'a',
+    });
+    preparePage.mockResolvedValueOnce({
+      file: jpeg(),
+      identity: { kind: 'unique', id: 'b' },
+      masks: [],
+      geometry: { turn: 0, corners: null, contrast: true },
+    });
+    await attach(2);
+    button('Elegir estudiante');
+    root.querySelector<HTMLButtonElement>('[role=option]')!.click();
+    fixture.detectChanges();
+    const conflict = root.querySelector<HTMLInputElement>('.capture-panel__conflict input')!;
+    const review = root.querySelector<HTMLInputElement>('[data-testid=privacy-review]')!;
+    expect(review.disabled).toBe(true);
+    button('Comprobar hojas');
+    expect(document.activeElement).toBe(conflict);
+    conflict.click();
+    fixture.detectChanges();
+    expect(review.disabled).toBe(false);
+    review.click();
+    fixture.detectChanges();
+    expect(footer()).toBe('Confirmar y enviar');
+    conflict.click();
+    fixture.detectChanges();
+    expect(review.checked).toBe(false);
+    expect(review.disabled).toBe(true);
+  });
+
   it('enfoca el buscador con seis hojas, exige distinguir homónimos y renueva la revisión al cambiar', async () => {
     const { root, button, footer, attach, sent, fixture } = mount({ kind: 'ambiguous' });
     await attach(6);

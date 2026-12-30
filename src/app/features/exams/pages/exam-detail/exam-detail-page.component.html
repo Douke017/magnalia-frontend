@@ -283,7 +283,7 @@
       class="exam-detail__panel"
       [hidden]="activeTab() !== 'captura'"
     >
-      <app-booklet-capture-panel
+      <app-booklet-capture-panel [captureActive]="activeTab() === 'captura'"
         id="capturar-cuadernillo"
         tabindex="-1"
         [sectionId]="sectionId()"

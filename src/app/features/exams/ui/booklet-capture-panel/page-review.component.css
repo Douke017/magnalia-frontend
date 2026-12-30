@@ -190,3 +190,10 @@ footer {
   border-top: 1px solid var(--rule);
   margin-top: 0.5rem;
 }
+
+.suggestion {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px dashed #9c4200;
+  box-shadow: 0 0 0 2px white;
+}

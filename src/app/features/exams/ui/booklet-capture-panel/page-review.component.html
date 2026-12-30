@@ -32,6 +32,10 @@
     </header>
     @if (stage() === 'edit') {
       <p>
+        @if (suggestions().length) {
+          Los recuadros punteados indican posibles datos visibles. Solo las zonas rellenas se
+          ocultarán.
+        }
         Revisa toda la hoja. Toca
         {{
           points().length
@@ -58,6 +62,16 @@
           <div #paper class="sheet" [class.sheet--crop]="stage() === 'crop'">
             <img draggable="false" alt="Fotografía de la hoja en revisión" [src]="url()" />
             @if (stage() === 'edit') {
+              @for (zone of suggestions(); track $index) {
+                <span
+                  class="suggestion"
+                  aria-hidden="true"
+                  [style.left.%]="zone.left * 100"
+                  [style.top.%]="zone.top * 100"
+                  [style.width.%]="(zone.right - zone.left) * 100"
+                  [style.height.%]="(zone.bottom - zone.top) * 100"
+                ></span>
+              }
               @for (mask of boxes(); track $index) {
                 <span
                   class="mask"

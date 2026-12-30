@@ -36,6 +36,12 @@
               Editar
             </button>
           </div>
+          @if (page.prepared?.review) {
+            <p class="error">
+              Comprueba la hoja completa. Usa «Editar» para ocultar datos visibles sin cubrir
+              cálculos.
+            </p>
+          }
           @if (page.headerState === 'failed') {
             <p class="error" role="alert">No se ve la copia. Edita o sustituye esta hoja.</p>
           }

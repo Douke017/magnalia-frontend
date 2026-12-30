@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 
 interface HeaderPreview {
+  readonly prepared?: { readonly review?: boolean };
   readonly key: string;
   readonly previewUrl: string | null;
   readonly headerState?: 'loaded' | 'failed';

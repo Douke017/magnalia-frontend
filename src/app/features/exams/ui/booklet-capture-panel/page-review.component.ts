@@ -39,16 +39,8 @@ function cornersFromRotatedCrop(box: Mask, turn: number): readonly Point[] {
   const bilerp = (x: number, y: number): Point => {
     const [q0, q1, q2, q3] = baseQuad as [Point, Point, Point, Point];
     return {
-      x:
-        (1 - x) * (1 - y) * q0.x +
-        x * (1 - y) * q1.x +
-        x * y * q2.x +
-        (1 - x) * y * q3.x,
-      y:
-        (1 - x) * (1 - y) * q0.y +
-        x * (1 - y) * q1.y +
-        x * y * q2.y +
-        (1 - x) * y * q3.y,
+      x: (1 - x) * (1 - y) * q0.x + x * (1 - y) * q1.x + x * y * q2.x + (1 - x) * y * q3.x,
+      y: (1 - x) * (1 - y) * q0.y + x * (1 - y) * q1.y + x * y * q2.y + (1 - x) * y * q3.y,
     };
   };
   const rotated: readonly Point[] = [
@@ -58,6 +50,10 @@ function cornersFromRotatedCrop(box: Mask, turn: number): readonly Point[] {
     bilerp(box.left, box.bottom),
   ];
   return [0, 1, 2, 3].map((k) => rotated[(k + turn) % 4]!);
+}
+
+function rotateBox(m: Mask): Mask {
+  return { top: m.left, right: 1 - m.top, bottom: m.right, left: 1 - m.bottom };
 }
 
 @Component({
@@ -76,6 +72,8 @@ export class PageReviewComponent {
   private preview?: ProtectedPage;
   private geometry: Geometry = { turn: 0, corners: null, contrast: true };
   private identity: PageIdentity = { kind: 'unread' };
+  private notes: Pick<PageSettings, 'reader' | 'warning' | 'review'> = {};
+  protected readonly suggestions = signal<readonly Mask[]>([]);
   private savedCropByTurn = FULL_CROP_BOX;
   private activeDragSide: CropSide | null = null;
 
@@ -110,8 +108,7 @@ export class PageReviewComponent {
     return new Promise((resolve) => {
       this.job.set({ source, roster, index, resolve });
       this.geometry = { ...saved.geometry, contrast: true };
-      this.boxes.set(saved.masks);
-      this.identity = saved.identity;
+      this.restore(saved);
       this.savedCropByTurn = FULL_CROP_BOX;
       this.cropBox.set(FULL_CROP_BOX);
       this.zoom.set(false);
@@ -123,6 +120,14 @@ export class PageReviewComponent {
       }
       void this.prepare();
     });
+  }
+
+  private restore(settings: PageSettings): void {
+    const { reader, warning, review, identity, masks, suggestions } = settings;
+    this.notes = { reader, warning, review };
+    this.boxes.set(masks);
+    this.identity = identity;
+    this.suggestions.set(suggestions ?? []);
   }
 
   private display(blob?: Blob): void {
@@ -159,23 +164,11 @@ export class PageReviewComponent {
         this.status.set('Localizando zonas en el nuevo recorte…');
         const settings = await this.service.locate(image, next, job.roster, signal);
         if (signal.aborted) return;
-        this.identity = settings.identity;
-        this.boxes.set(settings.masks);
+        this.restore(settings);
       } else if (next.turn !== old.turn) {
-        this.savedCropByTurn = {
-          top: this.savedCropByTurn.left,
-          right: 1 - this.savedCropByTurn.top,
-          bottom: this.savedCropByTurn.right,
-          left: 1 - this.savedCropByTurn.bottom,
-        };
-        this.boxes.update((boxes) =>
-          boxes.map((m) => ({
-            top: m.left,
-            right: 1 - m.top,
-            bottom: m.right,
-            left: 1 - m.bottom,
-          })),
-        );
+        this.savedCropByTurn = rotateBox(this.savedCropByTurn);
+        this.boxes.update((boxes) => boxes.map(rotateBox));
+        this.suggestions.update((boxes) => boxes.map(rotateBox));
       }
       this.image = image;
       this.geometry = next;
@@ -286,7 +279,10 @@ export class PageReviewComponent {
   protected nudgeSide(event: KeyboardEvent, side: CropSide): void {
     const step = event.shiftKey ? 0.01 : 0.04;
     const box = this.cropBox();
-    if ((side === 'top' || side === 'bottom') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    if (
+      (side === 'top' || side === 'bottom') &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+    ) {
       event.preventDefault();
       const delta = event.key === 'ArrowDown' ? step : -step;
       this.updateSide(side, (side === 'top' ? box.top : box.bottom) + delta);
@@ -357,6 +353,8 @@ export class PageReviewComponent {
     if (!job || !image || this.stage() !== 'edit' || this.points().length) return;
     const signal = this.start('Preparando la copia protegida…');
     const settings: PageSettings = {
+      ...this.notes,
+      suggestions: this.suggestions(),
       geometry: this.geometry,
       identity: this.identity,
       masks: this.boxes(),
@@ -406,6 +404,8 @@ export class PageReviewComponent {
     this.image = undefined;
     this.preview = undefined;
     this.boxes.set([]);
+    this.notes = {};
+    this.suggestions.set([]);
     this.dialog()?.nativeElement.close?.();
     job.resolve(result);
     this.identity = { kind: 'unread' };

@@ -40,6 +40,9 @@
       <p role="status">{{ state() === 'opening' ? 'Abriendo cámara…' : 'Preparando foto…' }}</p>
     }
   </div>
+  @if (state() === 'review' && qualityHint()) {
+    <p role="status">{{ qualityHint() }}</p>
+  }
   @if (notice()) {
     <p role="alert">{{ notice() }}</p>
   }

@@ -1,3 +1,5 @@
+import { LocalVisionService } from '../../data-access/local-vision.service';
+import { qualityMessage } from '../../data-access/vision-regions';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -93,6 +95,15 @@ async function isValidJpegOrPng(file: File): Promise<boolean> {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BookletCapturePanelComponent {
+  readonly captureActive = input(false);
+  protected readonly vision = inject(LocalVisionService);
+  protected readonly qualityMessage = qualityMessage;
+  protected readonly conflictingPages = computed(() => {
+    const matches = this.pages().flatMap((p, i) =>
+      p.identity.kind === 'unique' ? [{ id: p.identity.id, page: i + 1 }] : [],
+    );
+    return new Set(matches.map((m) => m.id)).size > 1 ? matches.map((m) => m.page).join(', ') : '';
+  });
   readonly sectionId = input.required<string>();
   readonly roster = input.required<CaptureRosterState>();
   readonly submissionState = input.required<BookletSubmissionState>();
@@ -160,6 +171,14 @@ export class BookletCapturePanelComponent {
     source: () => ({ pages: this.pages(), enrollment: this.selection()?.id }),
     computation: () => false,
   });
+  protected readonly conflictReviewed = linkedSignal({
+    source: () => ({ pages: this.pages(), enrollment: this.selection()?.id }),
+    computation: () => false,
+  });
+  private readonly conflictField = viewChild<ElementRef<HTMLInputElement>>('conflict');
+  protected readonly conflictPending = computed(
+    () => !!this.conflictingPages() && !this.conflictReviewed(),
+  );
   protected readonly nextStep = computed(() => {
     if (!this.pages().length || this.weightsBlocked() || this.submitting()) return null;
     if (!this.chosen() || this.searching()) return 'student';
@@ -174,6 +193,10 @@ export class BookletCapturePanelComponent {
       const field = this.nameField()?.nativeElement;
       field?.focus({ preventScroll: true });
       field?.scrollIntoView?.({ block: 'center' });
+    } else if (this.conflictPending()) {
+      const field = this.conflictField()?.nativeElement;
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView?.({ block: 'center' });
     } else if (this.nextStep() === 'privacy') {
       this.privacy()?.focusReview();
     }
@@ -186,6 +209,7 @@ export class BookletCapturePanelComponent {
       ready === total &&
       this.headersReady() &&
       this.privacyConfirmed() &&
+      !this.conflictPending() &&
       !this.busy() &&
       !this.searching() &&
       !!this.chosen() &&
@@ -225,7 +249,11 @@ export class BookletCapturePanelComponent {
   protected readonly linkRoster = computed(() => ['/paralelos', this.sectionId()]);
 
   constructor() {
+    effect(() => {
+      if (this.captureActive()) untracked(() => this.vision.warmUp());
+    });
     this.destroyRef.onDestroy(() => {
+      this.vision.close();
       this.active?.abort();
       this.pages().forEach((p) => this.revokePreview(p));
     });

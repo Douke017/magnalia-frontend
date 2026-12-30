@@ -3,23 +3,14 @@ import { LOGOUT_PENDING_STORAGE_KEY } from '../auth/logout-pending-storage.token
 
 interface MagnaliaRuntimeConfig {
   readonly apiBaseUrl?: string;
-  readonly serviceWorkerUrl?: string;
 }
 
 const BEARER_SESSION_STORAGE_KEY = 'magnalia.session.bearer';
-const HASHED_SW_PATTERN = /^ngsw-worker\.[0-9a-f]{10}\.js$/;
 
 export function getApiBaseUrl(): string {
   const raw = (globalThis as { __MAGNALIA_CONFIG__?: MagnaliaRuntimeConfig }).__MAGNALIA_CONFIG__
     ?.apiBaseUrl;
   return typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
-}
-
-export function getServiceWorkerUrl(): string {
-  const raw = (globalThis as { __MAGNALIA_CONFIG__?: MagnaliaRuntimeConfig }).__MAGNALIA_CONFIG__
-    ?.serviceWorkerUrl;
-  const trimmed = typeof raw === 'string' ? raw.trim() : '';
-  return HASHED_SW_PATTERN.test(trimmed) ? trimmed : 'ngsw-worker.js';
 }
 
 export function captureSessionTokenFromHash(): string | null {

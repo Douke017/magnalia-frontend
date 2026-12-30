@@ -11,7 +11,15 @@ import type {
 import { checkIdentity, type Reading, type Candidate, type PageIdentity } from './photo-identity';
 import { EXAM_LIMITS } from './exams-contract.types';
 
+import { LocalVisionService } from './local-vision.service';
+import { decideVision } from './vision-policy';
+import type { PhotoWarning } from './vision-regions';
+
 export interface PageSettings {
+  readonly warning?: PhotoWarning;
+  readonly review?: boolean;
+  readonly suggestions?: readonly Mask[];
+  readonly reader?: 'lines' | 'detector' | 'fallback';
   readonly geometry: Geometry;
   readonly masks: readonly Mask[];
   readonly identity: PageIdentity;
@@ -136,7 +144,8 @@ async function buildEnhancedHeaderStrip(
         const tx = Math.min(tilesX - 1, Math.floor(x / tileW));
         const bg = tileBg[tx]!;
         const ratio = Math.min(1, lum[idx]! / bg);
-        const boosted = ratio > 0.91 ? 255 : Math.max(0, Math.min(255, Math.round(Math.pow(ratio, 2.8) * 255)));
+        const boosted =
+          ratio > 0.91 ? 255 : Math.max(0, Math.min(255, Math.round(Math.pow(ratio, 2.8) * 255)));
         const p = idx * 4;
         data[p] = boosted;
         data[p + 1] = boosted;
@@ -160,6 +169,7 @@ async function buildEnhancedHeaderStrip(
 
 @Injectable({ providedIn: 'root' })
 export class ImagePreprocessingService {
+  private readonly vision = inject(LocalVisionService);
   private readonly document = inject(DOCUMENT);
   private readonly assets = new URL('local/', this.document.baseURI);
 
@@ -182,6 +192,32 @@ export class ImagePreprocessingService {
     signal: AbortSignal,
   ): Promise<PageSettings> {
     signal.throwIfAborted();
+    if (this.vision.supported) {
+      try {
+        const first = await this.vision.read(image.blob, 'lines', signal);
+        signal.throwIfAborted();
+        const initial = decideVision(first.lines, [], roster);
+        if (!first.hasInk || initial.identity.kind !== 'unread') {
+          return { geometry, ...initial, warning: first.warning, reader: 'lines' };
+        }
+        try {
+          const extra = await this.vision.read(image.blob, 'detect', signal);
+          signal.throwIfAborted();
+          return {
+            geometry,
+            ...decideVision(first.lines, extra.lines, roster),
+            warning: first.warning,
+            reader: 'detector',
+          };
+        } catch {
+          signal.throwIfAborted();
+          return { geometry, ...initial, warning: first.warning, review: true, reader: 'lines' };
+        }
+      } catch {
+        signal.throwIfAborted();
+        // Unsupported runtime or damaged assets. Keep the existing on-device reader available.
+      }
+    }
     const ocr = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancel!: () => void;
@@ -196,11 +232,11 @@ export class ImagePreprocessingService {
     try {
       const lines = await Promise.race([this.read(image, ocr.signal, roster), interrupted]);
       signal.throwIfAborted();
-      const checked = checkIdentity(lines, roster);
       return {
         geometry,
-        identity: checked.identity,
-        masks: expandHeaderLineMasks(checked.masks),
+        ...decideVision(lines, [], roster),
+        reader: 'fallback',
+        review: true,
       };
     } finally {
       clearTimeout(timer);

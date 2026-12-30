@@ -76,6 +76,89 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     expect(download.suggestedFilename()).toMatch(/\.pdf$/u);
   });
 
+  test('limits uncertain detections to the editor and reuses the model for subsequent pages', async ({
+    api,
+    page,
+    examWorkspacePage,
+  }) => {
+    const section = api.seedSection({
+      elements: ['Funciones y límites'],
+      roster: [['Estudiante Prueba Alfa', 'est.alfa@ucb.edu.bo']],
+    });
+    await examWorkspacePage.gotoSectionExams(section.id);
+    await examWorkspacePage.registerExam({
+      elementLabel: 'Funciones y límites',
+      title: 'Control de privacidad',
+      maximumScore: '21',
+      statementBuffer: createMinimalPdfBuffer('Cálculo I'),
+    });
+    await examWorkspacePage.assignAllWeightsSequentially([
+      '4,2',
+      '4,2',
+      '1,4',
+      '1,4',
+      '1,4',
+      '4,2',
+      '4,2',
+    ]);
+    const sheet = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1200;
+      canvas.height = 1600;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, 1200, 1600);
+      ctx.fillStyle = 'black';
+      ctx.font = 'bold 46px sans-serif';
+      ctx.fillText('Persona Desconocida', 110, 145);
+      ctx.fillText('1) f(x) = x + 1/x', 110, 360);
+      return canvas.toDataURL().split(',')[1]!;
+    });
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/local/vision/')) requests.push(request.url());
+    });
+    await examWorkspacePage.attachBookletImages(
+      [1, 2].map((n) => ({
+        name: 'hoja-' + n + '.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(sheet, 'base64'),
+      })),
+    );
+    for (const n of [1, 2]) {
+      const draft = page.getByTestId('draft-page-' + n);
+      await expect(draft).toContainText('Lector local con detector');
+      await expect(draft).toContainText('Sin zonas ocultas');
+    }
+    expect(requests.filter((url) => url.endsWith('detector-v6.onnx'))).toHaveLength(1);
+    await expect(examWorkspacePage.privacyCheckbox).toBeDisabled();
+    await page.getByRole('button', { name: 'Editar hoja 1' }).click();
+    const editor = page.locator('app-page-review dialog');
+    await expect(editor.locator('.suggestion').first()).toBeVisible();
+    await expect(editor.locator('.mask')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+
+    const reloadAndRead = async () => {
+      requests.length = 0;
+      await page.reload();
+      await examWorkspacePage.attachBookletImages([
+        { name: 'otra.png', mimeType: 'image/png', buffer: Buffer.from(sheet, 'base64') },
+      ]);
+      await expect(page.getByTestId('draft-page-1')).toContainText('Lector local con detector');
+    };
+    await reloadAndRead();
+    expect(requests).toEqual([]);
+
+    // A stale dictionary must not trigger a second download of either model.
+    await page.evaluate(async () => {
+      const cache = await caches.open('magnalia-vision-v1');
+      await cache.put('/local/vision/latin-v5.json', new Response('[]'));
+    });
+    await reloadAndRead();
+    expect(requests.map((url) => url.split('/').pop())).toEqual(['latin-v5.json']);
+  });
+
   test('verifies HD camera WYSIWYG capture, OCR auto-select and override, sliderless header privacy, MathML escapes, and T8 cancel dialog', async ({
     api,
     page,
@@ -214,6 +297,7 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await expect(examWorkspacePage.studentCombobox).toHaveValue('Estudiante Prueba Alfa');
     await expect(page.getByText(/Nombre leído en las hojas/u)).toBeVisible();
     await expect(page.getByTestId('draft-page-1')).toContainText('Zonas ocultas: 1');
+    await expect(page.getByTestId('draft-page-1')).toContainText('Lector local por renglones');
 
     await examWorkspacePage.studentCombobox.fill('Beta');
     await page.getByRole('option', { name: /Estudiante Prueba Beta/u }).click();
