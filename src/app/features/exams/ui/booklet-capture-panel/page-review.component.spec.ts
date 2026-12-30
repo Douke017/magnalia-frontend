@@ -5,20 +5,19 @@ import { PageReviewComponent } from './page-review.component';
 
 describe('Revisión privada de la hoja', () => {
   const owner = { id: 'a', nombre: 'Prueba Local' };
-  // Opaque handles only. Pixel processing is checked separately on device.
   const source = new File([], 'entrada');
   const photo = { blob: new Blob(), width: 960, height: 1280 };
   const process = vi.fn();
-  const read = vi.fn();
+  const locate = vi.fn();
   const protect = vi.fn();
 
   function mount() {
     process.mockReset();
-    read.mockReset();
+    locate.mockReset();
     protect.mockReset();
     TestBed.configureTestingModule({
       imports: [PageReviewComponent],
-      providers: [{ provide: ImagePreprocessingService, useValue: { process, read, protect } }],
+      providers: [{ provide: ImagePreprocessingService, useValue: { process, locate, protect } }],
     });
     const fixture = TestBed.createComponent(PageReviewComponent);
     fixture.detectChanges();
@@ -49,21 +48,23 @@ describe('Revisión privada de la hoja', () => {
     expect(process).toHaveBeenCalledTimes(2);
     cancel();
     await expect(result).resolves.toBeNull();
-    expect(read).not.toHaveBeenCalled();
+    expect(locate).not.toHaveBeenCalled();
   });
 
-  it('revisa la privacidad sin exigir un nombre en hojas de continuación', async () => {
+  it('expone únicamente Ampliar, Recortar y Girar 90° sin controles eliminados', async () => {
     const { root, fixture, action, review, cancel } = mount();
     process.mockResolvedValue(photo);
-    read.mockResolvedValue([]);
     const result = review();
     await fixture.whenStable();
     fixture.detectChanges();
+    const toolLabels = Array.from(root.querySelectorAll('.tools button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(toolLabels).toEqual(['Ampliar', 'Recortar', 'Girar 90°']);
     expect(action().textContent).toContain('Ver copia protegida');
     expect(root.querySelector('dialog input')).toBeNull();
-    expect(read).not.toHaveBeenCalled();
+    expect(locate).not.toHaveBeenCalled();
     expect(action().disabled).toBe(false);
-    expect(process).toHaveBeenCalledTimes(1);
     cancel();
     await expect(result).resolves.toBeNull();
   });
@@ -107,26 +108,53 @@ describe('Revisión privada de la hoja', () => {
     },
   );
 
-  it('cubre el encabezado en un toque sin slider y permite deshacer antes de confirmar vista previa', async () => {
+  it('permite recortar la imagen por lados, reubicar máscaras y guardar la copia protegida', async () => {
     const { root, fixture, action, review } = mount();
     process.mockResolvedValue(photo);
+    const masks = [{ left: 0.03, top: 0.04, right: 0.97, bottom: 0.11 }];
+    locate.mockResolvedValue({
+      geometry: { turn: 0, corners: null, contrast: true },
+      identity: { kind: 'unique', id: 'a' },
+      masks,
+    });
     const result = review();
     await fixture.whenStable();
     fixture.detectChanges();
+
     const click = (text: string) => {
       Array.from(root.querySelectorAll('button'))
         .find((b) => b.textContent?.trim() === text)!
         .click();
       fixture.detectChanges();
     };
-    click('Ocultar encabezado');
+
+    click('Recortar');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const topEdge = root.querySelector<HTMLButtonElement>('button[data-side="top"]')!;
+    expect(topEdge).not.toBeNull();
+    topEdge.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    topEdge.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    fixture.detectChanges();
+
+    const cropFrame = root.querySelector<HTMLElement>('[data-testid="crop-frame"]')!;
+    expect(parseFloat(cropFrame.style.top)).toBeCloseTo(8);
+    expect(parseFloat(cropFrame.style.height)).toBeCloseTo(92);
+
+    click('Aplicar recorte');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(locate).toHaveBeenCalledOnce();
     expect(root.querySelectorAll('.mask')).toHaveLength(1);
-    expect(root.querySelector('input[type="range"]')).toBeNull();
-    click('Deshacer');
-    expect(root.querySelector('.mask')).toBeNull();
-    click('Ocultar encabezado');
-    const masks = [{ top: 0, left: 0, right: 1, bottom: 0.1 }];
-    const copy = { file: new File([], 'salida'), masks, identity: { kind: 'unread' } };
+
+    const copy = {
+      file: new File([], 'salida'),
+      masks,
+      identity: { kind: 'unique' as const, id: 'a' },
+      geometry: { turn: 0, corners: null, contrast: true },
+    };
     protect.mockResolvedValue(copy);
     action().click();
     await fixture.whenStable();

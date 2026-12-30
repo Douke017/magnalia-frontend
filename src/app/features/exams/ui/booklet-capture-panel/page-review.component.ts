@@ -1,9 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  computed,
   DestroyRef,
   ElementRef,
+  PendingTasks,
   inject,
   signal,
   viewChild,
@@ -15,7 +15,6 @@ import {
 } from '../../data-access/image-preprocessing.service';
 import {
   fullPage,
-  validCorners,
   type Point,
   type Mask,
   type Geometry,
@@ -24,10 +23,41 @@ import {
 import type { Candidate, PageIdentity } from '../../data-access/photo-identity';
 
 interface Review {
-  source: File;
-  roster: readonly Candidate[];
-  index: number;
-  resolve: (result: ProtectedPage | null) => void;
+  readonly source: File;
+  readonly roster: readonly Candidate[];
+  readonly index: number;
+  readonly resolve: (result: ProtectedPage | null) => void;
+}
+
+type CropSide = 'top' | 'right' | 'bottom' | 'left';
+
+const FULL_CROP_BOX: Mask = { left: 0, top: 0, right: 1, bottom: 1 };
+const MIN_CROP_SPAN = 0.15;
+
+function cornersFromRotatedCrop(box: Mask, turn: number): readonly Point[] {
+  const baseQuad = [0, 1, 2, 3].map((i) => fullPage[(i + 4 - turn) % 4]!);
+  const bilerp = (x: number, y: number): Point => {
+    const [q0, q1, q2, q3] = baseQuad as [Point, Point, Point, Point];
+    return {
+      x:
+        (1 - x) * (1 - y) * q0.x +
+        x * (1 - y) * q1.x +
+        x * y * q2.x +
+        (1 - x) * y * q3.x,
+      y:
+        (1 - x) * (1 - y) * q0.y +
+        x * (1 - y) * q1.y +
+        x * y * q2.y +
+        (1 - x) * y * q3.y,
+    };
+  };
+  const rotated: readonly Point[] = [
+    bilerp(box.left, box.top),
+    bilerp(box.right, box.top),
+    bilerp(box.right, box.bottom),
+    bilerp(box.left, box.bottom),
+  ];
+  return [0, 1, 2, 3].map((k) => rotated[(k + turn) % 4]!);
 }
 
 @Component({
@@ -38,33 +68,31 @@ interface Review {
 })
 export class PageReviewComponent {
   private readonly service = inject(ImagePreprocessingService);
+  private readonly pendingTasks = inject(PendingTasks);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly paper = viewChild<ElementRef<HTMLElement>>('paper');
   private active?: AbortController;
   private image?: ProcessedPhoto;
   private preview?: ProtectedPage;
   private geometry: Geometry = { turn: 0, corners: null, contrast: true };
+  private identity: PageIdentity = { kind: 'unread' };
+  private savedCropByTurn = FULL_CROP_BOX;
+  private activeDragSide: CropSide | null = null;
+
   protected readonly inspection = signal<{ url: string; index: number } | null>(null);
   protected readonly job = signal<Review | null>(null);
   protected readonly stage = signal<'busy' | 'edit' | 'crop' | 'preview' | 'error'>('busy');
   protected readonly status = signal('');
   protected readonly url = signal('');
-  private identity: PageIdentity = { kind: 'unread' };
   protected readonly boxes = signal<readonly Mask[]>([]);
   protected readonly points = signal<readonly Point[]>([]);
-
+  protected readonly cropBox = signal<Mask>(FULL_CROP_BOX);
   protected readonly zoom = signal(false);
-  protected readonly contrast = signal(true);
-  protected readonly prompt = [
-    'superior izquierda',
-    'superior derecha',
-    'inferior derecha',
-    'inferior izquierda',
-  ];
+
   constructor() {
     inject(DestroyRef).onDestroy(() => this.finish(null));
   }
 
-  // The panel owns this URL. Inspect the actual outgoing copy without reprocessing it.
   inspect(url: string, index: number): void {
     if (this.job() || this.inspection()) return;
     this.zoom.set(false);
@@ -81,10 +109,11 @@ export class PageReviewComponent {
     if (this.job() || this.inspection()) return Promise.resolve(null);
     return new Promise((resolve) => {
       this.job.set({ source, roster, index, resolve });
-      this.geometry = saved.geometry;
+      this.geometry = { ...saved.geometry, contrast: true };
       this.boxes.set(saved.masks);
       this.identity = saved.identity;
-      this.contrast.set(this.geometry.contrast);
+      this.savedCropByTurn = FULL_CROP_BOX;
+      this.cropBox.set(FULL_CROP_BOX);
       this.zoom.set(false);
       try {
         this.dialog().nativeElement.showModal();
@@ -116,9 +145,10 @@ export class PageReviewComponent {
     const job = this.job();
     if (!job) return;
     const old = this.geometry;
-    const next = { ...old, ...change };
+    const next: Geometry = { ...old, ...change, contrast: true };
     this.image = undefined;
     const signal = this.start('Ajustando la fotografía en el dispositivo…');
+    const done = this.pendingTasks.add();
     try {
       const image = await this.service.process(
         { kind: 'prepare', blob: job.source, geometry: next },
@@ -126,13 +156,18 @@ export class PageReviewComponent {
       );
       if (signal.aborted) return;
       if (next.corners !== old.corners) {
-        // The new projection has its own coordinate space.
-        this.status.set('Localizando zonas en el nuevo encuadre…');
+        this.status.set('Localizando zonas en el nuevo recorte…');
         const settings = await this.service.locate(image, next, job.roster, signal);
         if (signal.aborted) return;
         this.identity = settings.identity;
         this.boxes.set(settings.masks);
       } else if (next.turn !== old.turn) {
+        this.savedCropByTurn = {
+          top: this.savedCropByTurn.left,
+          right: 1 - this.savedCropByTurn.top,
+          bottom: this.savedCropByTurn.right,
+          left: 1 - this.savedCropByTurn.bottom,
+        };
         this.boxes.update((boxes) =>
           boxes.map((m) => ({
             top: m.left,
@@ -144,12 +179,13 @@ export class PageReviewComponent {
       }
       this.image = image;
       this.geometry = next;
-      this.contrast.set(next.contrast);
       this.status.set('');
       this.display(image.blob);
       this.stage.set('edit');
     } catch {
       if (!signal.aborted) this.fail();
+    } finally {
+      done();
     }
   }
 
@@ -160,40 +196,110 @@ export class PageReviewComponent {
     );
   }
 
-  protected useFullPage(): void {
-    void this.prepare({ corners: fullPage, turn: 0 });
-  }
   protected rotate(): void {
     void this.prepare({ turn: (this.geometry.turn + 1) % 4 });
   }
-  protected crop(): void {
+
+  protected async openCrop(): Promise<void> {
     const job = this.job();
     if (!job) return;
     this.points.set([]);
     this.status.set('');
-    this.display(job.source);
-    this.stage.set('crop');
+    this.cropBox.set(this.savedCropByTurn);
+
+    if (this.image && this.geometry.corners === fullPage) {
+      this.display(this.image.blob);
+      this.stage.set('crop');
+      return;
+    }
+
+    const signal = this.start('Preparando bordes de la imagen…');
+    const done = this.pendingTasks.add();
+    try {
+      const fullSheet = await this.service.process(
+        {
+          kind: 'prepare',
+          blob: job.source,
+          geometry: { corners: fullPage, turn: this.geometry.turn, contrast: true },
+        },
+        signal,
+      );
+      if (signal.aborted) return;
+      this.status.set('');
+      this.display(fullSheet.blob);
+      this.stage.set('crop');
+    } catch {
+      if (!signal.aborted) this.fail();
+    } finally {
+      done();
+    }
   }
 
-  private readonly paper = viewChild<ElementRef<HTMLElement>>('paper');
-  protected readonly header = computed(() => {
-    const last = this.boxes().at(-1);
-    return last && last.top === 0 && last.left === 0 && last.right === 1 ? last : null;
-  });
-
-  protected coverHeader(): void {
-    if (this.points().length || this.header()) return;
-    this.boxes.update((boxes) => [...boxes, { left: 0, top: 0, right: 1, bottom: 0.1 }]);
-    this.revealHeader();
+  protected resetCropBox(): void {
+    this.cropBox.set(FULL_CROP_BOX);
   }
 
-  private revealHeader(): void {
-    const viewport = this.paper()?.nativeElement.closest('.viewport');
-    if (viewport) viewport.scrollTop = 0;
+  protected applyCrop(): void {
+    const box = this.cropBox();
+    this.savedCropByTurn = box;
+    const isFull = box.left === 0 && box.top === 0 && box.right === 1 && box.bottom === 1;
+    const corners = isFull ? fullPage : cornersFromRotatedCrop(box, this.geometry.turn);
+    void this.prepare({ corners });
   }
 
-  // The gutter is measured in CSS pixels. Only taps outside the paper are
-  // projected to its edges, independently of the current zoom.
+  private updateSide(side: CropSide, value: number): void {
+    const clamped = Math.max(0, Math.min(1, value));
+    this.cropBox.update((box) => {
+      switch (side) {
+        case 'top':
+          return { ...box, top: Math.min(clamped, box.bottom - MIN_CROP_SPAN) };
+        case 'bottom':
+          return { ...box, bottom: Math.max(clamped, box.top + MIN_CROP_SPAN) };
+        case 'left':
+          return { ...box, left: Math.min(clamped, box.right - MIN_CROP_SPAN) };
+        case 'right':
+          return { ...box, right: Math.max(clamped, box.left + MIN_CROP_SPAN) };
+      }
+    });
+  }
+
+  protected startSideDrag(event: PointerEvent, side: CropSide): void {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const target = event.currentTarget as HTMLElement;
+    target.setPointerCapture(event.pointerId);
+    this.activeDragSide = side;
+  }
+
+  protected moveSideDrag(event: PointerEvent, side: CropSide): void {
+    const target = event.currentTarget as HTMLElement;
+    if (this.activeDragSide !== side || !target.hasPointerCapture(event.pointerId)) return;
+    const point = this.location(event, true);
+    if (!point) return;
+    this.updateSide(side, side === 'top' || side === 'bottom' ? point.y : point.x);
+  }
+
+  protected endSideDrag(): void {
+    this.activeDragSide = null;
+  }
+
+  protected nudgeSide(event: KeyboardEvent, side: CropSide): void {
+    const step = event.shiftKey ? 0.01 : 0.04;
+    const box = this.cropBox();
+    if ((side === 'top' || side === 'bottom') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? step : -step;
+      this.updateSide(side, (side === 'top' ? box.top : box.bottom) + delta);
+    } else if (
+      (side === 'left' || side === 'right') &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    ) {
+      event.preventDefault();
+      const delta = event.key === 'ArrowRight' ? step : -step;
+      this.updateSide(side, (side === 'left' ? box.left : box.right) + delta);
+    }
+  }
+
   private location(event: MouseEvent, dragging = false): Point | null {
     const bounds = this.paper()?.nativeElement.getBoundingClientRect();
     if (!bounds?.width || !bounds.height) return null;
@@ -214,28 +320,17 @@ export class PageReviewComponent {
   }
 
   protected mark(event: MouseEvent): void {
+    if (this.stage() !== 'edit') return;
     const pt = this.location(event);
     if (!pt) return;
     const points = [...this.points(), pt];
     this.status.set('');
-    if (this.stage() === 'crop') {
-      if (points.length < 4) {
-        this.points.set(points);
-        return;
-      }
-      this.points.set([]);
-      if (validCorners(points)) void this.prepare({ corners: points });
-      else this.status.set('Marca las cuatro esquinas en el orden indicado sin cruzar los lados.');
-      return;
-    }
-    if (this.stage() !== 'edit') return;
-
     if (points.length === 1) {
       this.points.set(points);
       return;
     }
     this.points.set([]);
-    const p = points[0];
+    const p = points[0]!;
     if (Math.abs(pt.x - p.x) < 0.003 || Math.abs(pt.y - p.y) < 0.003) {
       this.status.set('La zona es demasiado pequeña. Marca dos esquinas opuestas.');
       return;
@@ -266,6 +361,7 @@ export class PageReviewComponent {
       identity: this.identity,
       masks: this.boxes(),
     };
+    const done = this.pendingTasks.add();
     try {
       const prepared = await this.service.protect(image, settings, job.index, signal);
       if (signal.aborted) return;
@@ -274,6 +370,8 @@ export class PageReviewComponent {
       this.stage.set('preview');
     } catch {
       if (!signal.aborted) this.fail();
+    } finally {
+      done();
     }
   }
 
@@ -289,6 +387,7 @@ export class PageReviewComponent {
   protected accept(): void {
     if (this.stage() === 'preview' && this.preview) this.finish(this.preview);
   }
+
   cancel(): void {
     this.finish(null);
   }

@@ -150,6 +150,23 @@ export class ExamDetailPageComponent implements OnInit {
     return null;
   });
 
+  protected readonly enrolledStudentsCount = computed(() => {
+    const roster = this.store.roster();
+    return roster.type === 'loaded' ? roster.enrollments.length : 0;
+  });
+
+  protected readonly pendingBookletsCount = computed(() => {
+    const roster = this.store.roster();
+    const booklets = this.store.booklets();
+    if (roster.type !== 'loaded' || (booklets.type !== 'loaded' && booklets.type !== 'empty')) {
+      return 0;
+    }
+    const receivedIds = new Set(
+      booklets.type === 'loaded' ? booklets.booklets.map((item) => item.inscripcionId) : [],
+    );
+    return roster.enrollments.filter((student) => !receivedIds.has(student.id)).length;
+  });
+
   protected readonly bookletItems = computed<readonly BookletListItem[]>(() => {
     const state = this.store.booklets();
     if (state.type !== 'loaded') {

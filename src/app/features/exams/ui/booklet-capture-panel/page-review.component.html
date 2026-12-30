@@ -4,7 +4,7 @@
     <p>Comprueba que los datos personales estén ocultos y que los cálculos se lean.</p>
     <div class="viewport">
       <div class="sheet" [class.zoom]="zoom()">
-        <img [src]="copy.url" alt="Copia preparada para el envío" />
+        <img alt="Copia preparada para el envío" [src]="copy.url" />
       </div>
     </div>
     <footer>
@@ -17,7 +17,17 @@
     <header>
       <span>Hoja {{ page.index }} · Solo en este dispositivo</span>
       <h2 id="photo-title">
-        {{ stage() === 'preview' ? 'Revisar copia protegida' : 'Preparar hoja' }}
+        @switch (stage()) {
+          @case ('preview') {
+            Revisar copia protegida
+          }
+          @case ('crop') {
+            Recortar bordes
+          }
+          @default {
+            Preparar hoja
+          }
+        }
       </h2>
     </header>
     @if (stage() === 'edit') {
@@ -26,13 +36,12 @@
         {{
           points().length
             ? 'la esquina opuesta para cerrar la zona.'
-            : 'dos esquinas opuestas para ocultar un dato.'
+            : 'dos esquinas opuestas si necesitas ocultar otro dato.'
         }}
       </p>
     } @else if (stage() === 'crop') {
       <p role="status">
-        Marca la esquina {{ prompt[points().length] }} del papel. Al ajustar la imagen se revisarán
-        las zonas de nuevo.
+        Arrastra cualquiera de los cuatro lados hacia adentro para recortar la imagen.
       </p>
     } @else if (stage() === 'preview') {
       <p>
@@ -46,8 +55,8 @@
     @if (url()) {
       <div class="viewport">
         <div class="gutter" [class.zoom]="zoom()" (click)="mark($event)">
-          <div class="sheet" #paper>
-            <img [src]="url()" draggable="false" alt="Fotografía de la hoja en revisión" />
+          <div #paper class="sheet" [class.sheet--crop]="stage() === 'crop'">
+            <img draggable="false" alt="Fotografía de la hoja en revisión" [src]="url()" />
             @if (stage() === 'edit') {
               @for (mask of boxes(); track $index) {
                 <span
@@ -58,17 +67,73 @@
                   [style.height.%]="(mask.bottom - mask.top) * 100"
                 ></span>
               }
+              @for (point of points(); track $index) {
+                <span
+                  #handle
+                  class="point"
+                  [style.left.%]="point.x * 100"
+                  [style.top.%]="point.y * 100"
+                  (pointerdown)="handle.setPointerCapture($event.pointerId)"
+                  (pointermove)="movePoint($event, $index)"
+                  (click)="$event.stopPropagation()"
+                ></span>
+              }
             }
-            @for (point of points(); track $index) {
-              <span
-                class="point"
-                #handle
-                [style.left.%]="point.x * 100"
-                [style.top.%]="point.y * 100"
-                (pointerdown)="handle.setPointerCapture($event.pointerId)"
-                (pointermove)="movePoint($event, $index)"
-                (click)="$event.stopPropagation()"
-              ></span>
+            @if (stage() === 'crop') {
+              @let box = cropBox();
+              <div
+                class="crop-frame"
+                data-testid="crop-frame"
+                [style.left.%]="box.left * 100"
+                [style.top.%]="box.top * 100"
+                [style.width.%]="(box.right - box.left) * 100"
+                [style.height.%]="(box.bottom - box.top) * 100"
+              >
+                <button
+                  type="button"
+                  data-side="top"
+                  aria-label="Recortar borde superior"
+                  class="crop-edge crop-edge--top"
+                  (pointerdown)="startSideDrag($event, 'top')"
+                  (pointermove)="moveSideDrag($event, 'top')"
+                  (lostpointercapture)="endSideDrag()"
+                  (keydown)="nudgeSide($event, 'top')"
+                  (click)="$event.stopPropagation()"
+                ></button>
+                <button
+                  type="button"
+                  data-side="right"
+                  aria-label="Recortar borde derecho"
+                  class="crop-edge crop-edge--right"
+                  (pointerdown)="startSideDrag($event, 'right')"
+                  (pointermove)="moveSideDrag($event, 'right')"
+                  (lostpointercapture)="endSideDrag()"
+                  (keydown)="nudgeSide($event, 'right')"
+                  (click)="$event.stopPropagation()"
+                ></button>
+                <button
+                  type="button"
+                  data-side="bottom"
+                  aria-label="Recortar borde inferior"
+                  class="crop-edge crop-edge--bottom"
+                  (pointerdown)="startSideDrag($event, 'bottom')"
+                  (pointermove)="moveSideDrag($event, 'bottom')"
+                  (lostpointercapture)="endSideDrag()"
+                  (keydown)="nudgeSide($event, 'bottom')"
+                  (click)="$event.stopPropagation()"
+                ></button>
+                <button
+                  type="button"
+                  data-side="left"
+                  aria-label="Recortar borde izquierdo"
+                  class="crop-edge crop-edge--left"
+                  (pointerdown)="startSideDrag($event, 'left')"
+                  (pointermove)="moveSideDrag($event, 'left')"
+                  (lostpointercapture)="endSideDrag()"
+                  (keydown)="nudgeSide($event, 'left')"
+                  (click)="$event.stopPropagation()"
+                ></button>
+              </div>
             }
           </div>
         </div>
@@ -77,31 +142,14 @@
         <button type="button" (click)="zoom.set(!zoom())">
           {{ zoom() ? 'Ajustar al ancho' : 'Ampliar' }}
         </button>
-        @if (stage() === 'edit' || stage() === 'crop') {
-          <button
-            type="button"
-            (click)="undo()"
-            [disabled]="!points().length && (stage() === 'crop' || !boxes().length)"
-          >
-            Deshacer
-          </button>
-        }
         @if (stage() === 'edit') {
-          @if (!header()) {
-            <button type="button" (click)="coverHeader()" [disabled]="!!points().length">
-              Ocultar encabezado
-            </button>
-          }
-          <button type="button" (click)="crop()">Encuadrar</button>
+          <button type="button" (click)="openCrop()">Recortar</button>
           <button type="button" (click)="rotate()">Girar 90°</button>
-          <button type="button" (click)="prepare({ contrast: !contrast() })">
-            {{ contrast() ? 'Quitar contraste' : 'Mejorar contraste' }}
-          </button>
-        }
-        @if (stage() === 'crop') {
-          <button type="button" (click)="prepare({ corners: null, turn: 0 })">Automático</button>
-          <button type="button" (click)="useFullPage()">Sin recorte</button>
-          <button type="button" (click)="editAgain()">Cancelar encuadre</button>
+          @if (points().length > 0 || boxes().length > 0) {
+            <button type="button" (click)="undo()">Deshacer</button>
+          }
+        } @else if (stage() === 'crop') {
+          <button type="button" (click)="resetCropBox()">Restablecer</button>
         }
       </div>
     }
@@ -111,16 +159,21 @@
       </p>
     }
     <footer>
-      <button type="button" (click)="finish(null)">Cancelar</button>
-      @if (stage() === 'edit') {
-        <button type="button" class="action" [disabled]="points().length > 0" (click)="protect()">
-          Ver copia protegida
-        </button>
-      } @else if (stage() === 'preview') {
-        <button type="button" (click)="editAgain()">Ajustar zonas</button>
-        <button type="button" class="action" (click)="accept()">Guardar cambios</button>
-      } @else if (stage() === 'error') {
-        <button type="button" class="action" (click)="prepare()">Reintentar</button>
+      @if (stage() === 'crop') {
+        <button type="button" (click)="editAgain()">Cancelar recorte</button>
+        <button type="button" class="action" (click)="applyCrop()">Aplicar recorte</button>
+      } @else {
+        <button type="button" (click)="finish(null)">Cancelar</button>
+        @if (stage() === 'edit') {
+          <button type="button" class="action" [disabled]="points().length > 0" (click)="protect()">
+            Ver copia protegida
+          </button>
+        } @else if (stage() === 'preview') {
+          <button type="button" (click)="editAgain()">Ajustar hoja</button>
+          <button type="button" class="action" (click)="accept()">Guardar cambios</button>
+        } @else if (stage() === 'error') {
+          <button type="button" class="action" (click)="prepare()">Reintentar</button>
+        }
       }
     </footer>
   }

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { fullPage, outputSize, validCorners } from './image-preprocessing.cpu';
 import { bookletIdentity, checkIdentity } from './photo-identity';
-import { ImagePreprocessingService } from './image-preprocessing.service';
+import { expandHeaderLineMasks, ImagePreprocessingService } from './image-preprocessing.service';
 
 describe('Preparación local de hojas', () => {
   const roster = [
@@ -85,6 +85,40 @@ describe('Preparación local de hojas', () => {
       identity: { kind: 'unread' },
       masks: [unlistedTopName.region],
     });
+  });
+
+  it('reconoce nombres con segundo nombre adicional o cajas divididas en encabezado, expande la máscara horizontal y nunca borra prosa matemática intermedia', () => {
+    const parallelRoster = [
+      { id: 'est-a', nombre: 'Mateo Solís Prado' },
+      { id: 'est-b', nombre: 'Camila Arce Paredes' },
+      { id: 'est-c', nombre: 'Sara Lara Vega' },
+    ];
+
+    const middleNameAndSplitHeader = [
+      {
+        text: 'Mateo Cri',
+        confidence: 52,
+        region: { left: 0.14, top: 0.085, right: 0.28, bottom: 0.132 },
+      },
+      {
+        text: 'stian Solis Prado',
+        confidence: 65,
+        region: { left: 0.285, top: 0.082, right: 0.48, bottom: 0.135 },
+      },
+      {
+        text: 'El limite esta definido como una aproximacion a una parte del plano para este caso',
+        confidence: 74,
+        region: { left: 0.12, top: 0.56, right: 0.94, bottom: 0.61 },
+      },
+    ];
+
+    const checked = checkIdentity(middleNameAndSplitHeader, parallelRoster);
+    expect(checked.identity).toEqual({ kind: 'unique', id: 'est-a' });
+    expect(checked.masks).toHaveLength(3);
+    expect(checked.masks.every((m) => m.bottom < 0.2)).toBe(true);
+
+    const expanded = expandHeaderLineMasks(checked.masks);
+    expect(expanded.every((m) => m.left === 0.03 && m.right === 0.97)).toBe(true);
   });
 
   it('propone solo una inscripción para todo el cuadernillo y omite las hojas sin nombre', () => {

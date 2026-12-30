@@ -232,8 +232,8 @@
 
       <button
         id="tab-exam-cuadernillos"
-        title="Cuadernillos recibidos"
-        aria-label="Cuadernillos recibidos"
+        title="Cuadernillos del paralelo"
+        aria-label="Cuadernillos del paralelo"
         type="button"
         role="tab"
         class="work-nav__item"
@@ -245,8 +245,18 @@
         (click)="selectTab('cuadernillos')"
       >
         <app-nav-icon name="cuadernillos" /> <span class="work-nav__label">Cuadernillos</span>
-        @if (bookletItems().length > 0) {
-          <span class="work-nav__badge">{{ bookletItems().length }}</span>
+        @if (pendingBookletsCount() > 0) {
+          <span
+            class="work-nav__badge"
+            data-testid="badge-pending-booklets"
+            [attr.title]="
+              pendingBookletsCount() === 1
+                ? 'Falta 1 cuadernillo por calificar'
+                : 'Faltan ' + pendingBookletsCount() + ' cuadernillos por calificar'
+            "
+          >
+            {{ pendingBookletsCount() }}
+          </span>
         }
       </button>
     </div>
@@ -317,6 +327,18 @@
             <h2 id="title-booklets-received" class="booklets-panel__title">
               Cuadernillos recibidos
             </h2>
+            @if (enrolledStudentsCount() > 0) {
+              <p class="booklets-panel__meta" data-testid="booklets-pending-summary">
+                {{ bookletItems().length }} de {{ enrolledStudentsCount() }} registrados ·
+                {{
+                  pendingBookletsCount() === 0
+                    ? 'Todos los estudiantes tienen cuadernillo'
+                    : pendingBookletsCount() === 1
+                      ? 'Falta 1 por calificar'
+                      : 'Faltan ' + pendingBookletsCount() + ' por calificar'
+                }}
+              </p>
+            }
           </div>
           <button type="button" class="btn-secondary" (click)="selectTab('captura')">
             + Capturar nuevo

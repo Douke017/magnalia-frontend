@@ -242,14 +242,20 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     );
 
     await expect(page.getByRole('button', { name: 'Revisar privacidad' })).toBeVisible();
+    await expect(page.getByTestId('badge-pending-booklets')).toHaveText('2');
     await page.getByRole('button', { name: 'Editar hoja 1' }).click();
     const reviewDialog = page.locator('app-page-review dialog');
     await expect(reviewDialog).toBeVisible();
     await expect(reviewDialog.locator('input[type="range"]')).toHaveCount(0);
-    await reviewDialog.getByRole('button', { name: 'Ocultar encabezado' }).click();
-    await expect(reviewDialog.locator('input[type="range"]')).toHaveCount(0);
-    await reviewDialog.getByRole('button', { name: 'Deshacer' }).click();
-    await reviewDialog.getByRole('button', { name: 'Ocultar encabezado' }).click();
+    await expect(reviewDialog.getByRole('button', { name: 'Quitar contraste' })).toHaveCount(0);
+    await expect(reviewDialog.getByRole('button', { name: 'Encuadrar' })).toHaveCount(0);
+    await expect(reviewDialog.getByRole('button', { name: 'Ocultar encabezado' })).toHaveCount(0);
+    await reviewDialog.getByRole('button', { name: 'Recortar' }).click();
+    const topCropEdge = reviewDialog.getByRole('button', { name: 'Recortar borde superior' });
+    await expect(topCropEdge).toBeVisible();
+    await topCropEdge.focus();
+    await page.keyboard.press('ArrowDown');
+    await reviewDialog.getByRole('button', { name: 'Aplicar recorte' }).click();
     await reviewDialog.getByRole('button', { name: 'Ver copia protegida' }).click();
     await reviewDialog.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(reviewDialog).toBeHidden();
@@ -264,6 +270,7 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await expect(page.getByText(/①/u)).toBeVisible();
 
     await examWorkspacePage.gotoExamDetail(section.id, examId);
+    await expect(page.getByTestId('badge-pending-booklets')).toHaveText('1');
     await examWorkspacePage.bookletsTab.click();
     const deleteTrigger = page.getByRole('button', { name: 'Eliminar' });
     await expect(deleteTrigger).toBeVisible();

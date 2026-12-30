@@ -992,4 +992,72 @@ describe('ExamDetailPageComponent', () => {
         ?.getAttribute('aria-selected'),
     ).toBe('true');
   });
+
+  it('displays remaining students to grade on the booklets tab badge and hides it when all are received', () => {
+    const secondEnrollment = '10000000-0000-4000-8000-000000000002';
+    const thirdEnrollment = '10000000-0000-4000-8000-000000000003';
+    const examUrl = `/api/paralelos/${SECTION_ID}/examenes/${EXAM_ID}`;
+    const bookletsUrl = `${examUrl}/cuadernillos`;
+
+    const fixture = TestBed.createComponent(ExamDetailPageComponent);
+    fixture.detectChanges();
+
+    httpTesting.expectOne(examUrl).flush(QUEUED_DETAIL);
+    flushSection();
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/elementos`).flush([]);
+    httpTesting.expectOne(`/api/paralelos/${SECTION_ID}/nomina`).flush([
+      { id: ENROLLMENT_ID, nombre: 'Estudiante Uno', correo: 'uno@ucb.edu.bo' },
+      { id: secondEnrollment, nombre: 'Estudiante Dos', correo: 'dos@ucb.edu.bo' },
+      { id: thirdEnrollment, nombre: 'Estudiante Tres', correo: 'tres@ucb.edu.bo' },
+    ]);
+    httpTesting.expectOne(bookletsUrl).flush([
+      {
+        id: BOOKLET_ID,
+        inscripcionId: ENROLLMENT_ID,
+        version: 1,
+        estado: 'LISTO',
+        actualizadoEn: QUEUED_DETAIL.actualizadoEn,
+      },
+    ]);
+    fixture.detectChanges();
+
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelector('[data-testid="badge-pending-booklets"]')?.textContent?.trim()).toBe(
+      '2',
+    );
+    expect(page.querySelector('[data-testid="booklets-pending-summary"]')?.textContent).toContain(
+      'Faltan 2 por calificar',
+    );
+
+    updates$.next({ type: 'booklet', bookletId: 'b2' });
+    httpTesting.expectOne(bookletsUrl).flush([
+      {
+        id: BOOKLET_ID,
+        inscripcionId: ENROLLMENT_ID,
+        version: 1,
+        estado: 'LISTO',
+        actualizadoEn: QUEUED_DETAIL.actualizadoEn,
+      },
+      {
+        id: 'c2222222-2222-4222-8222-222222222222',
+        inscripcionId: secondEnrollment,
+        version: 1,
+        estado: 'LISTO',
+        actualizadoEn: QUEUED_DETAIL.actualizadoEn,
+      },
+      {
+        id: 'c3333333-3333-4333-8333-333333333333',
+        inscripcionId: thirdEnrollment,
+        version: 1,
+        estado: 'LISTO',
+        actualizadoEn: QUEUED_DETAIL.actualizadoEn,
+      },
+    ]);
+    fixture.detectChanges();
+
+    expect(page.querySelector('[data-testid="badge-pending-booklets"]')).toBeNull();
+    expect(page.querySelector('[data-testid="booklets-pending-summary"]')?.textContent).toContain(
+      'Todos los estudiantes tienen cuadernillo',
+    );
+  });
 });

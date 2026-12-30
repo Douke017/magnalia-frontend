@@ -108,6 +108,12 @@
   font: 700 1.3rem/1.2 var(--font-serif);
 }
 
+.booklets-panel__meta {
+  margin: 4px 0 0;
+  font: 500 0.85rem/1.35 var(--font-sans);
+  color: var(--text-muted);
+}
+
 .booklet-list {
   list-style: none;
   margin: 0;
