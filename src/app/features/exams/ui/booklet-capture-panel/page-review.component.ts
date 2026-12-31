@@ -23,11 +23,13 @@ import {
   type Geometry,
   type ProcessedPhoto,
 } from '../../data-access/image-preprocessing.cpu';
+import { hasExposedName } from '../../data-access/vision-policy';
 import type { Candidate, PageIdentity } from '../../data-access/photo-identity';
 
 interface Review {
   readonly source: File;
   readonly roster: readonly Candidate[];
+  readonly previousStudentId?: string;
   readonly index: number;
   readonly resolve: (result: ProtectedPage | null) => void;
 }
@@ -74,7 +76,7 @@ export class PageReviewComponent {
   private nameRegions: readonly Mask[] = [];
   private notes: Pick<
     PageSettings,
-    'reader' | 'warning' | 'review' | 'studentHints' | 'uncertainHeader'
+    'reader' | 'warning' | 'review' | 'studentHints' | 'corroboratingHint' | 'uncertainHeader'
   > = {};
   protected readonly suggestions = signal<readonly Mask[]>([]);
   private savedCropByTurn = FULL_CROP_BOX;
@@ -87,6 +89,9 @@ export class PageReviewComponent {
   protected readonly url = signal('');
   protected readonly boxes = signal<readonly Mask[]>([]);
   protected readonly paintedBoxes = computed(() => paintRegions(this.boxes()));
+  protected readonly pendingSuggestions = computed(() =>
+    this.suggestions().filter((zone) => hasExposedName([zone], this.boxes())),
+  );
   protected readonly points = signal<readonly Point[]>([]);
   protected readonly cropBox = signal<Mask>(FULL_CROP_BOX);
   protected readonly zoom = signal(false);
@@ -107,10 +112,11 @@ export class PageReviewComponent {
     roster: readonly Candidate[],
     index: number,
     saved: ProtectedPage,
+    previousStudentId?: string,
   ): Promise<ProtectedPage | null> {
     if (this.job() || this.inspection()) return Promise.resolve(null);
     return new Promise((resolve) => {
-      this.job.set({ source, roster, index, resolve });
+      this.job.set({ source, roster, index, resolve, previousStudentId });
       this.geometry = { ...saved.geometry, contrast: true };
       this.restore(saved);
       this.savedCropByTurn = FULL_CROP_BOX;
@@ -133,6 +139,7 @@ export class PageReviewComponent {
       warning,
       review,
       studentHints: settings.studentHints,
+      corroboratingHint: settings.corroboratingHint,
       uncertainHeader: settings.uncertainHeader,
     };
     this.boxes.set(masks);
@@ -173,7 +180,13 @@ export class PageReviewComponent {
       if (signal.aborted) return;
       if (next.corners !== old.corners) {
         this.status.set('Localizando zonas en el nuevo recorte…');
-        const settings = await this.service.locate(image, next, job.roster, signal);
+        const settings = await this.service.locate(
+          image,
+          next,
+          job.roster,
+          signal,
+          job.previousStudentId,
+        );
         if (signal.aborted) return;
         this.restore(settings);
       } else if (next.turn !== old.turn) {
@@ -325,6 +338,17 @@ export class PageReviewComponent {
     if (!(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) return;
     const point = this.location(event, true);
     if (point) this.points.update((points) => points.map((p, i) => (i === index ? point : p)));
+  }
+
+  protected hideSuggestion(zone: Mask): void {
+    if (
+      this.stage() !== 'edit' ||
+      this.points().length ||
+      !this.pendingSuggestions().includes(zone)
+    )
+      return;
+    this.status.set('');
+    this.boxes.update((boxes) => [...boxes, zone]);
   }
 
   protected mark(event: MouseEvent): void {

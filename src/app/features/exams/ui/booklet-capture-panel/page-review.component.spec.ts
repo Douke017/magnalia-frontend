@@ -69,6 +69,47 @@ describe('Revisión privada de la hoja', () => {
     await expect(result).resolves.toBeNull();
   });
 
+  it('oculta una sugerencia con un toque, permite deshacer y guarda solo la zona elegida', async () => {
+    const { root, fixture, action } = mount();
+    const zone = { left: 0.09, top: 0.01, right: 0.51, bottom: 0.06 };
+    const settings = {
+      file: source,
+      identity: { kind: 'unread' as const },
+      masks: [],
+      suggestions: [zone],
+      geometry: { turn: 0, corners: null, contrast: true },
+    };
+    process.mockResolvedValue(photo);
+    protect.mockResolvedValue({ ...settings, masks: [zone] });
+    const result = fixture.componentInstance.review(source, [owner], 3, settings);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const tool = (text: string) => {
+      [...root.querySelectorAll<HTMLButtonElement>('.tools button')]
+        .find((b) => b.textContent?.trim() === text)!
+        .click();
+      fixture.detectChanges();
+    };
+    const suggestion = () => root.querySelector<HTMLButtonElement>('button.suggestion');
+    tool('Ampliar');
+    suggestion()!.click();
+    fixture.detectChanges();
+    expect(suggestion()).toBeNull();
+    expect(root.querySelectorAll('.mask')).toHaveLength(1);
+    expect(root.querySelector('.point')).toBeNull();
+    expect(action().disabled).toBe(false);
+    tool('Deshacer');
+    expect(suggestion()).not.toBeNull();
+    expect(root.querySelector('.mask')).toBeNull();
+    tool('Ocultar recuadro');
+    action().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(protect.mock.calls[0][1].masks).toEqual([zone]);
+    action().click();
+    await expect(result).resolves.toMatchObject({ masks: [zone] });
+  });
+
   it.each([false, true])(
     'permite marcar el borde sin desplazar toques interiores (zoom %s)',
     async (zoom) => {

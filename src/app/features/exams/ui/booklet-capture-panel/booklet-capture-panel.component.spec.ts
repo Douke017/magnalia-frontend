@@ -74,6 +74,22 @@ function mount(identity: PageIdentity) {
 describe('Captura con revisión local', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('reutiliza solo la inscripción coincidente del lote y la descarta al mezclar hojas', async () => {
+    const { attach, preparePage } = mount({ kind: 'unique', id: 'b' });
+    preparePage.mockResolvedValueOnce({
+      file: jpeg(),
+      identity: { kind: 'unique', id: 'a' },
+      masks: [],
+      geometry: { turn: 0, corners: null, contrast: true },
+    });
+    await attach(3);
+    expect(preparePage.mock.calls.map((args: unknown[]) => args[4])).toEqual([
+      undefined,
+      'a',
+      undefined,
+    ]);
+  });
+
   it('shows one final check and blocks sending when a recognized name remains visible', async () => {
     const identity: PageIdentity = { kind: 'unique', id: 'a' };
     const { root, attach, preparePage, sent } = mount(identity);
@@ -272,6 +288,38 @@ describe('Booklet roster suggestions', () => {
     expect(root.querySelector('[data-testid=student-hint]')).toBeNull();
     expect(sent).not.toHaveBeenCalled();
   });
+  it('conserva una sola sugerencia común sin elegir al alumno', async () => {
+    const { root, attach, preparePage } = mount({ kind: 'unread' });
+    preparePage
+      .mockResolvedValueOnce(pageWithHints(['a', 'b']))
+      .mockResolvedValueOnce(pageWithHints(['b']));
+    await attach(2);
+    expect(root.querySelector('[data-testid=student-hint]')?.textContent).toContain('Otra Persona');
+    expect(root.textContent).toContain('2 hojas coinciden');
+    expect(root.querySelector<HTMLInputElement>('#capture-student')!.value).toBe('');
+  });
+  it('descarta la precarga si una hoja nueva apunta a otra inscripción', async () => {
+    const { root, attach, preparePage } = mount({ kind: 'unread' });
+    preparePage
+      .mockResolvedValueOnce({ ...pageWithHints([]), identity: { kind: 'unique', id: 'a' } })
+      .mockResolvedValueOnce(pageWithHints(['b']));
+    await attach(2);
+    expect(root.querySelector<HTMLInputElement>('#capture-student')!.value).toBe('');
+    expect(root.querySelector('[data-testid=student-hint]')).toBeNull();
+    expect(root.textContent).toContain('Posible mezcla');
+  });
+  it('una lectura débil solo corrobora otra hoja y pierde el apoyo al quitarla', async () => {
+    const { root, fixture, attach, preparePage } = mount({ kind: 'unread' });
+    const weak = { ...pageWithHints([]), corroboratingHint: 'a' };
+    preparePage.mockResolvedValueOnce(weak).mockResolvedValueOnce(pageWithHints(['a']));
+    await attach(2);
+    expect(root.textContent).toContain('2 hojas coinciden');
+    root.querySelector<HTMLButtonElement>('[data-testid=btn-remove-page-2]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid=student-hint]')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('#capture-student')!.value).toBe('');
+  });
+
   it('suppresses competing suggestions across pages', async () => {
     const { root, attach, preparePage } = mount({ kind: 'unread' });
     preparePage

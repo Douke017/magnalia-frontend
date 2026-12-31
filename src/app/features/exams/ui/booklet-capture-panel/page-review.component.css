@@ -193,7 +193,21 @@ footer {
 
 .suggestion {
   position: absolute;
-  pointer-events: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
   outline: 2px dashed #9c4200;
   box-shadow: 0 0 0 2px white;
+}
+.suggestion:disabled {
+  pointer-events: none;
+}
+.suggestion:focus-visible {
+  outline: 3px solid var(--burgundy-pro);
+}
+.suggestion-part {
+  position: absolute;
+  background: rgb(156 66 0 / 18%);
+  pointer-events: none;
 }

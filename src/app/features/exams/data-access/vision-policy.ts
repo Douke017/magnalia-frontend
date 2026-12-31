@@ -26,10 +26,10 @@ function nameKey(text: string): string[] | null {
   if (words.length < 2) return null;
   return words;
 }
-function readingKey(line: Reading): string[] | null {
+function readingKey(line: Reading, minimum = MIN_NAME_SCORE): string[] | null {
   if (
     !Number.isFinite(line.confidence) ||
-    line.confidence < MIN_NAME_SCORE ||
+    line.confidence < minimum ||
     /[^\p{L}\p{M}\s:.,'’-]/u.test(line.text)
   )
     return null;
@@ -45,29 +45,27 @@ function oneEdit(a: string, b: string): boolean {
   return a.slice(i + Number(a.length === b.length)) === b.slice(i + 1);
 }
 
-// Partial matches from the general identity check cannot authorize a mask.
-// For longer names require two complete anchors and account for every word,
-// allowing at most two single-character OCR errors in separate words.
-function fullNameMatches(words: string[], recorded: string[], atEdge: boolean): boolean {
-  if (words.length === recorded.length) {
-    if ([...words].sort().join(' ') === [...recorded].sort().join(' ')) return true;
-    return closeName(words, recorded, 2);
-  }
-  // A roster may omit a middle name. Keep the first and last written words
-  // and require all enrolled tokens, two exact anchors and at most one typo.
+// Preserve every roster word. The privacy decision tolerates small errors,
+// whereas enrollment requires exact spelling, including ñ and accents.
+function fullNameMatches(
+  words: string[],
+  recorded: string[],
+  atEdge: boolean,
+  purpose: 'privacy' | 'enrollment' = 'privacy',
+): boolean {
+  const exact = (tokens: string[]) =>
+    [...tokens].sort().join(' ') === [...recorded].sort().join(' ');
+  if (words.length === recorded.length)
+    return exact(words) || (purpose === 'privacy' && closeName(words, recorded, 2));
+  // A roster may omit a middle name. Do not drop either end of the line.
   if (!atEdge || recorded.length < 3 || words.length !== recorded.length + 1) return false;
-  return words.some(
-    (word, i) =>
-      i > 0 &&
-      i < words.length - 1 &&
-      isPossibleGivenName(word) &&
-      closeName(
-        words.filter((_, j) => j !== i),
-        recorded,
-        1,
-      ),
-  );
+  return words.some((word, i) => {
+    if (!i || i === words.length - 1 || !isPossibleGivenName(word)) return false;
+    const rest = words.filter((_, j) => j !== i);
+    return purpose === 'enrollment' ? exact(rest) : closeName(rest, recorded, 1);
+  });
 }
+
 function closeName(words: string[], recorded: string[], maxErrors: number): boolean {
   if (words.length < 3) return false;
   const normalize = (token: string) =>
@@ -115,6 +113,37 @@ function covers(a: Mask, b: Mask): boolean {
 export function hasExposedName(names: readonly Mask[], masks: readonly Mask[]): boolean {
   const painted = paintRegions(masks);
   return paintRegions(names).some((name) => !painted.some((mask) => covers(mask, name)));
+}
+
+// A previous enrollment can corroborate an isolated, lower-scoring line.
+// Account for every word and allow at most one typo with two exact anchors.
+// Never derive a fresh enrollment from the previous one.
+export function repeatedNameBand(
+  rows: readonly Reading[],
+  detected: readonly VisionReading[],
+  roster: readonly Candidate[],
+  previousId: string,
+): VisionReading | undefined {
+  const previous = roster.find((person) => person.id === previousId);
+  const expected = previous && nameKey(previous.nombre);
+  if (!expected || expected.filter((word) => word.length >= 3).length < 2) return;
+  const key = [...expected].sort().join(' ');
+  const matches = detected.filter((line) => {
+    const r = line.region;
+    const words = readingKey(line, 70);
+    if (!words || words.length !== expected.length) return false;
+    if (words.sort().join(' ') !== key && !closeName(words, expected, 1)) return false;
+    return (
+      line.inkBand &&
+      r.bottom <= 0.18 &&
+      r.bottom - r.top <= 0.085 &&
+      r.right - r.left <= 0.9 &&
+      line.confidence < MIN_NAME_SCORE
+    );
+  });
+  if (matches.length !== 1) return;
+  const { identity } = checkIdentity([...rows, ...detected], roster);
+  return identity.kind === 'unique' && identity.id === previousId ? matches[0] : undefined;
 }
 
 // A detector rectangle includes context. Only a separate row with strong
@@ -203,4 +232,29 @@ export function decideVision(
     suggestions: uncovered,
     review: !!uncovered.length || !masks.length || identity.kind !== 'unique',
   };
+}
+
+// The privacy decision can locate a name despite OCR errors. Never forward
+// that approximate match as an automatic enrollment to the capture panel.
+export function decidePage(
+  rows: readonly Reading[],
+  detected: readonly VisionReading[],
+  roster: readonly Candidate[],
+): VisionDecision & { studentHints?: string[] } {
+  const decision = decideVision(rows, detected, roster);
+  if (decision.identity.kind !== 'unique') return decision;
+  const { id } = decision.identity;
+  const candidate = roster.find((person) => person.id === id);
+  const recorded = candidate && nameKey(candidate.nombre);
+  if (
+    recorded &&
+    [...rows, ...detected].some((line) => {
+      const words = readingKey(line);
+      return (
+        words && fullNameMatches(words, recorded, edgeDistance(line.region) < 0.16, 'enrollment')
+      );
+    })
+  )
+    return decision;
+  return { ...decision, identity: { kind: 'unread' }, studentHints: [id], review: true };
 }

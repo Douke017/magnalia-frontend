@@ -12,6 +12,7 @@ export type VisionResult = {
   lines: VisionReading[];
   wordGroups?: Reading[][];
   isolatedHeader?: Mask;
+  suggestedHeader?: Mask;
   warning?: PhotoWarning;
   hasInk: boolean;
 };

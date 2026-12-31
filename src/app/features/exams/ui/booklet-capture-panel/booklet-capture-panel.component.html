@@ -244,7 +244,12 @@
             >
           } @else if (studentHint(); as hint) {
             <span role="status" class="capture-panel__guide">
-              Posible coincidencia. Comprueba el nombre o busca otra inscripción.
+              @if (supportingPages() > 1) {
+                Las lecturas de {{ supportingPages() }} hojas coinciden en esta opción.
+              } @else {
+                Posible coincidencia.
+              }
+              Comprueba el nombre o busca otra inscripción.
             </span>
             <button
               type="button"

@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { paintRegions, rotateMask } from './image-preprocessing.cpu';
 import { ImagePreprocessingService } from './image-preprocessing.service';
 import { LocalVisionService } from './local-vision.service';
-import { isolatedHeaderMask } from './vision-header-mask';
+import { headerZones, isolatedHeaderMask } from './vision-header-mask';
 import { matchesEntireHeader, needsHeaderReview } from './vision-search';
 
 const width = 960;
@@ -103,5 +103,65 @@ describe('Word-level protection', () => {
     expect((await locate([{ id: '9', nombre: 'Samuel Torres Jimenez' }])).masks).toEqual([]);
     words = views('Herrera', 'Mariana', 'coseno');
     expect(await locate()).toMatchObject({ masks: [], studentHints: ['1'] });
+  });
+});
+
+describe('Propuesta junto a un cálculo', () => {
+  it('sigue la separación sin convertir un borde estrecho en máscara automática', () => {
+    const { gray, stroke } = header();
+    stroke(60, 68, 75);
+    stroke(92, 73, 102);
+    const zones = headerZones(gray, width, height, boxes);
+    expect(zones?.isolatedHeader).toBeUndefined();
+    const strips = paintRegions([zones!.suggestedHeader!]);
+    expect(strips.length).toBeGreaterThan(3);
+    const covered = (x: number, y: number) =>
+      strips.some(
+        (r) =>
+          r.left * width <= x &&
+          r.right * width > x &&
+          r.top * height <= y &&
+          r.bottom * height > y,
+      );
+    expect(covered(61, 74)).toBe(true);
+    expect(covered(93, 73)).toBe(false);
+    stroke(60, 74, 104);
+    expect(headerZones(gray, width, height, boxes)).toBeUndefined();
+  });
+
+  it('rechaza un hueco de menos de tres píxeles si la trayectoria cruza tinta', () => {
+    const { gray, stroke } = header();
+    stroke(60, 68, 75);
+    stroke(92, 72, 102);
+    expect(headerZones(gray, width, height, boxes)).toBeUndefined();
+  });
+
+  it('deja el contorno para un toque aunque todas las palabras coincidan', async () => {
+    const service = TestBed.inject(ImagePreprocessingService);
+    const vision = TestBed.inject(LocalVisionService);
+    const proposed = header().mask()!;
+    const groups = views('Mariana', 'Solis', 'Herrera');
+    const crop = { left: 0.03, right: 0.38, top: 0.02, bottom: 0.075 };
+    vi.spyOn(vision, 'supported', 'get').mockReturnValue(true);
+    vi.spyOn(vision, 'read').mockImplementation(async (_, mode) => ({
+      hasInk: true,
+      lines: mode === 'detect' ? [{ text: 'Nombre posible', confidence: 50, region: crop }] : [],
+      ...(mode === 'words' ? { wordGroups: groups, suggestedHeader: proposed } : {}),
+    }));
+    expect(
+      await service.locate(
+        { width, height, blob: new Blob() },
+        { turn: 0, corners: null, contrast: true },
+        [student],
+        new AbortController().signal,
+        student.id,
+      ),
+    ).toMatchObject({
+      identity: { kind: 'unread' },
+      masks: [],
+      suggestions: [proposed],
+      studentHints: [],
+      corroboratingHint: student.id,
+    });
   });
 });

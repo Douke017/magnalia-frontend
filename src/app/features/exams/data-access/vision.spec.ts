@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { LocalVisionService } from './local-vision.service';
 import { ImagePreprocessingService } from './image-preprocessing.service';
-import { decideVision, hasExposedName } from './vision-policy';
+import { decidePage, decideVision, hasExposedName, repeatedNameBand } from './vision-policy';
 import { paintRegions, rotateMask } from './image-preprocessing.cpu';
 import { decodeLine, retryNameBand } from './vision-reader';
 import {
@@ -140,6 +140,55 @@ describe('Disponibilidad del lector del dispositivo', () => {
     expect(stop).toHaveBeenCalledOnce();
     expect(service.state()).toBe('fallback');
   });
+  it('corrobora el nombre repetido sin decidir la identidad ni ampliar la máscara al recuadro', async () => {
+    const service = TestBed.inject(ImagePreprocessingService);
+    const vision = TestBed.inject(LocalVisionService);
+    vi.spyOn(vision, 'supported', 'get').mockReturnValue(true);
+    const inkBand = { ...region, top: 0.04, bottom: 0.05 };
+    const detected = { ...line, confidence: 74, inkBand };
+    const other = { id: 'b', nombre: 'Alba Vega Rojas' };
+    let current: typeof line & { inkBand?: typeof region } = detected;
+    let conflict = false;
+    vi.spyOn(vision, 'read').mockImplementation(async (_, mode) => ({
+      hasInk: true,
+      lines: mode === 'detect' ? [current] : [],
+      wordGroups:
+        mode === 'words' && conflict
+          ? other.nombre.split(' ').map((text) => [{ ...line, text }])
+          : [],
+    }));
+    const locate = (prior?: string, people = [...roster, other]) =>
+      service.locate(
+        { blob: new Blob(), width: 200, height: 300 },
+        { corners: null, contrast: true, turn: 0 },
+        people,
+        new AbortController().signal,
+        prior,
+      );
+    expect(await locate('a')).toMatchObject({
+      masks: [inkBand],
+      identity: { kind: 'unread' },
+      review: true,
+      suggestions: [inkBand],
+    });
+    expect((await locate()).masks).toEqual([]);
+    expect((await locate('b')).masks).toEqual([]);
+    expect((await locate('a', [...roster, { id: 'b', nombre: 'Sol Díaz' }])).masks).toEqual([]);
+    conflict = true;
+    expect(await locate('a')).toMatchObject({ studentHints: ['b'], masks: [] });
+    conflict = false;
+    for (const change of [
+      { confidence: 69 },
+      { text: 'Sol Díaz + 2' },
+      { text: 'Sol Día' },
+      { region: { ...region, top: 0.4, bottom: 0.45 } },
+      { inkBand: undefined },
+    ]) {
+      current = { ...detected, ...change };
+      expect((await locate('a')).masks).toEqual([]);
+    }
+  });
+
   it('usa el respaldo si el lector falla y retiene las propuestas si falla solo el detector', async () => {
     const service = TestBed.inject(ImagePreprocessingService);
     const vision = TestBed.inject(LocalVisionService);
@@ -347,5 +396,56 @@ describe('Roster matches on printed forms', () => {
     const unresolved = decideVision([], [{ ...detected, inkBand: undefined }], names);
     expect(unresolved.masks).toEqual([]);
     expect(hasExposedName(unresolved.nameRegions, unresolved.masks)).toBe(true);
+  });
+});
+
+describe('Confirmación de la inscripción', () => {
+  const person = { id: 'a', nombre: 'Luna Pérez Mario' };
+  const detected = { ...line, text: 'Mario Rodrigo Luna Pérez', inkBand: region };
+
+  it('mantiene la máscara pero nunca precarga una inscripción aproximada', () => {
+    expect(decidePage([], [detected], [person]).identity).toEqual({ kind: 'unique', id: 'a' });
+    const parts = person.nombre.split(' ');
+    for (const [i, part] of parts.entries()) {
+      for (const replacement of [part.slice(0, -1) + 'q', part.slice(0, 2) + part.slice(3)]) {
+        const other = {
+          id: 'b',
+          nombre: parts.map((t, j) => (i === j ? replacement : t)).join(' '),
+        };
+        expect(decidePage([], [detected], [other])).toMatchObject({
+          identity: { kind: 'unread' },
+          studentHints: ['b'],
+          masks: [region],
+          review: true,
+        });
+        expect(decidePage([], [detected], [other, person]).identity.kind).not.toBe('unique');
+      }
+    }
+  });
+
+  it('exige la grafía de la nómina también en la lectura por renglón', () => {
+    const expected = { id: 'a', nombre: 'Mario Peña Reyes' };
+    const typo = { ...line, text: 'Reyes Mario Pena' };
+    expect(decidePage([typo], [], [expected]).identity.kind).toBe('unread');
+    expect(decidePage([{ ...typo, text: 'Reyes Mario Peña' }], [], [expected]).identity.kind).toBe(
+      'unique',
+    );
+  });
+
+  it('usa dos palabras completas y el antecedente solo para proteger una franja aislada', () => {
+    const weak = { ...detected, confidence: 74, text: 'Mario Luna Péres' };
+    const people = [person, { id: 'b', nombre: 'Marina Castro Díaz' }];
+    expect(decidePage([], [weak], people).masks).toEqual([]);
+    expect(repeatedNameBand([], [weak], people, 'a')).toBe(weak);
+    expect(repeatedNameBand([], [weak], people, 'b')).toBeUndefined();
+    expect(
+      repeatedNameBand([], [weak], [...people, { id: 'c', nombre: weak.text }], 'a'),
+    ).toBeUndefined();
+    expect(
+      repeatedNameBand([], [{ ...weak, text: 'Mario Luna Péres + 2' }], people, 'a'),
+    ).toBeUndefined();
+    expect(
+      repeatedNameBand([], [{ ...weak, text: 'Mario Luno Péres' }], people, 'a'),
+    ).toBeUndefined();
   });
 });

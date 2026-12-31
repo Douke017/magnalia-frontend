@@ -1,8 +1,18 @@
-import { normalizeQuery, type Candidate, type Reading } from './photo-identity';
+import type { Candidate, Reading } from './photo-identity';
 
 type WordViews = readonly (readonly Reading[])[];
 
 const MIN_WORD_SCORE = 70;
+
+// Accentless vowels are common in handwriting. Keep ñ distinct from n.
+function normalizeName(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\u0301/gu, '')
+    .normalize('NFC')
+    .toLocaleLowerCase('es')
+    .trim();
+}
 
 // A suggestion alone cannot select a student or authorize a redaction.
 export function suggestedStudents(groups: WordViews, roster: readonly Candidate[]): string[] {
@@ -10,8 +20,8 @@ export function suggestedStudents(groups: WordViews, roster: readonly Candidate[
   const words = groups.map((group) =>
     group
       .filter((line) => Number.isFinite(line.confidence) && line.confidence >= MIN_WORD_SCORE)
-      .map((line) => normalizeQuery(line.text))
-      .filter((w) => /^[a-z]{3,40}$/u.test(w)),
+      .map((line) => normalizeName(line.text))
+      .filter((w) => /^[a-zñü]{3,40}$/u.test(w)),
   );
   const distances = new Map<string, number[]>();
   function distancesTo(token: string) {
@@ -24,9 +34,9 @@ export function suggestedStudents(groups: WordViews, roster: readonly Candidate[
     return values;
   }
   function matches(person: Candidate) {
-    const tokens = normalizeQuery(person.nombre)
+    const tokens = normalizeName(person.nombre)
       .split(/[\s'’.-]+/u)
-      .filter((w) => /^[a-z]{3,40}$/u.test(w));
+      .filter((w) => /^[a-zñü]{3,40}$/u.test(w));
     if (tokens.length < 2 || tokens.length > 12) return false;
     const table = tokens.map(distancesTo);
     // Each observed word and each roster token can be used at most once.
@@ -77,23 +87,23 @@ function distance(a: string, b: string): number {
 // uncertain for enrollment. Require a complete one-to-one alignment,
 // an exact anchor and independent geometric isolation from the worker.
 export function matchesEntireHeader(groups: WordViews, student: Candidate): boolean {
-  const tokens = normalizeQuery(student.nombre).split(/\s+/u);
+  const tokens = normalizeName(student.nombre).split(/\s+/u);
   if (
     groups.length < 3 ||
     groups.length > 6 ||
     tokens.length !== groups.length ||
-    tokens.some((token) => !/^[a-z]{4,40}$/u.test(token))
+    tokens.some((token) => !/^[a-zñü]{4,40}$/u.test(token))
   )
     return false;
 
   const letters = tokens.reduce((n, t) => n + t.length, 0);
   const costs: number[][] = [];
   for (const group of groups) {
-    if (group.length !== 2 || group.some((v) => !/^[a-z]{3,40}$/u.test(normalizeQuery(v.text))))
+    if (group.length !== 2 || group.some((v) => !/^[a-zñü]{3,40}$/u.test(normalizeName(v.text))))
       return false;
     const views = group
       .filter((v) => Number.isFinite(v.confidence) && v.confidence >= MIN_WORD_SCORE)
-      .map((v) => normalizeQuery(v.text));
+      .map((v) => normalizeName(v.text));
     if (!views.length) return false;
     costs.push(tokens.map((t) => Math.min(...views.map((v) => distance(v, t)))));
   }
@@ -125,7 +135,7 @@ export function needsHeaderReview(groups: WordViews): boolean {
         (view) =>
           Number.isFinite(view.confidence) &&
           view.confidence >= MIN_WORD_SCORE &&
-          /^[a-z]{4,40}$/u.test(normalizeQuery(view.text)),
+          /^[a-zñü]{4,40}$/u.test(normalizeName(view.text)),
       ),
     ).length >= 2
   );

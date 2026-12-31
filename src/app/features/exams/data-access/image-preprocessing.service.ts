@@ -13,17 +13,32 @@ import { EXAM_LIMITS } from './exams-contract.types';
 
 import { matchesEntireHeader, needsHeaderReview, suggestedStudents } from './vision-search';
 import { LocalVisionService } from './local-vision.service';
-import { decideVision, hasExposedName } from './vision-policy';
+import { decidePage, hasExposedName, repeatedNameBand } from './vision-policy';
 import type { PhotoWarning } from './vision-regions';
 
 interface HeaderCheck {
   studentHints: string[];
   mask?: Mask;
+  suggestion?: Mask;
+  corroboratingHint?: string;
   uncertainHeader?: boolean;
+}
+
+// A detector may have returned a wide crop crossing the next exercise.
+// Prefer the word contours for that row, keeping unrelated boxes editable.
+function sameHeaderRow(zone: Mask, header: Mask): boolean {
+  const mid = (zone.top + zone.bottom) / 2;
+  return (
+    mid >= header.top &&
+    mid <= header.bottom &&
+    zone.right > header.left &&
+    zone.left < header.right
+  );
 }
 
 export interface PageSettings {
   readonly studentHints?: readonly string[];
+  readonly corroboratingHint?: string;
   readonly uncertainHeader?: boolean;
   readonly warning?: PhotoWarning;
   readonly review?: boolean;
@@ -189,10 +204,11 @@ export class ImagePreprocessingService {
     roster: readonly Candidate[],
     index: number,
     signal: AbortSignal,
+    previousStudentId?: string,
   ): Promise<ProtectedPage> {
     const geometry: Geometry = { turn: 0, corners: null, contrast: true };
     const image = await this.process({ kind: 'prepare', blob: source, geometry }, signal);
-    const settings = await this.locate(image, geometry, roster, signal);
+    const settings = await this.locate(image, geometry, roster, signal, previousStudentId);
     return this.protect(image, settings, index, signal);
   }
 
@@ -201,30 +217,53 @@ export class ImagePreprocessingService {
     geometry: Geometry,
     roster: readonly Candidate[],
     signal: AbortSignal,
+    previousStudentId?: string,
   ): Promise<PageSettings> {
     signal.throwIfAborted();
     if (this.vision.supported) {
       try {
         const first = await this.vision.read(image.blob, 'lines', signal);
         signal.throwIfAborted();
-        const initial = decideVision(first.lines, [], roster);
+        const initial = decidePage(first.lines, [], roster);
         if (!first.hasInk || initial.identity.kind !== 'unread') {
           return { geometry, ...initial, warning: first.warning, reader: 'lines' };
         }
         try {
           const extra = await this.vision.read(image.blob, 'detect', signal);
           signal.throwIfAborted();
-          const decision = decideVision(first.lines, extra.lines, roster);
+          const decision = decidePage(first.lines, extra.lines, roster);
           const header: HeaderCheck =
             decision.identity.kind === 'unread' && roster.length
-              ? await this.searchHeader(image.blob, roster, signal)
+              ? await this.searchHeader(image.blob, roster, decision.suggestions, signal)
               : { studentHints: [] };
+          const studentHints = [
+            ...new Set([...(decision.studentHints ?? []), ...header.studentHints]),
+          ];
+          const repeated =
+            previousStudentId &&
+            decision.identity.kind === 'unread' &&
+            !decision.masks.length &&
+            !header.mask &&
+            !header.suggestion &&
+            studentHints.every((id) => id === previousStudentId)
+              ? repeatedNameBand(first.lines, extra.lines, roster, previousStudentId)
+              : undefined;
+          const mask = header.mask ?? repeated?.inkBand;
+          const proposal = header.suggestion;
+          const suggestions =
+            proposal && !decision.masks.length
+              ? [proposal, ...decision.suggestions.filter((zone) => !sameHeaderRow(zone, proposal))]
+              : decision.suggestions;
           return {
             geometry,
             ...decision,
-            studentHints: header.studentHints,
+            suggestions: suggestions.map((zone) =>
+              zone === repeated?.region && repeated.inkBand ? repeated.inkBand : zone,
+            ),
+            studentHints,
             uncertainHeader: header.uncertainHeader,
-            masks: header.mask && !decision.masks.length ? [header.mask] : decision.masks,
+            corroboratingHint: header.corroboratingHint,
+            masks: mask && !decision.masks.length ? [mask] : decision.masks,
             warning: first.warning,
             reader: 'detector',
           };
@@ -253,7 +292,7 @@ export class ImagePreprocessingService {
       signal.throwIfAborted();
       return {
         geometry,
-        ...decideVision(lines, [], roster),
+        ...decidePage(lines, [], roster),
         reader: 'fallback',
         review: true,
       };
@@ -266,6 +305,7 @@ export class ImagePreprocessingService {
   private async searchHeader(
     image: Blob,
     roster: readonly Candidate[],
+    proposals: readonly Mask[],
     signal: AbortSignal,
   ): Promise<HeaderCheck> {
     try {
@@ -273,14 +313,29 @@ export class ImagePreprocessingService {
       signal.throwIfAborted();
       const groups = result.wordGroups ?? [];
       const studentHints = suggestedStudents(groups, roster);
+      if (result.suggestedHeader) {
+        const review = studentHints.length > 0 || needsHeaderReview(groups);
+        return {
+          studentHints: [],
+          corroboratingHint: studentHints.length === 1 ? studentHints[0] : undefined,
+          suggestion: review ? result.suggestedHeader : undefined,
+          uncertainHeader: review,
+        };
+      }
       const student =
         studentHints.length === 1 ? roster.find((s) => s.id === studentHints[0]) : undefined;
       const mask = result.isolatedHeader;
       if (student && mask?.strips?.length === groups.length && matchesEntireHeader(groups, student))
         return { studentHints, mask };
-      return !studentHints.length && needsHeaderReview(groups)
-        ? { studentHints, uncertainHeader: true }
-        : { studentHints };
+      const review =
+        needsHeaderReview(groups) ||
+        !!(mask && proposals.some((zone) => sameHeaderRow(zone, mask)));
+      const suggestion = review || studentHints.length ? mask : undefined;
+      return {
+        studentHints,
+        suggestion,
+        uncertainHeader: !studentHints.length && review ? true : undefined,
+      };
     } catch {
       signal.throwIfAborted();
       // Optional lookup must preserve the detector's existing privacy decision.

@@ -3,9 +3,7 @@ import type { Mask } from './image-preprocessing.cpu';
 export type Candidate = { id: string; nombre: string; correo?: string | null };
 export type Reading = { text: string; confidence: number; region: Mask };
 export type PageIdentity =
-  | { kind: 'unread' }
-  | { kind: 'ambiguous' }
-  | { kind: 'unique'; id: string };
+  { kind: 'unread' } | { kind: 'ambiguous' } | { kind: 'unique'; id: string };
 
 const IDENTITY_LABELS = [
   'NOMBRE',
@@ -110,6 +108,40 @@ export function bookletIdentity(pages: readonly PageIdentity[]): PageIdentity {
   return result;
 }
 
+// Each page contributes one set of possible enrollments. An empty set of
+// hints means no evidence. Repetition can narrow a suggestion, never confirm it.
+export function bookletEvidence(
+  pages: readonly {
+    identity: PageIdentity;
+    studentHints?: readonly string[];
+    corroboratingHint?: string;
+  }[],
+) {
+  const identity = bookletIdentity(pages.map((page) => page.identity));
+  const sources: number[] = [];
+  let common: string[] | undefined;
+  for (const [i, page] of pages.entries()) {
+    const ids = page.identity.kind === 'unique' ? [page.identity.id] : page.studentHints;
+    if (!ids?.length) continue;
+    sources.push(i + 1);
+    common = common ? common.filter((id) => ids.includes(id)) : [...new Set(ids)];
+  }
+  const conflict = common?.length === 0;
+  // A close crop can support an existing suggestion, but cannot break a tie,
+  // conflict with a stronger reading or become an enrollment by itself.
+  const suggestion = identity.kind === 'unread' && common?.length === 1 ? common[0] : undefined;
+  const additional = suggestion
+    ? pages.filter((page) => !page.studentHints?.length && page.corroboratingHint === suggestion)
+        .length
+    : 0;
+  return {
+    identity: conflict ? { kind: 'ambiguous' as const } : identity,
+    suggestion,
+    supportingPages: sources.length + additional,
+    conflicts: conflict && identity.kind !== 'unread' ? sources : [],
+  };
+}
+
 export function normalizeQuery(value: string): string {
   return value
     .normalize('NFD')
@@ -209,7 +241,9 @@ function evaluatePersonTokens(
 
   for (let cIdx = 0; cIdx < relevant.length; cIdx++) {
     const token = relevant[cIdx]!;
-    const pIdx = personTokens.findIndex((expected, idx) => !usedPerson.has(idx) && token === expected);
+    const pIdx = personTokens.findIndex(
+      (expected, idx) => !usedPerson.has(idx) && token === expected,
+    );
     if (pIdx >= 0) {
       usedPerson.add(pIdx);
       usedClean.add(cIdx);
@@ -242,8 +276,7 @@ function evaluatePersonTokens(
     return { matched: false, matchedCount };
   }
 
-  const allowedExtra =
-    matchedCount >= 3 ? 2 : exactAnchors >= 2 ? 1 : 0;
+  const allowedExtra = matchedCount >= 3 ? 2 : exactAnchors >= 2 ? 1 : 0;
   if (unmatchedWords.length > allowedExtra) {
     return { matched: false, matchedCount };
   }
@@ -264,7 +297,8 @@ function isCompatiblePartialGroup(
     personTokens.some((expected) => token === expected || resembles(token, expected)) ||
     acceptedLineTokens.has(token) ||
     [...acceptedLineTokens].some(
-      (accepted) => accepted.length >= 4 && (accepted.includes(token) || resembles(token, accepted)),
+      (accepted) =>
+        accepted.length >= 4 && (accepted.includes(token) || resembles(token, accepted)),
     );
 
   return relevant.every(matchesAcceptedOrPerson);

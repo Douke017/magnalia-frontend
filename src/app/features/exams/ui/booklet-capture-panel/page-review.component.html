@@ -32,16 +32,14 @@
     </header>
     @if (stage() === 'edit') {
       <p>
-        @if (suggestions().length) {
-          Los recuadros punteados indican posibles datos visibles. Solo las zonas rellenas se
-          ocultarán.
+        @if (points().length) {
+          Toca la esquina opuesta para cerrar la zona.
+        } @else {
+          @if (pendingSuggestions().length) {
+            Toca un recuadro punteado para ocultarlo.
+          }
+          Para ocultar otra zona, toca dos esquinas opuestas.
         }
-        Revisa toda la hoja. Toca
-        {{
-          points().length
-            ? 'la esquina opuesta para cerrar la zona.'
-            : 'dos esquinas opuestas si necesitas ocultar otro dato.'
-        }}
       </p>
     } @else if (stage() === 'crop') {
       <p role="status">
@@ -62,15 +60,28 @@
           <div #paper class="sheet" [class.sheet--crop]="stage() === 'crop'">
             <img draggable="false" alt="Fotografía de la hoja en revisión" [src]="url()" />
             @if (stage() === 'edit') {
-              @for (zone of suggestions(); track $index) {
-                <span
+              @for (zone of pendingSuggestions(); track zone) {
+                <button
+                  type="button"
                   class="suggestion"
-                  aria-hidden="true"
+                  [attr.aria-label]="'Ocultar zona sugerida ' + ($index + 1)"
+                  [disabled]="points().length > 0"
+                  (click)="$event.stopPropagation(); hideSuggestion(zone)"
                   [style.left.%]="zone.left * 100"
                   [style.top.%]="zone.top * 100"
                   [style.width.%]="(zone.right - zone.left) * 100"
                   [style.height.%]="(zone.bottom - zone.top) * 100"
-                ></span>
+                >
+                  @for (part of zone.strips; track $index) {
+                    <span
+                      class="suggestion-part"
+                      [style.left.%]="(100 * (part.left - zone.left)) / (zone.right - zone.left)"
+                      [style.top.%]="(100 * (part.top - zone.top)) / (zone.bottom - zone.top)"
+                      [style.width.%]="(100 * (part.right - part.left)) / (zone.right - zone.left)"
+                      [style.height.%]="(100 * (part.bottom - part.top)) / (zone.bottom - zone.top)"
+                    ></span>
+                  }
+                </button>
               }
               @for (mask of paintedBoxes(); track $index) {
                 <span
@@ -153,6 +164,11 @@
         </div>
       </div>
       <div class="tools">
+        @if (stage() === 'edit' && !points().length && pendingSuggestions().length === 1) {
+          <button type="button" (click)="hideSuggestion(pendingSuggestions()[0])">
+            Ocultar recuadro
+          </button>
+        }
         <button type="button" (click)="zoom.set(!zoom())">
           {{ zoom() ? 'Ajustar al ancho' : 'Ampliar' }}
         </button>

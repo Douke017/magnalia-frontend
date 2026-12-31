@@ -16,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import {
-  bookletIdentity,
+  bookletEvidence,
   normalizeQuery,
   type PageIdentity,
 } from '../../data-access/photo-identity';
@@ -98,12 +98,11 @@ export class BookletCapturePanelComponent {
   readonly captureActive = input(false);
   protected readonly vision = inject(LocalVisionService);
   protected readonly qualityMessage = qualityMessage;
-  protected readonly conflictingPages = computed(() => {
-    const matches = this.pages().flatMap((p, i) =>
-      p.identity.kind === 'unique' ? [{ id: p.identity.id, page: i + 1 }] : [],
-    );
-    return new Set(matches.map((m) => m.id)).size > 1 ? matches.map((m) => m.page).join(', ') : '';
-  });
+  private readonly evidence = computed(() =>
+    bookletEvidence(this.pages().map((page) => page.prepared ?? page)),
+  );
+  protected readonly conflictingPages = computed(() => this.evidence().conflicts.join(', '));
+  protected readonly supportingPages = computed(() => this.evidence().supportingPages);
   readonly sectionId = input.required<string>();
   readonly roster = input.required<CaptureRosterState>();
   readonly submissionState = input.required<BookletSubmissionState>();
@@ -143,13 +142,11 @@ export class BookletCapturePanelComponent {
     this.students().find((e) => e.id === this.selection()?.id),
   );
   protected readonly automatic = computed(() => this.selection()?.automatic === true);
-  protected readonly ambiguous = computed(
-    () => bookletIdentity(this.pages().map((p) => p.identity)).kind === 'ambiguous',
-  );
+  protected readonly ambiguous = computed(() => this.evidence().identity.kind === 'ambiguous');
   protected readonly studentHint = computed(() => {
     if (this.ambiguous() || this.chosen() || this.busy()) return undefined;
-    const ids = new Set(this.pages().flatMap((p) => p.prepared?.studentHints ?? []));
-    return ids.size === 1 ? this.students().find((student) => ids.has(student.id)) : undefined;
+    const id = this.evidence().suggestion;
+    return id ? this.students().find((student) => student.id === id) : undefined;
   });
 
   protected readonly options = computed(() => {
@@ -350,7 +347,7 @@ export class BookletCapturePanelComponent {
       this.resetIdentity();
       return;
     }
-    const identity = bookletIdentity(next.map((p) => p.identity));
+    const { identity } = this.evidence();
     if (owner) {
       const incompatible = next.some(
         (p) =>
@@ -497,6 +494,23 @@ export class BookletCapturePanelComponent {
     }
   }
 
+  private previousStudentId(index: number): string | undefined {
+    const id = this.chosen()?.id;
+    if (!id || this.searching() || this.ambiguous()) return;
+    const others = this.pages().filter((page, i) => i !== index && page.prepared);
+    if (
+      !others.length ||
+      others.some((p) => {
+        const hints = p.prepared?.studentHints;
+        return hints?.length && !hints.includes(id);
+      })
+    )
+      return;
+    const { identity } = bookletEvidence(others.map((p) => p.prepared ?? p));
+    if (identity.kind === 'unique') return identity.id === id ? id : undefined;
+    return this.automatic() ? undefined : id;
+  }
+
   // Decode and process just one page at a time to bound memory use on phones.
   private async prepareSlots(slots: readonly number[], signal: AbortSignal): Promise<void> {
     const roster = this.students();
@@ -504,7 +518,13 @@ export class BookletCapturePanelComponent {
       if (signal.aborted) return;
       const entry = this.pages()[index];
       try {
-        const prepared = await this.processor.preparePage(entry.source, roster, index + 1, signal);
+        const prepared = await this.processor.preparePage(
+          entry.source,
+          roster,
+          index + 1,
+          signal,
+          this.previousStudentId(index),
+        );
         if (signal.aborted) return;
         this.storeCopy(index, prepared);
       } catch {
@@ -580,6 +600,7 @@ export class BookletCapturePanelComponent {
         this.students(),
         index + 1,
         entry.prepared,
+        this.previousStudentId(index),
       );
       if (!edited || signal.aborted) return;
       this.draftChange.emit();

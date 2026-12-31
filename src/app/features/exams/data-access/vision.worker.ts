@@ -7,7 +7,7 @@ import {
   detectorBand,
   rowMask,
 } from './vision-regions';
-import { isolatedHeaderMask } from './vision-header-mask';
+import { headerZones } from './vision-header-mask';
 import { headerWords } from './vision-header';
 import { decodeLine, lineTensor, retryNameBand, wordTensor } from './vision-reader';
 import type { VisionRequest, VisionReply, VisionResult } from './vision-protocol';
@@ -98,6 +98,10 @@ async function readHeader(
   const gray = grayscale(ctx.getImageData(0, 0, width, stripHeight).data);
   const wordGroups = [];
   const boxes = headerWords(gray, width, stripHeight);
+  const zones = headerZones(gray, width, height, boxes);
+  // A large margin here reads part of the exercise below the descender.
+  // Keep the same two-view budget and use this result for corroboration only.
+  const margins = zones?.suggestedHeader ? [0.01, 0.07] : [0.07, 0.17];
   for (const box of boxes) {
     const region = {
       left: box.left / width,
@@ -106,14 +110,14 @@ async function readHeader(
       bottom: box.bottom / height,
     };
     const views = [];
-    for (const margin of [0.07, 0.17]) {
+    for (const margin of margins) {
       views.push(await recognize(reader, vocab, region, wordTensor(image, region, margin)));
     }
     wordGroups.push(views);
   }
   return {
     wordGroups,
-    isolatedHeader: isolatedHeaderMask(gray, width, height, boxes),
+    ...zones,
     lines: [],
     hasInk: wordGroups.length > 0,
   };
