@@ -121,7 +121,7 @@ describe('Preparación local de hojas', () => {
     expect(expanded.every((m) => m.left === 0.03 && m.right === 0.97)).toBe(true);
   });
 
-  it('propone solo una inscripción para todo el cuadernillo y omite las hojas sin nombre', () => {
+  it('propone solo una inscripción para toda la resolución y omite las hojas sin nombre', () => {
     const a = checkIdentity([line], roster).identity;
     const b = checkIdentity([{ ...line, text: 'Otra Persona' }], roster).identity;
     const empty = checkIdentity([], roster).identity;

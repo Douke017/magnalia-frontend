@@ -7,6 +7,7 @@ import {
   Component,
   DestroyRef,
   DOCUMENT,
+  ElementRef,
   Injector,
   OnInit,
   afterNextRender,
@@ -79,6 +80,7 @@ export class BookletTrackingPageComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly transcription = viewChild(TranscriptionPanelComponent);
   private pageReturnFocus: HTMLElement | null = null;
+  private readonly previewReportButton = viewChild<ElementRef<HTMLButtonElement>>('previewReportButton');
   private statementReturnFocus: HTMLElement | null = null;
 
   protected readonly store = inject(BookletTrackingStore);
@@ -347,6 +349,14 @@ export class BookletTrackingPageComponent implements OnInit {
     this.statementReturnFocus =
       event?.currentTarget instanceof HTMLElement ? event.currentTarget : this.focusedElement();
     this.store.openStatement();
+  }
+
+  protected closeReport(): void {
+    this.store.closeReport();
+    afterNextRender(
+      () => this.previewReportButton()?.nativeElement.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
   }
 
   protected closeStatement(): void {

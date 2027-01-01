@@ -12,7 +12,7 @@
   <header class="capture-panel__header">
     <div>
       <p class="capture-panel__eyebrow">Recepción móvil</p>
-      <h2 id="title-capture-booklet" class="capture-panel__title">Capturar cuadernillo</h2>
+      <h2 id="title-capture-booklet" class="capture-panel__title">Capturar resolución</h2>
     </div>
     <span class="capture-panel__count" data-testid="summary-batch-booklet">
       {{ batchSummary() }}
@@ -79,7 +79,7 @@
     <app-query-state
       variant="empty"
       title="No hay estudiantes inscritos"
-      message="Importa primero la nómina del paralelo para poder asociar un cuadernillo a cada estudiante."
+      message="Importa primero la nómina del paralelo para poder asociar una resolución a cada estudiante."
       actionText="Ir a la nómina del paralelo"
       headingLevel="p"
       testId="capture-roster-empty"
@@ -401,7 +401,7 @@
 
       @if (submission.type === 'received') {
         <div role="status" aria-live="polite" class="notice-exito" data-testid="booklet-received">
-          Cuadernillo recibido. Abriendo el seguimiento…
+          Resolución recibida. Abriendo el seguimiento…
         </div>
       } @else if (submission.type === 'error') {
         <div role="alert" class="capture-panel__alert" data-testid="error-submission-booklet">

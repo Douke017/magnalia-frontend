@@ -416,7 +416,7 @@ export class ExamDetailStore {
                   if (manual) {
                     this._bookletRefreshError.set(
                       errorHttp.message ??
-                        'No se pudo actualizar la lista de cuadernillos. Intenta nuevamente.',
+                        'No se pudo actualizar la lista de resoluciones. Intenta nuevamente.',
                     );
                   }
                   return EMPTY;
@@ -425,7 +425,7 @@ export class ExamDetailStore {
                   type: 'error',
                   message:
                     errorHttp.message ??
-                    'No se pudieron consultar los cuadernillos recibidos.',
+                    'No se pudieron consultar las resoluciones recibidas.',
                 });
                 return EMPTY;
               }),
@@ -605,7 +605,7 @@ export class ExamDetailStore {
                     type: 'error',
                     message:
                       errorHttp.message ??
-                      'La clave de envío ya fue usada con otro contenido. Actualizamos la lista para que verifiques los cuadernillos recibidos.',
+                      'La clave de envío ya fue usada con otro contenido. Actualizamos la lista para que verifiques las resoluciones recibidas.',
                   });
                   this.loadBooklets$.next({ context, silent: false });
                   return EMPTY;
@@ -615,7 +615,7 @@ export class ExamDetailStore {
                   type: 'error',
                   message:
                     errorHttp.message ??
-                    'El servidor rechazó la carga del cuadernillo. Revisa las páginas e intenta nuevamente.',
+                    'El servidor rechazó la carga de la resolución. Revisa las páginas e intenta nuevamente.',
                 });
                 return EMPTY;
               }),

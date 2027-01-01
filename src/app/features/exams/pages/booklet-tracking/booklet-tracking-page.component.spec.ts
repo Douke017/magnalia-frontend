@@ -148,8 +148,8 @@ describe('BookletTrackingPageComponent', () => {
       .flush([{ id: EXAM.elementoId, nombre: 'Límites y continuidad' }]);
   }
 
-  function downloadButton(page: HTMLElement): HTMLButtonElement | null {
-    return page.querySelector('[data-testid="btn-download-report"]');
+  function previewButton(page: HTMLElement): HTMLButtonElement | null {
+    return page.querySelector('[data-testid="btn-preview-report"]');
   }
 
   function errorResponse(statusCode: number, code: string): Blob {
@@ -237,10 +237,10 @@ describe('BookletTrackingPageComponent', () => {
     );
     fixture.detectChanges();
     expect(page.querySelector('app-reading-editor')).toBeNull();
-    expect(downloadButton(page)).toBeNull();
+    expect(previewButton(page)).toBeNull();
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
-    expect(downloadButton(page)?.disabled).toBe(false);
+    expect(previewButton(page)?.disabled).toBe(false);
   });
 
   it('returns from a pending reading to its original result without losing the action', () => {
@@ -317,7 +317,7 @@ describe('BookletTrackingPageComponent', () => {
     request.flush({}, { status: 409, statusText: 'Conflict' });
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
-    expect(editor.textContent).toContain('El cuadernillo cambió');
+    expect(editor.textContent).toContain('La resolución cambió');
     expect(field.value).toBe('1,4');
   });
 
@@ -332,7 +332,7 @@ describe('BookletTrackingPageComponent', () => {
     const link = page.querySelector<HTMLAnchorElement>('[data-testid=notice-waiting-rubric] a');
     expect(link?.getAttribute('href')).toBe('/paralelos/' + SECTION_ID + '#seccion-rubrica');
     expect(page.querySelector('.grade-item, .edit-step')).toBeNull();
-    expect(downloadButton(page)).toBeNull();
+    expect(previewButton(page)).toBeNull();
   });
 
   it('shows persisted scores and versions and opens the exact fragment and its page', () => {
@@ -390,7 +390,7 @@ describe('BookletTrackingPageComponent', () => {
     const page: HTMLElement = fixture.nativeElement;
     const rows = [...page.querySelectorAll('[data-testid="assessment-item"]')];
     expect(rows[0].textContent).toContain('0 de 2 puntos');
-    expect(rows[1].textContent).toContain('0/3 puntos · Provisional');
+    expect(rows[1].textContent).toContain('0/3 puntos');
     expect(rows[2].textContent).toContain('Sin puntaje asignado');
     expect(page.querySelector('[data-testid="assessment-subtotal"]')?.textContent.trim()).toBe(
       '0/5 puntos',
@@ -399,12 +399,14 @@ describe('BookletTrackingPageComponent', () => {
       'Pendiente',
     );
     expect(page.textContent).not.toContain(referenceVersion);
-    expect(downloadButton(page)?.disabled).toBe(false);
+    expect(previewButton(page)?.disabled).toBe(false);
 
-    const [original, fragment] = rows[0].querySelectorAll('button');
+    const fragment = rows[0].querySelector<HTMLButtonElement>('button[aria-label^="Ver los pasos"]')!;
+    const original = page.querySelector<HTMLButtonElement>('[data-testid="btn-view-page-2"]')!;
     fragment.click();
     fixture.detectChanges();
     expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-Ejercicio%203a-pagina-2-paso-1');
+    original.focus();
     original.click();
     httpTesting
       .expectOne(`${BOOKLET_URL}/paginas/2`)
@@ -458,19 +460,18 @@ describe('BookletTrackingPageComponent', () => {
         },
       });
       const page: HTMLElement = fixture.nativeElement;
-      const [original, fragment] = page.querySelectorAll<HTMLButtonElement>(
-        '.assessment__evidence button',
-      );
-      expect(original.textContent.trim()).toBe('Ver página original');
+      expect(page.querySelector('.assessment')?.textContent).not.toContain('Ver página original');
+      const fragment = page.querySelector<HTMLButtonElement>('.assessment__evidence .btn-primary');
       if (present) {
-        fragment.click();
+        expect(fragment?.textContent.trim()).toBe('Ver los pasos');
+        fragment!.click();
         fixture.detectChanges();
         expect(document.activeElement?.textContent).toContain('Fragmento ilegible');
         expect(document.activeElement?.id).toBe(
           'cuadernillo-ejercicio-Sin%20identificar-pagina-1-paso-1',
         );
       } else {
-        expect(fragment).toBeUndefined();
+        expect(fragment).toBeNull();
       }
     },
   );
@@ -563,7 +564,7 @@ describe('BookletTrackingPageComponent', () => {
         '3,5 de 3,5 puntos',
         '0 de 3,4 puntos',
         '1,9 de 1,9 puntos',
-        score3b === null ? '0/1,9 puntos · Provisional' : '0 de 1,9 puntos',
+        score3b === null ? '0/1,9 puntos' : '0 de 1,9 puntos',
         '1,9 de 1,9 puntos',
         '4,2 de 4,2 puntos',
         '4,2 de 4,2 puntos',
@@ -583,11 +584,12 @@ describe('BookletTrackingPageComponent', () => {
         '21 puntos',
       );
       expect(page.textContent).not.toContain(referenceVersion);
-      expect(downloadButton(page)?.disabled).toBe(false);
+      expect(previewButton(page)?.disabled).toBe(false);
 
       const subpart = rows[4];
       expect(subpart.querySelectorAll('.assessment__values msup mfrac')).toHaveLength(2);
-      const [viewPage, viewStep] = subpart.querySelectorAll('button');
+      const viewStep = subpart.querySelector<HTMLButtonElement>('button[aria-label^="Ver los pasos"]')!;
+      const viewPage = page.querySelector<HTMLButtonElement>('[data-testid="btn-view-page-2"]')!;
       viewStep.click();
       fixture.detectChanges();
       expect(document.activeElement?.id).toBe(
@@ -647,10 +649,10 @@ describe('BookletTrackingPageComponent', () => {
     const rows = page.querySelectorAll('[data-testid="assessment-item"]');
     for (const index of [3, 4]) {
       expect(rows[index].textContent).toContain('Requiere revisión');
-      expect(rows[index].textContent).toContain('0/1,4 puntos · Provisional');
+      expect(rows[index].textContent).toContain('0/1,4 puntos');
     }
     expect(rows[1].textContent).toContain('Incorrecto');
-    expect(rows[1].textContent).not.toContain('Provisional');
+    expect(rows[1].textContent).not.toContain('Requiere revisión');
   });
 
   it('separates a missing persisted scale from a pending total', () => {
@@ -741,7 +743,7 @@ describe('BookletTrackingPageComponent', () => {
       const ratedItem = page.querySelector('[data-testid="assessment-item"]')!;
       expect(ratedItem.textContent).toContain('2 de 2 puntos');
       ratedItem
-        .querySelector<HTMLButtonElement>('button[aria-label^="Ver fragmento transcrito"]')!
+        .querySelector<HTMLButtonElement>('button[aria-label^="Ver los pasos"]')!
         .click();
       fixture.detectChanges();
       expect(document.activeElement?.id).toBe(
@@ -768,7 +770,7 @@ describe('BookletTrackingPageComponent', () => {
       expect(original.textContent).toContain('Paso 2');
       expect(original.querySelector('img')).not.toBeNull();
       [...original.querySelectorAll('button')]
-        .find((button) => button.textContent.trim() === 'Ver transcripción →')!
+        .find((button) => button.textContent.trim() === 'Ver los pasos →')!
         .click();
       fixture.detectChanges();
       expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a-pagina-1-paso-2');
@@ -821,9 +823,12 @@ describe('BookletTrackingPageComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="booklet-student"]')?.textContent,
     ).toContain('Ana Pérez');
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="booklet-receipt"]')?.textContent,
-    ).toContain('2 páginas guardadas');
+    expect(fixture.nativeElement.querySelectorAll('.page-list__item')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelector('.booklet-summary h1')?.textContent).toContain('Ana Pérez');
+    expect(fixture.nativeElement.querySelector('.summary-meta dt')?.textContent).toBe('Correo');
+    expect(fixture.nativeElement.querySelector('.summary-details')?.textContent).not.toMatch(
+      /guardadas|Escala|Hojas completas/u,
+    );
     expect(
       fixture.nativeElement.querySelector('[data-testid="notice-waiting-reference"]'),
     ).not.toBeNull();
@@ -1079,18 +1084,16 @@ describe('BookletTrackingPageComponent', () => {
     {
       estimated: 72,
       header: PDF_HEADERS['Content-Disposition'],
-      name: 'revision-cuadernillo.pdf',
       text: '72 de 100 puntos',
     },
     {
       estimated: null,
       header: 'attachment; filename="../../reporte.pdf"',
-      name: 'informe-cuadernillo.pdf',
       text: 'Estimación sin emitir por lectura dudosa.',
     },
   ])(
-    'downloads one PDF with estimate $estimated and a safe filename',
-    ({ estimated, header, name, text }) => {
+    'previews one private PDF with estimate $estimated without starting a download',
+    ({ estimated, header, text }) => {
       vi.useFakeTimers();
       try {
         const fixture = mount({
@@ -1102,22 +1105,16 @@ describe('BookletTrackingPageComponent', () => {
               : [],
         });
         const page: HTMLElement = fixture.nativeElement;
-        const download = downloadButton(page)!;
+        const preview = previewButton(page)!;
         expect(page.textContent).toContain(text);
-        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-          this: HTMLAnchorElement,
-        ) {
-          expect(this.download).toBe(name);
-          expect(this.href).toBe('blob:informe');
-          expect(this.isConnected).toBe(true);
-        });
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
         const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:informe');
         const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 
-        download.click();
-        download.click();
+        preview.click();
+        preview.click();
         fixture.detectChanges();
-        expect(download.disabled).toBe(true);
+        expect(preview.disabled).toBe(true);
         const req = httpTesting.expectOne({ method: 'GET', url: REPORT_URL });
         expect(req.request.withCredentials).toBe(true);
         expect(req.request.responseType).toBe('blob');
@@ -1127,11 +1124,16 @@ describe('BookletTrackingPageComponent', () => {
         fixture.detectChanges();
 
         expect(createUrl).toHaveBeenCalledExactlyOnceWith(pdf);
-        expect(click).toHaveBeenCalledTimes(1);
+        expect(click).not.toHaveBeenCalled();
         expect(document.querySelector('a[download]')).toBeNull();
-        expect(download.disabled).toBe(false);
+        const dialog = page.querySelector('dialog[aria-label="Informe de la resolución"]')!;
+        expect(dialog.querySelector('a')?.href).toBe('blob:informe');
         expect(revokeUrl).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(1000);
+        dialog.querySelector<HTMLButtonElement>('.close')!.click();
+        fixture.detectChanges();
+        expect(page.querySelector('dialog')).toBeNull();
+        expect(preview.disabled).toBe(false);
+        expect(document.activeElement).toBe(preview);
         expect(revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:informe');
       } finally {
         vi.useRealTimers();
@@ -1139,10 +1141,10 @@ describe('BookletTrackingPageComponent', () => {
     },
   );
 
-  it('refreshes the detail on 409 INFORME_PENDIENTE and removes download while the server is generating', async () => {
+  it('refreshes the detail on 409 INFORME_PENDIENTE and removes preview while the server is generating', async () => {
     const fixture = mount(READY_DETAIL);
     const page: HTMLElement = fixture.nativeElement;
-    downloadButton(page)!.click();
+    previewButton(page)!.click();
     httpTesting.expectOne(REPORT_URL).flush(errorResponse(409, 'INFORME_PENDIENTE'), {
       status: 409,
       statusText: 'Conflict',
@@ -1150,32 +1152,32 @@ describe('BookletTrackingPageComponent', () => {
 
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(page.querySelector('[data-testid="error-download-report"]')?.textContent).toContain(
+      expect(page.querySelector('[data-testid="error-preview-report"]')?.textContent).toContain(
         'aún no está disponible',
       );
     });
-    expect(downloadButton(page)?.disabled).toBe(true);
+    expect(previewButton(page)?.disabled).toBe(true);
     httpTesting.expectOne(BOOKLET_URL).flush({
       ...READY_DETAIL,
       estado: 'GENERANDO_PDF',
       informeDisponible: false,
     });
     fixture.detectChanges();
-    expect(downloadButton(page)).toBeNull();
+    expect(previewButton(page)).toBeNull();
     expect(page.querySelector('[data-testid="booklet-processing"]')?.textContent).toContain(
       'Generando informe PDF',
     );
     updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
-    expect(downloadButton(page)?.disabled).toBe(false);
-    expect(page.querySelector('[data-testid="error-download-report"]')).toBeNull();
+    expect(previewButton(page)?.disabled).toBe(false);
+    expect(page.querySelector('[data-testid="error-preview-report"]')).toBeNull();
   });
 
-  it('blocks a second download when the refresh after a pending report fails', async () => {
+  it('blocks a second preview when the refresh after a pending report fails', async () => {
     const fixture = mount(READY_DETAIL);
     const page: HTMLElement = fixture.nativeElement;
-    downloadButton(page)!.click();
+    previewButton(page)!.click();
     httpTesting.expectOne(REPORT_URL).flush(errorResponse(409, 'INFORME_PENDIENTE'), {
       status: 409,
       statusText: 'Conflict',
@@ -1183,7 +1185,7 @@ describe('BookletTrackingPageComponent', () => {
 
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(page.querySelector('[data-testid="error-download-report"]')?.textContent).toContain(
+      expect(page.querySelector('[data-testid="error-preview-report"]')?.textContent).toContain(
         'aún no está disponible',
       );
     });
@@ -1194,19 +1196,19 @@ describe('BookletTrackingPageComponent', () => {
         { status: 503, statusText: 'Service Unavailable' },
       );
     fixture.detectChanges();
-    expect(downloadButton(page)?.disabled).toBe(true);
-    expect(page.querySelector('[data-testid="error-download-report"]')?.textContent).toContain(
+    expect(previewButton(page)?.disabled).toBe(true);
+    expect(page.querySelector('[data-testid="error-preview-report"]')?.textContent).toContain(
       'aún no está disponible',
     );
     expect(page.querySelector('[data-testid="error-refresh-booklet"]')).not.toBeNull();
-    downloadButton(page)!.click();
+    previewButton(page)!.click();
     httpTesting.expectNone(REPORT_URL);
 
     updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
-    expect(downloadButton(page)?.disabled).toBe(false);
-    expect(page.querySelector('[data-testid="error-download-report"]')).toBeNull();
+    expect(previewButton(page)?.disabled).toBe(false);
+    expect(page.querySelector('[data-testid="error-preview-report"]')).toBeNull();
   });
 
   it.each([
@@ -1219,7 +1221,7 @@ describe('BookletTrackingPageComponent', () => {
     {
       status: 503,
       code: 'DEPENDENCIA_NO_DISPONIBLE',
-      message: 'La descarga no está disponible temporalmente.',
+      message: 'La vista previa no está disponible temporalmente.',
     },
   ])('handles PDF error $status returned as a Blob', async ({ status, code, message }) => {
     const redirect = vi
@@ -1228,7 +1230,7 @@ describe('BookletTrackingPageComponent', () => {
     const createUrl = vi.spyOn(URL, 'createObjectURL');
     const fixture = mount(READY_DETAIL);
     const page: HTMLElement = fixture.nativeElement;
-    downloadButton(page)!.click();
+    previewButton(page)!.click();
     httpTesting.expectOne(REPORT_URL).flush(errorResponse(status, code), {
       status,
       statusText: 'Error de prueba',
@@ -1236,7 +1238,7 @@ describe('BookletTrackingPageComponent', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       if (message) {
-        expect(page.querySelector('[data-testid="error-download-report"]')?.textContent).toContain(
+        expect(page.querySelector('[data-testid="error-preview-report"]')?.textContent).toContain(
           message,
         );
       } else {
@@ -1244,7 +1246,7 @@ describe('BookletTrackingPageComponent', () => {
       }
     });
     expect(createUrl).not.toHaveBeenCalled();
-    expect(downloadButton(page)?.disabled).toBe(false);
+    expect(previewButton(page)?.disabled).toBe(false);
     if (message) expect(redirect).not.toHaveBeenCalled();
     httpTesting.expectNone(BOOKLET_URL);
   });
@@ -1253,10 +1255,10 @@ describe('BookletTrackingPageComponent', () => {
     const fixture = mount(READY_DETAIL);
     const page: HTMLElement = fixture.nativeElement;
     const createUrl = vi.spyOn(URL, 'createObjectURL');
-    downloadButton(page)!.click();
+    previewButton(page)!.click();
     httpTesting.expectOne(REPORT_URL).flush(new Blob(['<html>'], { type: 'text/html' }));
     fixture.detectChanges();
-    expect(page.querySelector('[data-testid="error-download-report"]')?.textContent).toContain(
+    expect(page.querySelector('[data-testid="error-preview-report"]')?.textContent).toContain(
       'no contiene un PDF válido',
     );
     expect(createUrl).not.toHaveBeenCalled();
@@ -1278,7 +1280,7 @@ describe('BookletTrackingPageComponent', () => {
     expect(page.querySelector('[data-testid="failure-compilation-report"]')?.textContent).toContain(
       'La transcripción y el análisis se conservan.',
     );
-    expect(downloadButton(page)).toBeNull();
+    expect(previewButton(page)).toBeNull();
     retry.click();
     httpTesting.expectOne({ method: 'POST', url: `${BOOKLET_URL}/reintentos` }).flush(
       {
@@ -1295,11 +1297,11 @@ describe('BookletTrackingPageComponent', () => {
     expect(page.querySelector('app-review-observations-panel')?.textContent).toContain(
       'Se perdió el signo menos.',
     );
-    expect(downloadButton(page)).toBeNull();
+    expect(previewButton(page)).toBeNull();
 
     httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
     fixture.detectChanges();
-    expect(downloadButton(page)).not.toBeNull();
+    expect(previewButton(page)).not.toBeNull();
   });
 
   it('refreshes the exam after waiting and focuses the original from either panel', () => {
@@ -1366,14 +1368,14 @@ describe('BookletTrackingPageComponent', () => {
     expect(observations?.textContent).toContain('Se perdió el signo menos.');
     expect(page.textContent).not.toContain('Referencia comparada');
     expect(page.textContent).not.toContain('x=99');
-    expect(downloadButton(page)).not.toBeNull();
+    expect(previewButton(page)).not.toBeNull();
   });
 
   it.each([
     { version: 1, referenceVersion: EXAM.referenciaVersion!, latex: 'x=−1' },
     { version: 2, referenceVersion: '205acfdc-0cda-4eb1-855d-d1dfacf43af2', latex: 'x=99' },
   ])(
-    'shows only transcription and preserves report download for booklet version $version',
+    'shows only transcription and preserves report preview for booklet version $version',
     ({ version, referenceVersion, latex }) => {
       const currentExam: Phase1ExamDetail = {
         ...EXAM,
@@ -1403,7 +1405,7 @@ describe('BookletTrackingPageComponent', () => {
       expect(page.textContent).not.toContain(latex);
       expect(page.textContent).not.toContain(referenceVersion);
       expect(page.textContent).not.toContain('Referencia comparada');
-      expect(downloadButton(page)).not.toBeNull();
+      expect(previewButton(page)).not.toBeNull();
     },
   );
 
@@ -1412,7 +1414,7 @@ describe('BookletTrackingPageComponent', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL');
     const fixture = mount(READY_DETAIL);
     const page: HTMLElement = fixture.nativeElement;
-    const tablist = page.querySelector('[role="tablist"][aria-label="Secciones del cuadernillo"]')!;
+    const tablist = page.querySelector('[role="tablist"][aria-label="Secciones de la resolución"]')!;
     const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     expect(tabs.map((button) => button.id)).toEqual([
       'tab-booklet-observaciones',
@@ -1421,7 +1423,8 @@ describe('BookletTrackingPageComponent', () => {
     ]);
     expect(page.textContent).toContain('Cálculo I · Paralelo 1');
     expect(page.textContent).toContain('Límites y continuidad');
-    expect(page.textContent).toContain('Escala del examen · 100 puntos');
+    expect(page.querySelector('.summary-meta')?.textContent).not.toContain('Escala');
+    expect(page.querySelector('.booklet-summary__estimate')?.textContent).toContain('72 de 100 puntos');
     tabs[1].click();
     fixture.detectChanges();
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
@@ -1446,9 +1449,30 @@ describe('BookletTrackingPageComponent', () => {
     expect(revoke).toHaveBeenCalledWith('blob:enunciado-prueba');
   });
 
-  it('cancels download when the page is reused for another booklet', () => {
+  it('revokes the preview when an update supersedes the displayed report', () => {
     const fixture = mount(READY_DETAIL);
-    downloadButton(fixture.nativeElement)!.click();
+    const page: HTMLElement = fixture.nativeElement;
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:old-report');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    previewButton(page)!.click();
+    httpTesting.expectOne(REPORT_URL).flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+    fixture.detectChanges();
+    expect(page.querySelector('dialog[aria-label="Informe de la resolución"]')).not.toBeNull();
+
+    updates$.next({ type: 'booklet', bookletId: BOOKLET_ID });
+    httpTesting.expectOne(BOOKLET_URL).flush({
+      ...READY_DETAIL,
+      actualizadoEn: '2026-12-07T17:00:00Z',
+    });
+    fixture.detectChanges();
+    expect(page.querySelector('dialog')).toBeNull();
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:old-report');
+    expect(previewButton(page)?.disabled).toBe(false);
+  });
+
+  it('cancels preview when the page is reused for another booklet', () => {
+    const fixture = mount(READY_DETAIL);
+    previewButton(fixture.nativeElement)!.click();
     const inFlight = httpTesting.expectOne(REPORT_URL);
     const nextId = 'c2222222-2222-4222-8222-222222222222';
     paramMap$.next(
@@ -1466,12 +1490,12 @@ describe('BookletTrackingPageComponent', () => {
         { status: 404, statusText: 'Not Found' },
       );
     fixture.detectChanges();
-    expect(downloadButton(fixture.nativeElement)).toBeNull();
+    expect(previewButton(fixture.nativeElement)).toBeNull();
   });
 
-  it('cancels the active download on logout', async () => {
+  it('cancels the active preview on logout', async () => {
     const fixture = mount(READY_DETAIL);
-    downloadButton(fixture.nativeElement)!.click();
+    previewButton(fixture.nativeElement)!.click();
     const inFlight = httpTesting.expectOne(REPORT_URL);
     const auth = TestBed.inject(AuthSessionStore);
     auth.logout();
@@ -1480,7 +1504,7 @@ describe('BookletTrackingPageComponent', () => {
       .flush({ statusCode: 503, message: 'Temporal' }, { status: 503, statusText: 'Unavailable' });
     await vi.waitFor(() => expect(inFlight.cancelled).toBe(true));
     fixture.detectChanges();
-    expect(downloadButton(fixture.nativeElement)).toBeNull();
+    expect(previewButton(fixture.nativeElement)).toBeNull();
   });
 
   it('reconciles a newer exam reference version via SSE even when the local exam is already LISTA', () => {
@@ -1578,9 +1602,8 @@ describe('BookletTrackingPageComponent', () => {
         nativeFocus.call(this, options);
       });
 
-      const [viewPage, viewStep] = page.querySelectorAll<HTMLButtonElement>(
-        '[data-testid="assessment-item"] button',
-      );
+      const viewStep = page.querySelector<HTMLButtonElement>('button[aria-label^="Ver los pasos"]')!;
+      const viewPage = page.querySelector<HTMLButtonElement>('[data-testid="btn-view-page-2"]')!;
       expect(page.querySelector('#panel-booklet-transcripcion')?.hasAttribute('hidden')).toBe(true);
 
       viewStep.click();
@@ -1596,7 +1619,7 @@ describe('BookletTrackingPageComponent', () => {
         hiddenMobilePages: false,
       });
 
-      page.querySelector<HTMLButtonElement>('#tab-booklet-estimacion')!.click();
+      page.querySelector<HTMLButtonElement>('#tab-booklet-paginas')!.click();
       fixture.detectChanges();
       viewPage.focus();
       focusLog.length = 0;
@@ -1610,7 +1633,7 @@ describe('BookletTrackingPageComponent', () => {
 
       const original = page.querySelector<HTMLElement>('[data-testid="viewer-photo"]')!;
       expect(document.activeElement).toBe(original.querySelector('[data-testid="close-photo"]'));
-      expect(page.querySelector('#tab-booklet-estimacion')?.getAttribute('aria-selected')).toBe(
+      expect(page.querySelector('#tab-booklet-paginas')?.getAttribute('aria-selected')).toBe(
         'true',
       );
       expect(focusLog.at(-1)).toEqual({

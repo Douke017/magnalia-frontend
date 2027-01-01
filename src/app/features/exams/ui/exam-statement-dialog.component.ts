@@ -26,6 +26,7 @@ export class ExamStatementDialogComponent {
   readonly url = input.required<string>();
   readonly isPdf = input.required<boolean>();
   readonly sheet = input<number>();
+  readonly documentTitle = input('Enunciado original');
   readonly step = input<number>();
   readonly region = input<StepRegion | null>(null);
   readonly uncertain = input(false);
@@ -37,7 +38,7 @@ export class ExamStatementDialogComponent {
       ? 'Hoja ' + this.sheet() + ' · Paso ' + this.step()
       : this.sheet()
         ? 'Fotografía · Hoja ' + this.sheet()
-        : 'Enunciado original',
+        : this.documentTitle(),
   );
   protected readonly zoom = signal(100);
   protected readonly quarterTurns = signal(0);

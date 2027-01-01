@@ -26,7 +26,7 @@ describe('Mensajes de procesamiento', () => {
   });
 });
 
-describe('Puntaje provisional del cuadernillo', () => {
+describe('Puntaje provisional de la resolución', () => {
   const pending: NonNullable<Phase1BookletDetail['valoracionPorResultado']> = {
     cuadernilloVersion: 1, referenciaVersion: '1', puntajeMaximo: 21, subtotal: null,
     items: [{

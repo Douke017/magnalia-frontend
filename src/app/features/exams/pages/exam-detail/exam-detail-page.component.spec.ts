@@ -916,7 +916,7 @@ describe('ExamDetailPageComponent', () => {
 
     expect(
       fixture.nativeElement.querySelector('[data-testid="booklet-received"]')?.textContent,
-    ).toContain('Cuadernillo recibido');
+    ).toContain('Resolución recibida');
     expect(navigateSpy).toHaveBeenCalledWith([
       '/paralelos',
       SECTION_ID,
@@ -1057,7 +1057,7 @@ describe('ExamDetailPageComponent', () => {
 
     expect(page.querySelector('[data-testid="badge-pending-booklets"]')).toBeNull();
     expect(page.querySelector('[data-testid="booklets-pending-summary"]')?.textContent).toContain(
-      'Todos los estudiantes tienen cuadernillo',
+      'Todos los estudiantes tienen resolución',
     );
   });
 });

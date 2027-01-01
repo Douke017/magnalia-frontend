@@ -215,8 +215,8 @@
 
       <button
         id="tab-exam-captura"
-        title="Capturar cuadernillo"
-        aria-label="Capturar cuadernillo"
+        title="Capturar resolución"
+        aria-label="Capturar resolución"
         type="button"
         role="tab"
         class="work-nav__item"
@@ -232,8 +232,8 @@
 
       <button
         id="tab-exam-cuadernillos"
-        title="Cuadernillos del paralelo"
-        aria-label="Cuadernillos del paralelo"
+        title="Resoluciones del paralelo"
+        aria-label="Resoluciones del paralelo"
         type="button"
         role="tab"
         class="work-nav__item"
@@ -244,15 +244,15 @@
         data-testid="tab-exam-cuadernillos"
         (click)="selectTab('cuadernillos')"
       >
-        <app-nav-icon name="cuadernillos" /> <span class="work-nav__label">Cuadernillos</span>
+        <app-nav-icon name="resoluciones" /> <span class="work-nav__label">Resoluciones</span>
         @if (pendingBookletsCount() > 0) {
           <span
             class="work-nav__badge"
             data-testid="badge-pending-booklets"
             [attr.title]="
               pendingBookletsCount() === 1
-                ? 'Falta 1 cuadernillo por calificar'
-                : 'Faltan ' + pendingBookletsCount() + ' cuadernillos por calificar'
+                ? 'Falta 1 resolución por calificar'
+                : 'Faltan ' + pendingBookletsCount() + ' resoluciones por calificar'
             "
           >
             {{ pendingBookletsCount() }}
@@ -325,14 +325,14 @@
           <div>
             <p class="booklets-panel__eyebrow">Seguimiento</p>
             <h2 id="title-booklets-received" class="booklets-panel__title">
-              Cuadernillos recibidos
+              Resoluciones recibidas
             </h2>
             @if (enrolledStudentsCount() > 0) {
               <p class="booklets-panel__meta" data-testid="booklets-pending-summary">
                 {{ bookletItems().length }} de {{ enrolledStudentsCount() }} registrados ·
                 {{
                   pendingBookletsCount() === 0
-                    ? 'Todos los estudiantes tienen cuadernillo'
+                    ? 'Todos los estudiantes tienen resolución'
                     : pendingBookletsCount() === 1
                       ? 'Falta 1 por calificar'
                       : 'Faltan ' + pendingBookletsCount() + ' por calificar'
@@ -354,7 +354,7 @@
         @if (stateBooklets.type === 'loading') {
           <app-query-state
             variant="loading"
-            title="Cargando cuadernillos…"
+            title="Cargando resoluciones…"
             message="Consultando las recepciones registradas para este examen."
             headingLevel="p"
             testId="booklets-loading"
@@ -362,15 +362,15 @@
         } @else if (stateBooklets.type === 'empty') {
           <app-query-state
             variant="empty"
-            title="Sin cuadernillos recibidos"
-            message="Completa las ponderaciones y envía las fotos del examen desde «Capturar cuadernillo»."
+            title="Sin resoluciones recibidas"
+            message="Completa las ponderaciones y envía las fotos del examen desde «Capturar resolución»."
             headingLevel="p"
             testId="booklets-empty"
           />
         } @else if (stateBooklets.type === 'error') {
           <app-query-state
             variant="error"
-            title="No se pudieron cargar los cuadernillos"
+            title="No se pudieron cargar las resoluciones"
             actionText="Reintentar"
             headingLevel="p"
             testId="booklets-error"
@@ -381,7 +381,7 @@
         } @else {
           <ul
             class="booklet-list"
-            aria-label="Cuadernillos recibidos en este examen"
+            aria-label="Resoluciones recibidas en este examen"
             data-testid="list-booklets"
           >
             @for (item of bookletItems(); track item.id + item.updatedAt) {
@@ -411,9 +411,9 @@
                   </div>
                 </a>
                 @if(item.remove; as remove) {
-                  <app-remove-action label="Eliminar" title="¿Eliminar este cuadernillo?"
+                  <app-remove-action label="Eliminar" title="¿Eliminar esta resolución?"
                     [subject]="item.studentName + ' · ' + item.studentEmail"
-                    description="Se eliminarán las hojas, la transcripción, el puntaje provisional y el PDF si existe. Esta acción no se puede deshacer."
+                    description="Se eliminarán las hojas, la transcripción, el puntaje y el PDF si existe. Esta acción no se puede deshacer."
                     [request]="remove" />
                 }
               </li>

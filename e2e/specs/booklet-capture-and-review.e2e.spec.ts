@@ -1,8 +1,8 @@
 import { expect, test } from '../fixtures/magnalia.fixture';
 import { createMinimalPdfBuffer, createSolidPngBuffer } from '../support/binary-fixtures';
 
-test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF download', () => {
-  test('prepares pages locally, enforces student and privacy confirmation, waits for rubric, and downloads PDF report', async ({
+test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF preview', () => {
+  test('prepares pages locally, enforces student and privacy confirmation, waits for rubric, and previews PDF report', async ({
     api,
     page,
     sectionsPage,
@@ -72,8 +72,10 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await page.goto(`/paralelos/${section.id}/examenes/${examId}/cuadernillos/${bookletId}`);
     await bookletReviewPage.expectReadyWithEstimate('16,8 de 21 puntos');
 
-    const download = await bookletReviewPage.downloadPdfReport();
-    expect(download.suggestedFilename()).toMatch(/\.pdf$/u);
+    let downloads = 0;
+    page.on('download', () => downloads++);
+    await bookletReviewPage.previewPdfReport();
+    expect(downloads).toBe(0);
   });
 
   test('limits uncertain detections to the editor and reuses the model for subsequent pages', async ({
@@ -384,6 +386,15 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     );
     await expect(page.getByText(seeded.controlMotivoClosing)).toBeVisible();
     await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
+
+    const firstItem = page.getByTestId('assessment-item').first();
+    await expect(firstItem.getByText('Ver página original')).toHaveCount(0);
+    const showSteps = firstItem.getByRole('button', { name: /Ver los pasos/ });
+    await showSteps.click();
+    const backToScore = page.getByRole('button', { name: /Volver a puntaje/ });
+    await expect(backToScore).toBeInViewport({ ratio: 0.99 });
+    await backToScore.click();
+    await expect(showSteps).toBeFocused();
 
     await bookletReviewPage.transcriptionTab.click();
     await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);

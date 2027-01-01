@@ -69,9 +69,9 @@ describe('RosterPanelComponent', () => {
     click('.remove');
     click('dialog .confirm');
     const target=url+'/'+INITIAL_ROSTER[0].id;
-    httpTesting.expectOne({method:'DELETE',url:target}).flush({message:'Hay cuadernillos.'},{status:409,statusText:'Conflict'});
+    httpTesting.expectOne({method:'DELETE',url:target}).flush({message:'Hay resoluciones.'},{status:409,statusText:'Conflict'});
     fixture.detectChanges();
-    expect(page.querySelector('dialog [role=alert]')?.textContent).toContain('Hay cuadernillos.');
+    expect(page.querySelector('dialog [role=alert]')?.textContent).toContain('Hay resoluciones.');
     click('dialog .confirm');
     httpTesting.expectOne({method:'DELETE',url:target}).flush(null,{status:204,statusText:'No Content'});
     httpTesting.expectOne(url).flush([]);

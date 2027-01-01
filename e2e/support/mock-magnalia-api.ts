@@ -1035,7 +1035,7 @@ export class MockMagnaliaApi {
       await this.fulfillJson(route, 404, {
         statusCode: 404,
         codigo: 'RECURSO_NO_ENCONTRADO',
-        message: 'Cuadernillo no encontrado.',
+        message: 'Resolución no encontrada.',
       });
       return;
     }

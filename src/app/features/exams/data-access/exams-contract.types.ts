@@ -77,7 +77,7 @@ export const REFERENCE_STATUS_DISPLAY: Readonly<Record<ReferenceStatus, StatusDi
   },
   LISTA: {
     label: 'Referencia lista',
-    description: 'La solución estructurada está disponible para comparar cuadernillos.',
+    description: 'La solución estructurada está disponible para comparar resoluciones.',
     tone: 'ok',
     active: false,
   },
@@ -141,7 +141,7 @@ export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDispla
   },
   REQUIERE_REVISION: {
     label: 'Requiere revisión',
-    description: 'El cuadernillo quedó detenido con observaciones que requieren atención.',
+    description: 'La resolución quedó detenida con observaciones que requieren atención.',
     tone: 'warning',
     active: false,
   },

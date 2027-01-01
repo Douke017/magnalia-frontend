@@ -133,7 +133,7 @@ export class ExamDetailPageComponent implements OnInit {
     }
     const missing = this.missingWeightsCount();
     if (missing > 0) {
-      return `Asigna primero el puntaje máximo a ${missing === 1 ? 'el ejercicio pendiente' : `los ${missing} ejercicios pendientes`} en «Solución de referencia» antes de enviar cuadernillos a calificar.`;
+      return `Asigna primero el puntaje máximo a ${missing === 1 ? 'el ejercicio pendiente' : `los ${missing} ejercicios pendientes`} en «Solución de referencia» antes de enviar resoluciones a calificar.`;
     }
     const examMax = state.exam.puntajeMaximo;
     const scoreables = this.scoreableExercises();
@@ -144,7 +144,7 @@ export class ExamDetailPageComponent implements OnInit {
       );
       const examMaxCents = Math.round(examMax * 100);
       if (assignedTotalCents !== examMaxCents) {
-        return `La suma de ponderaciones (${formatPoints(assignedTotalCents / 100)} pts) debe coincidir con la escala del examen (${formatPoints(examMax)} pts) antes de calificar cuadernillos.`;
+        return `La suma de ponderaciones (${formatPoints(assignedTotalCents / 100)} pts) debe coincidir con la escala del examen (${formatPoints(examMax)} pts) antes de calificar resoluciones.`;
       }
     }
     return null;

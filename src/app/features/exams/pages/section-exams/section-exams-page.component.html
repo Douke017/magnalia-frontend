@@ -25,7 +25,7 @@
     </h1>
     <p class="exams-page__lead">
       Registra un examen adjuntando su enunciado para preparar la solución de
-      referencia, o abre un examen existente para capturar cuadernillos.
+      referencia, o abre un examen existente para capturar resoluciones.
     </p>
     @if (enrollmentId()) {
       <p
@@ -33,7 +33,7 @@
         role="status"
         data-testid="notice-student-preselected"
       >
-        Al abrir el examen, adjunta las hojas y revisa el nombre del cuadernillo.
+        Al abrir el examen, adjunta las hojas y revisa el nombre del estudiante.
       </p>
     }
   </header>
@@ -301,7 +301,7 @@
         <app-query-state
           variant="empty"
           title="Sin exámenes registrados"
-          message="Sube el enunciado del primer examen para iniciar la solución de referencia y recibir cuadernillos."
+          message="Sube el enunciado del primer examen para iniciar la solución de referencia y recibir resoluciones."
           headingLevel="p"
           testId="exams-empty"
         />

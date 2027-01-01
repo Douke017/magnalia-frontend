@@ -461,7 +461,7 @@ export class BookletCapturePanelComponent {
     try {
       for (const file of files) {
         if (target < 0 && current.length >= EXAM_LIMITS.MAX_BOOKLET_PAGES) {
-          errors.push('Se alcanzó el límite de 10 hojas por cuadernillo.');
+          errors.push('Se alcanzó el límite de 10 hojas por resolución.');
           break;
         }
         if (!file.size || file.size > EXAM_LIMITS.MAX_BOOKLET_PHOTO_BYTES) {

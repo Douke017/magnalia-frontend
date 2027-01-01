@@ -114,7 +114,7 @@ export class TeacherLayoutComponent implements OnInit {
     if (examId && bookletId) {
       items.push({
         id: 'booklet',
-        label: 'Cuadernillo',
+        label: 'Resolución',
         link: ['/paralelos', sectionId, 'examenes', examId, 'cuadernillos', bookletId],
         active: true,
       });

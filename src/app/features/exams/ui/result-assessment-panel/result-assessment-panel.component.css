@@ -35,25 +35,17 @@ h2:focus-visible {
   gap: 0.5rem 0.75rem;
 }
 .assessment__evidence {
-  font-size: 0.8rem;
+  margin-top: 0.35rem;
+  gap: 8px;
+}
+.assessment__evidence span {
   color: var(--text-muted);
-  gap: 0 0.9rem;
+  font-size: 0.84rem;
+  margin-right: auto;
 }
-.assessment__evidence .section-nav__button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--burgundy-pro);
-  font-size: inherit;
-  min-height: 42px;
-}
-.assessment__evidence .section-nav__button:hover {
-  text-decoration: underline;
-}
-@media (max-width: 480px) {
-  .assessment__evidence span {
-    flex: 1 0 100%;
-  }
+@media (max-width: 560px) {
+  .assessment__evidence span { flex-basis: 100%; }
+  .assessment__evidence button { flex: 1 1 auto; padding-inline: 8px; }
 }
 .assessment__summary {
   background: var(--surface-subtle);
@@ -133,6 +125,8 @@ h2:focus-visible {
   gap: 6px 10px;
 }
 .assessment__points {
-  font-size: 0.84rem;
+  font-size: 1rem;
+  color: var(--burgundy-pro);
+  font-variant-numeric: tabular-nums;
   margin-left: auto;
 }

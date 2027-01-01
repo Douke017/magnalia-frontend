@@ -28,13 +28,10 @@ export class ResultAssessmentPanelComponent {
   readonly total = input.required<number | null>();
   readonly transcription = input.required<readonly TranscribedStep[]>();
   readonly comparedReference = input<Phase1BookletDetail['referenciaComparada']>(null);
-  readonly pageNumbers = input.required<readonly number[]>();
-  readonly showPage = output<number>();
   readonly openReading = output<void>();
   readonly canGrade = input(false);
   readonly grade = output<string>();
   readonly showStep = output<TranscribedStep>();
-  readonly showStepEvidence = output<TranscribedStep>();
   protected readonly formatPoints = formatPoints;
   protected readonly formatProvisionalScore = formatProvisionalScore;
 
@@ -70,18 +67,7 @@ export class ResultAssessmentPanelComponent {
           title: exerciseDisplayLabel(item.ejercicio),
           status: item.revisadoPorDocente ? 'Revisado' : statusLabels[item.estado],
           step: matches.length === 1 ? matches[0] : undefined,
-          hasPage: evidence !== null && this.pageNumbers().includes(evidence.pagina),
         };
       });
   });
-
-  protected openPage(page: number, event: Event, step?: TranscribedStep): void {
-    if (event.currentTarget instanceof HTMLElement)
-      event.currentTarget.focus({ preventScroll: true });
-    if (step) {
-      this.showStepEvidence.emit(step);
-      return;
-    }
-    this.showPage.emit(page);
-  }
 }

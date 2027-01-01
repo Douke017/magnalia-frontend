@@ -9,7 +9,7 @@
     <dl class="assessment__summary">
       @if (total() === null) {
         <div>
-          <dt>Puntaje provisional</dt>
+          <dt>Puntaje</dt>
           <dd data-testid="assessment-subtotal">
             {{ formatProvisionalScore(result) ?? 'Pendiente' }}
           </dd>
@@ -69,7 +69,7 @@
               }}
               puntos
             } @else if (item.estado === 'PENDIENTE' && item.puntajeMaximo !== null) {
-              0/{{ formatPoints(item.puntajeMaximo) }} puntos · Provisional
+              0/{{ formatPoints(item.puntajeMaximo) }} puntos
             } @else if (item.puntajeMaximo !== null) {
               Puntos pendientes · Máximo {{ formatPoints(item.puntajeMaximo) }}
             } @else {
@@ -94,69 +94,41 @@
             }
           </dl>
         }
-        @if (canGrade() && item.puntajeMaximo !== null) {
+        @let editable = canGrade() && item.puntajeMaximo !== null;
+        @let review = editable && !item.revisadoPorDocente && item.estado === 'PENDIENTE' &&
+          !item.evidencia && transcription().length;
+        @if (item.evidencia || editable) {
           <div class="assessment__evidence">
-            <button
-              type="button"
-              class="section-nav__button grade-item"
-              (click)="grade.emit(item.ejercicioId)"
-              [attr.aria-label]="
-                (item.puntos === null ? 'Calificar ' : 'Editar puntaje de ') + row.title
-              "
-            >
-              {{ item.puntos === null ? 'Calificar' : 'Editar puntaje' }}
-            </button>
-            @if (
-              !item.revisadoPorDocente &&
-              item.estado === 'PENDIENTE' &&
-              !item.evidencia &&
-              transcription().length
-            ) {
-              <button
-                type="button"
-                class="section-nav__button review-reading"
-                (click)="openReading.emit()"
-              >
-                Revisar transcripción
-              </button>
-            }
-          </div>
-        }
-        @if (item.evidencia; as evidence) {
-          <div class="assessment__evidence">
-            <span>Hoja {{ evidence.pagina }} · Paso {{ evidence.paso }}</span>
-            @if (row.hasPage) {
-              <button
-                type="button"
-                class="section-nav__button"
-                (click)="openPage(evidence.pagina, $event, row.step)"
-                [attr.aria-label]="
-                  'Ver página original · ' +
-                  row.title +
-                  ' · Página ' +
-                  evidence.pagina +
-                  ', paso ' +
-                  evidence.paso
-                "
-              >
-                Ver página original
-              </button>
+            @if (item.evidencia; as evidence) {
+              <span>Hoja {{ evidence.pagina }} · Paso {{ evidence.paso }}</span>
             }
             @if (row.step; as step) {
               <button
                 type="button"
-                class="section-nav__button"
+                class="btn-primary"
                 (click)="showStep.emit(step)"
-                [attr.aria-label]="
-                  'Ver fragmento transcrito · ' +
-                  row.title +
-                  ' · Página ' +
-                  evidence.pagina +
-                  ', paso ' +
-                  evidence.paso
-                "
+                [attr.aria-label]="'Ver los pasos · ' + row.title + ' · Hoja ' + step.pagina + ', paso ' + step.paso"
               >
-                Ver transcripción
+                Ver los pasos
+              </button>
+            } @else if (review) {
+              <button
+                type="button"
+                class="btn-primary review-reading"
+                [attr.aria-label]="'Ver los pasos · ' + row.title"
+                (click)="openReading.emit()"
+              >
+                Ver los pasos
+              </button>
+            }
+            @if (editable) {
+              <button
+                type="button"
+                class="btn-secondary grade-item"
+                (click)="grade.emit(item.ejercicioId)"
+                [attr.aria-label]="(item.puntos === null ? 'Calificar ' : 'Editar puntaje de ') + row.title"
+              >
+                {{ item.puntos === null ? 'Calificar' : 'Editar puntaje' }}
               </button>
             }
           </div>

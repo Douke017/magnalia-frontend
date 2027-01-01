@@ -1,4 +1,4 @@
-import { DOCUMENT, DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
   EMPTY,
@@ -53,25 +53,15 @@ export type BookletRetryState =
   | { readonly type: 'submitting' }
   | { readonly type: 'error'; readonly message: string };
 
-type ReportDownloadState =
-  | { readonly type: 'idle' | 'downloading' }
+type ReportPreviewState =
+  | { readonly type: 'idle' | 'loading' }
+  | { readonly type: 'ready'; readonly url: string }
   | { readonly type: 'error' | 'pending'; readonly message: string };
 
 interface BookletContext {
   readonly sectionId: string;
   readonly examId: string;
   readonly bookletId: string;
-}
-
-function nameReport(disposition: string | null): string {
-  const parts = /^\s*attachment\s*;\s*filename\s*=\s*(?:"([^"]+)"|([^;\s]+))(?:\s*;|\s*$)/i.exec(
-    disposition ?? '',
-  );
-  const name = parts?.[1] ?? parts?.[2] ?? '';
-  const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\.pdf$/i;
-  return /^[a-z0-9][a-z0-9 _-]{0,95}\.pdf$/i.test(name) && !reserved.test(name)
-    ? name
-    : 'informe-cuadernillo.pdf';
 }
 
 @Injectable()
@@ -81,7 +71,6 @@ export class BookletTrackingStore {
   private readonly sectionsApi = inject(SectionsApiService);
   private readonly authStore = inject(AuthSessionStore);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly document = inject(DOCUMENT);
   private readonly pollingIntervalMs = inject(POLLING_INTERVAL_MS);
   private readonly updates = inject(EXAM_UPDATES, { optional: true });
   private readonly scope$ = new Subject<BookletContext | null>();
@@ -105,7 +94,7 @@ export class BookletTrackingStore {
     readonly number: number;
   }>();
   private readonly retry$ = new Subject<BookletContext>();
-  private readonly downloadReport$ = new Subject<BookletContext>();
+  private readonly reportPreview$ = new Subject<BookletContext | null>();
 
   private readonly _detail = signal<BookletDetailState>({
     type: 'loading',
@@ -119,7 +108,7 @@ export class BookletTrackingStore {
   private readonly _retry = signal<BookletRetryState>({
     type: 'idle',
   });
-  private readonly _downloadReport = signal<ReportDownloadState>({ type: 'idle' });
+  private readonly _reportPreview = signal<ReportPreviewState>({ type: 'idle' });
   private readonly _refreshingDetail = signal(false);
   private readonly _refreshError = signal<string | null>(null);
 
@@ -135,7 +124,7 @@ export class BookletTrackingStore {
   readonly statement = this._statement.asReadonly();
   readonly pagesPreview = this._pagesPreview.asReadonly();
   readonly retry = this._retry.asReadonly();
-  readonly downloadReport = this._downloadReport.asReadonly();
+  readonly reportPreview = this._reportPreview.asReadonly();
   readonly refreshingDetail = this._refreshingDetail.asReadonly();
   readonly refreshError = this._refreshError.asReadonly();
 
@@ -159,7 +148,7 @@ export class BookletTrackingStore {
     );
   });
 
-  readonly showReportDownload = computed(() => {
+  readonly showReportPreview = computed(() => {
     const detail = this._detail();
     return (
       detail.type === 'loaded' &&
@@ -169,12 +158,12 @@ export class BookletTrackingStore {
     );
   });
 
-  readonly canDownloadReport = computed(() => {
-    const { type } = this._downloadReport();
+  readonly canPreviewReport = computed(() => {
+    const { type } = this._reportPreview();
     return (
-      this.showReportDownload() &&
-      type !== 'pending' &&
-      type !== 'downloading' &&
+      this.showReportPreview() &&
+      (type === 'idle' || type === 'error') &&
+      this._statement().type !== 'loading' &&
       !this._refreshingDetail()
     );
   });
@@ -189,6 +178,7 @@ export class BookletTrackingStore {
     this.destroyRef.onDestroy(() => {
       this.revokeUrls();
       this.clearStatement();
+      this.clearReport();
     });
 
     toObservable(this.authStore.hideAcademicContent)
@@ -197,7 +187,7 @@ export class BookletTrackingStore {
         this.cancelContext$.next();
         this.revokeUrls();
         this._pagesPreview.set({});
-        this._downloadReport.set({ type: 'idle' });
+        this.closeReport();
         this.closeStatement();
       });
 
@@ -227,13 +217,22 @@ export class BookletTrackingStore {
                 const wasInitial = !silent && !sameBookletLoaded;
                 this._refreshingDetail.set(false);
                 this._refreshError.set(null);
+                if (
+                  currentState.type === 'loaded' &&
+                  (booklet.estado !== 'LISTO' ||
+                    !booklet.informeDisponible ||
+                    currentState.booklet.actualizadoEn !== booklet.actualizadoEn ||
+                    currentState.booklet.version !== booklet.version)
+                ) {
+                  this.closeReport();
+                }
                 this._detail.set({ type: 'loaded', booklet });
                 if (
                   booklet.estado === 'LISTO' &&
                   booklet.informeDisponible &&
-                  this._downloadReport().type === 'pending'
+                  this._reportPreview().type === 'pending'
                 ) {
-                  this._downloadReport.set({ type: 'idle' });
+                  this._reportPreview.set({ type: 'idle' });
                 }
                 const stageChange =
                   currentState.type === 'loaded' && currentState.booklet.estado !== booklet.estado;
@@ -270,7 +269,7 @@ export class BookletTrackingStore {
                   if (manual) {
                     this._refreshError.set(
                       errorHttp.message ??
-                        'No se pudo actualizar el estado del cuadernillo. Intenta nuevamente.',
+                        'No se pudo actualizar el estado de la resolución. Intenta nuevamente.',
                     );
                   }
                   return EMPTY;
@@ -285,7 +284,7 @@ export class BookletTrackingStore {
                 }
                 this._detail.set({
                   type: 'error',
-                  message: errorHttp.message ?? 'No se pudo consultar el estado del cuadernillo.',
+                  message: errorHttp.message ?? 'No se pudo consultar el estado de la resolución.',
                 });
                 return EMPTY;
               }),
@@ -485,7 +484,7 @@ export class BookletTrackingStore {
                 this._retry.set({
                   type: 'error',
                   message:
-                    errorHttp.message ?? 'No se pudo solicitar el reintento del cuadernillo.',
+                    errorHttp.message ?? 'No se pudo solicitar el reintento de la resolución.',
                 });
                 return EMPTY;
               }),
@@ -496,25 +495,27 @@ export class BookletTrackingStore {
       )
       .subscribe();
 
-    this.downloadReport$
+    this.reportPreview$
       .pipe(
-        exhaustMap((context) => {
-          this._downloadReport.set({ type: 'downloading' });
+        switchMap((context) => {
+          this.clearReport();
+          if (!context || this.authStore.hideAcademicContent()) return EMPTY;
+          this._reportPreview.set({ type: 'loading' });
           return this.examsApi
             .downloadReportPdf(context.sectionId, context.examId, context.bookletId)
             .pipe(
-              tap(({ body, headers }) => {
+              tap(({ body }) => {
                 if (this.authStore.hideAcademicContent()) {
                   return;
                 }
                 if (!body?.size || body.type !== 'application/pdf') {
-                  this._downloadReport.set({
+                  this._reportPreview.set({
                     type: 'error',
                     message: 'La respuesta no contiene un PDF válido. Intenta nuevamente.',
                   });
                   return;
                 }
-                this.saveReport(body, nameReport(headers.get('Content-Disposition')));
+                this._reportPreview.set({ type: 'ready', url: URL.createObjectURL(body) });
               }),
               catchError((error: unknown) =>
                 from(readHttpErrorAsync(error)).pipe(
@@ -527,30 +528,30 @@ export class BookletTrackingStore {
                       return;
                     }
                     if (status === 409 && code === 'INFORME_PENDIENTE') {
-                      this._downloadReport.set({
+                      this._reportPreview.set({
                         type: 'pending',
                         message:
-                          'El informe aún no está disponible. Consulta el estado del cuadernillo.',
+                          'El informe aún no está disponible. Consulta el estado de la resolución.',
                       });
                       this.refreshState();
                       return;
                     }
-                    this._downloadReport.set({
+                    this._reportPreview.set({
                       type: 'error',
                       message:
                         status === 404
                           ? 'El informe solicitado no está disponible.'
                           : status === 503
-                            ? 'La descarga no está disponible temporalmente. Intenta nuevamente.'
-                            : 'No se pudo descargar el informe. Intenta nuevamente.',
+                            ? 'La vista previa no está disponible temporalmente. Intenta nuevamente.'
+                            : 'No se pudo abrir el informe. Intenta nuevamente.',
                     });
                   }),
                 ),
               ),
               takeUntil(this.cancelContext$),
               finalize(() => {
-                if (this._downloadReport().type === 'downloading') {
-                  this._downloadReport.set({ type: 'idle' });
+                if (this._reportPreview().type === 'loading') {
+                  this._reportPreview.set({ type: 'idle' });
                 }
               }),
             );
@@ -629,7 +630,7 @@ export class BookletTrackingStore {
       this.revokeUrls();
       this._pagesPreview.set({});
       this._retry.set({ type: 'idle' });
-      this._downloadReport.set({ type: 'idle' });
+      this.closeReport();
       this._refreshingDetail.set(false);
       this._refreshError.set(null);
       this._exam.set(null);
@@ -709,7 +710,7 @@ export class BookletTrackingStore {
         const loaded=this._detail();
         if(loaded.type!=='loaded' || loaded.booklet.id!==updated.id)return;
         this._detail.set({type:'loaded',booklet:{...loaded.booklet,...updated,informeDisponible:false,incidencia:[]}});
-        this._downloadReport.set({type:'idle'});
+        this.closeReport();
         this.activity?.booklet(context,updated);
         onSaved();
         this.loadDetail$.next({context,silent:true});
@@ -718,7 +719,7 @@ export class BookletTrackingStore {
         const http=readHttpError(error);
         if(http.status===401){this.authStore.redirectOnUnauthorized();return;}
         if(http.status===409){
-          this.readingError.set('El cuadernillo cambió. Cierra el editor y revisa la versión actual antes de volver a guardar.');
+          this.readingError.set('La resolución cambió. Cierra el editor y revisa la versión actual antes de volver a guardar.');
           this.loadDetail$.next({context,silent:true});
           return;
         }
@@ -733,26 +734,20 @@ export class BookletTrackingStore {
     }
   }
 
-  requestDownloadReport(): void {
-    if (this.currentContext && this.canDownloadReport()) {
-      this.downloadReport$.next(this.currentContext);
+  openReport(): void {
+    if (this.currentContext && this.canPreviewReport()) {
+      this.reportPreview$.next(this.currentContext);
     }
   }
 
-  private saveReport(pdf: Blob, name: string): void {
-    const url = URL.createObjectURL(pdf);
-    const link = this.document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.hidden = true;
-    try {
-      this.document.body.append(link);
-      link.click();
-    } finally {
-      link.remove();
-      // The browser needs to read the URL after the download is triggered.
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
+  closeReport(): void {
+    this.reportPreview$.next(null);
+  }
+
+  private clearReport(): void {
+    const report = this._reportPreview();
+    if (report.type === 'ready') URL.revokeObjectURL(report.url);
+    this._reportPreview.set({ type: 'idle' });
   }
 
   private revokeUrls(): void {
