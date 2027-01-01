@@ -1,6 +1,13 @@
 import ngswConfig from '../../ngsw-config.json';
 
 describe('PWA cache configuration (ngsw-config.json)', () => {
+  it('checks the deployed shell on navigation and keeps an offline fallback', () => {
+    expect(ngswConfig.navigationRequestStrategy).toBe('freshness');
+    const shell = ngswConfig.assetGroups.find((group) => group.name === 'app');
+    expect(shell?.installMode).toBe('prefetch');
+    expect(shell?.resources.files).toContain(ngswConfig.index);
+  });
+
   it('keeps vision binaries out of Angular version installation and cleanup', () => {
     const localGroups = ngswConfig.assetGroups.filter((group) =>
       group.resources.files.includes('/local/**'),
