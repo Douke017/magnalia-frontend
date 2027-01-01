@@ -41,6 +41,26 @@
       >
         +
       </button>
+      @if (!isPdf()) {
+        <button
+          type="button"
+          data-testid="btn-rotate-sheet"
+          aria-label="Girar hoja 90 grados"
+          (click)="rotateSheet()"
+        >
+          Girar 90°
+        </button>
+        @if (projectedRegion()) {
+          <button
+            type="button"
+            data-testid="btn-toggle-step-region"
+            [attr.aria-pressed]="!showFullSheet()"
+            (click)="toggleRegionMode()"
+          >
+            {{ showFullSheet() ? 'Resaltar paso' : 'Hoja completa' }}
+          </button>
+        }
+      }
       <a
         [href]="url()"
         target="_blank"
@@ -71,12 +91,56 @@
         [attr.aria-label]="title() + ' · Página ' + page()"
       ></canvas>
     } @else {
-      <img
-        [src]="url()"
+      @if (step()) {
+        <p role="status" class="region-note" data-testid="step-region-status">
+          @if (projectedRegion() && !showFullSheet()) {
+            Ubicación aproximada en la copia protegida ({{ rotationDegrees() }}° · {{ zoom() }} %).
+          } @else if (projectedRegion() && showFullSheet()) {
+            Vista de hoja completa. Puedes volver a resaltar la región del paso.
+          } @else {
+            Vista de hoja completa · Sin región delimitada con certeza para este paso.
+          }
+          @if (uncertain()) {
+            <strong>Lectura dudosa: verifica el trazo manuscrito original.</strong>
+          }
+        </p>
+      }
+      <div
+        class="sheet-stage"
+        [class.sheet-stage--sideways]="sideways()"
         [style.width.%]="zoom()"
-        [alt]="title()"
-        [attr.data-testid]="sheet() ? 'img-page-' + sheet() : 'image-exam-statement'"
-      />
+        [style.aspect-ratio]="stageAspectRatio()"
+      >
+        <img
+          [src]="url()"
+          [alt]="title()"
+          [style.width.%]="sideways() ? sidewaysWidthPct() : 100"
+          [style.height.%]="sideways() ? sidewaysHeightPct() : null"
+          [style.transform]="
+            sideways()
+              ? 'translate(-50%, -50%) rotate(' + rotationDegrees() + 'deg)'
+              : rotationDegrees()
+                ? 'rotate(' + rotationDegrees() + 'deg)'
+                : null
+          "
+          [attr.data-testid]="sheet() ? 'img-page-' + sheet() : 'image-exam-statement'"
+          (load)="onImageLoad($event)"
+        />
+        @if (projectedRegion(); as box) {
+          @if (!showFullSheet()) {
+            <div
+              aria-label="Ubicación aproximada del paso"
+              data-testid="step-region-highlight"
+              class="sheet-region"
+              [attr.data-rotation]="rotationDegrees()"
+              [style.left.%]="box.leftPct"
+              [style.top.%]="box.topPct"
+              [style.width.%]="box.widthPct"
+              [style.height.%]="box.heightPct"
+            ></div>
+          }
+        }
+      </div>
     }
   </div>
   @if (count() > 1) {

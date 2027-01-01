@@ -136,6 +136,50 @@ describe('Propuesta junto a un cálculo', () => {
     expect(headerZones(gray, width, height, boxes)).toBeUndefined();
   });
 
+  it('keeps the whole unlisted name under review when a header contour misses either end', async () => {
+    const service = TestBed.inject(ImagePreprocessingService);
+    const vision = TestBed.inject(LocalVisionService);
+    const image = { width, height, blob: new Blob(['copy'], { type: 'image/jpeg' }) };
+    const signal = new AbortController().signal;
+    const proposal = header().mask()!;
+    const groups = views('Bruno', 'Carlos', 'Salazar');
+    const { left, right, top, bottom } = proposal;
+    const row = { left, right, top, bottom };
+    let region = row;
+    vi.spyOn(service, 'process').mockResolvedValue(image);
+    vi.spyOn(vision, 'supported', 'get').mockReturnValue(true);
+    vi.spyOn(vision, 'read').mockImplementation(async (_, mode) => ({
+      hasInk: true,
+      lines:
+        mode === 'detect' ? [{ text: 'Bruno Carlos Salazar Pérez', confidence: 94, region }] : [],
+      ...(mode === 'words' ? { wordGroups: groups, suggestedHeader: proposal } : {}),
+    }));
+    const locate = () =>
+      service.locate(image, { turn: 0, corners: null, contrast: true }, [student], signal);
+    for (const wider of [
+      { ...row, right: 0.56 },
+      { ...row, right: right + 0.02 },
+      { ...row, left: left - 0.01 },
+    ]) {
+      region = wider;
+      const settings = await locate();
+      expect(settings.suggestions).toEqual([wider]);
+      expect(settings.possibleNameRegions).toEqual([wider]);
+      const partial = await service.protect(image, { ...settings, masks: [proposal] }, 1, signal);
+      expect(partial.pendingNameReview).toBe(true);
+      const complete = await service.protect(image, { ...settings, masks: [wider] }, 1, signal);
+      expect(complete.pendingNameReview).toBe(false);
+    }
+    region = row;
+    const settings = await locate();
+    expect(settings.suggestions).toEqual([proposal]);
+    expect(settings.possibleNameRegions).toEqual([proposal]);
+    expect(
+      (await service.protect(image, { ...settings, masks: [proposal] }, 1, signal))
+        .pendingNameReview,
+    ).toBe(false);
+  });
+
   it('deja el contorno para un toque aunque todas las palabras coincidan', async () => {
     const service = TestBed.inject(ImagePreprocessingService);
     const vision = TestBed.inject(LocalVisionService);

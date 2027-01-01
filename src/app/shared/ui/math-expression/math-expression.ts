@@ -21,9 +21,44 @@ export type MathNode =
     }
   | MathTable;
 
+type TableEnvironment =
+  | 'array'
+  | 'cases'
+  | 'matrix'
+  | 'smallmatrix'
+  | 'pmatrix'
+  | 'bmatrix'
+  | 'Bmatrix'
+  | 'vmatrix'
+  | 'Vmatrix'
+  | 'aligned'
+  | 'gathered';
+
+const TABLE_ENVIRONMENTS = new Set<string>([
+  'array',
+  'cases',
+  'matrix',
+  'smallmatrix',
+  'pmatrix',
+  'bmatrix',
+  'Bmatrix',
+  'vmatrix',
+  'Vmatrix',
+  'aligned',
+  'gathered',
+]);
+
+const TABLE_FENCES: Readonly<Partial<Record<TableEnvironment, readonly [string, string]>>> = {
+  pmatrix: ['(', ')'],
+  bmatrix: ['[', ']'],
+  Bmatrix: ['{', '}'],
+  vmatrix: ['|', '|'],
+  Vmatrix: ['‖', '‖'],
+};
+
 interface MathTable {
   readonly kind: 'table';
-  readonly environment: 'array' | 'cases';
+  readonly environment: TableEnvironment;
   readonly columns: string;
   readonly rows: readonly { readonly cells: MathNode[][]; readonly ruleAbove: boolean }[];
 }
@@ -94,6 +129,10 @@ export const symbols: Readonly<Record<string, string>> = {
   rbrace: '}',
   langle: '⟨',
   rangle: '⟩',
+  lceil: '⌈',
+  rceil: '⌉',
+  lfloor: '⌊',
+  rfloor: '⌋',
   sin: 'sin',
   cos: 'cos',
   tan: 'tan',
@@ -107,8 +146,6 @@ export const symbols: Readonly<Record<string, string>> = {
   liminf: 'lim inf',
 };
 const formatting = new Set([
-  'left',
-  'right',
   'middle',
   'big',
   'Big',
@@ -260,16 +297,42 @@ export function parseMath(source: string): MathNode[] | null {
     throw new Error('Unclosed text group');
   }
 
+  function readDelimiter(): MathNode | null {
+    while (tokens[index]?.trim() === '') index++;
+    const delim = tokens[index++];
+    if (!delim) throw new Error('Missing delimiter');
+    if (delim === '.') return null;
+    if (delim === '\\|') return { kind: 'math', value: '‖', originalGlyph: '‖', command: '|' };
+    if (/^(?:[()[\]|/{}]|\\[{}\[\]|])$/u.test(delim)) {
+      return mathNode(delim.replace(/^\\/u, ''));
+    }
+    if (delim.startsWith('\\')) {
+      const name = delim.slice(1);
+      if (Object.hasOwn(symbols, name)) {
+        return {
+          kind: 'math',
+          value: symbols[name],
+          originalGlyph: symbols[name],
+          command: name,
+        };
+      }
+    }
+    throw new Error('Unsupported delimiter');
+  }
+
   function table(depth: number): MathTable {
-    const environment = textArgument();
-    if (environment !== 'array' && environment !== 'cases') {
+    const rawEnvironment = textArgument();
+    if (!TABLE_ENVIRONMENTS.has(rawEnvironment)) {
       throw new Error('Unsupported math environment');
     }
-    const columns = environment === 'array' ? textArgument().replace(/\s/gu, '') : 'll';
-    if (!/^\|?[lcr](?:\|?[lcr])*\|?$/u.test(columns)) {
+    const environment = rawEnvironment as TableEnvironment;
+    const explicitColumns =
+      environment === 'array' ? textArgument().replace(/\s/gu, '') : null;
+    if (explicitColumns !== null && !/^\|?[lcr](?:\|?[lcr])*\|?$/u.test(explicitColumns)) {
       throw new Error('Unsupported table columns');
     }
-    const columnCount = columns.replaceAll('|', '').length;
+    const explicitColumnCount =
+      explicitColumns !== null ? explicitColumns.replaceAll('|', '').length : null;
     const rows: { cells: MathNode[][]; ruleAbove: boolean }[] = [];
     const separators = ['&', '\\\\', '\\end'];
     while (index < tokens.length) {
@@ -282,7 +345,9 @@ export function parseMath(source: string): MathNode[] | null {
         index++;
         cells.push(group(undefined, depth + 1, separators));
       }
-      if (cells.length > columnCount) throw new Error('Too many table cells');
+      if (explicitColumnCount !== null && cells.length > explicitColumnCount) {
+        throw new Error('Too many table cells');
+      }
       rows.push({ cells, ruleAbove });
       if (tokens[index] !== '\\\\') break;
       index++;
@@ -290,6 +355,14 @@ export function parseMath(source: string): MathNode[] | null {
     if (!rows.length || tokens[index++] !== '\\end' || textArgument() !== environment) {
       throw new Error('Unclosed math environment');
     }
+    const maxColumns = Math.max(1, ...rows.map((row) => row.cells.length));
+    const columns =
+      explicitColumns ??
+      (environment === 'cases'
+        ? 'l'.repeat(maxColumns)
+        : environment === 'aligned'
+          ? Array.from({ length: maxColumns }, (_, col) => (col % 2 === 0 ? 'r' : 'l')).join('')
+          : 'c'.repeat(maxColumns));
     return { kind: 'table', environment, columns, rows };
   }
 
@@ -299,8 +372,25 @@ export function parseMath(source: string): MathNode[] | null {
     if (!token.startsWith('\\')) return mathNode(token === '-' ? '−' : token);
     const command = token.slice(1);
     if (command === 'begin') return table(depth);
+    if (command === 'left') {
+      const open = readDelimiter();
+      const body = group('\\right', depth + 1);
+      const close = readDelimiter();
+      return {
+        kind: 'group',
+        parts: [
+          mergeAtoms([
+            ...(open ? [open] : []),
+            ...body,
+            ...(close ? [close] : []),
+          ]),
+        ],
+      };
+    }
+    if (command === 'right') throw new Error('Unexpected right delimiter');
+    if (command === '|') return { kind: 'math', value: '‖', originalGlyph: '‖', command: '|' };
     if (formatting.has(command)) {
-      if (['left', 'right'].includes(command) && tokens[index] === '.') index++;
+      if (command === 'middle' && tokens[index] === '.') index++;
       return null;
     }
     if (spacing.has(command)) return mathNode(' ');
@@ -395,10 +485,14 @@ export function appendMath(
                   ? 'right'
                   : 'center';
               const cell = create('mtd', render(cells[index] ?? []));
-              const style = ['text-align: ' + alignment];
-              if (column.startsWith('|')) style.push('border-inline-start: 1px solid currentColor');
+              const style = ['text-align: ' + alignment, 'padding: 0.1em 0.34em'];
+              if (column.startsWith('|')) {
+                style.push('border-inline-start: 1px solid currentColor');
+                style.push('padding-inline-start: 0.45em');
+              }
               if (index === columns.length - 1 && node.columns.endsWith('|')) {
                 style.push('border-inline-end: 1px solid currentColor');
+                style.push('padding-inline-end: 0.45em');
               }
               if (ruleAbove) style.push('border-block-start: 1px solid currentColor');
               cell.setAttribute('style', style.join('; '));
@@ -407,10 +501,18 @@ export function appendMath(
           ),
         );
         const grid = create('mtable', rows);
-        if (node.environment !== 'cases') return [grid];
-        const brace = create('mo', [], '{');
-        brace.setAttribute('data-decoration', '');
-        return [create('mrow', [brace, grid])];
+        if (node.environment === 'cases') {
+          const brace = create('mo', [], '{');
+          brace.setAttribute('data-decoration', '');
+          return [create('mrow', [brace, grid])];
+        }
+        const fences = TABLE_FENCES[node.environment];
+        if (!fences) return [grid];
+        const openFence = create('mo', [], fences[0]);
+        openFence.setAttribute('data-decoration', '');
+        const closeFence = create('mo', [], fences[1]);
+        closeFence.setAttribute('data-decoration', '');
+        return [create('mrow', [openFence, grid, closeFence])];
       }
       const parts = node.parts.map((child) => create('mrow', render(child)));
       const tags = {

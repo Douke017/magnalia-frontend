@@ -34,6 +34,7 @@ export class ResultAssessmentPanelComponent {
   readonly canGrade = input(false);
   readonly grade = output<string>();
   readonly showStep = output<TranscribedStep>();
+  readonly showStepEvidence = output<TranscribedStep>();
   protected readonly formatPoints = formatPoints;
   protected readonly formatProvisionalScore = formatProvisionalScore;
 
@@ -74,9 +75,13 @@ export class ResultAssessmentPanelComponent {
       });
   });
 
-  protected openPage(page: number, event: Event): void {
+  protected openPage(page: number, event: Event, step?: TranscribedStep): void {
     if (event.currentTarget instanceof HTMLElement)
       event.currentTarget.focus({ preventScroll: true });
+    if (step) {
+      this.showStepEvidence.emit(step);
+      return;
+    }
     this.showPage.emit(page);
   }
 }

@@ -114,6 +114,41 @@ describe('Captura con revisión local', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it('keeps unlisted headers pending after choosing a student and resets review on a new copy', async () => {
+    const { fixture, root, preparePage, attach, sent } = mount({ kind: 'unique', id: 'a' });
+    const page = {
+      file: jpeg(),
+      identity: { kind: 'unread' as const },
+      masks: [],
+      geometry: { turn: 0, corners: null, contrast: true },
+      pendingNameReview: true,
+    };
+    preparePage.mockResolvedValueOnce(page);
+    await attach(2);
+    const final = root.querySelector<HTMLInputElement>('[data-testid=privacy-review]')!;
+    expect(root.querySelector<HTMLInputElement>('#capture-student')!.value).toBe('Prueba Local');
+    expect(final.disabled).toBe(true);
+    expect(
+      root.querySelector('app-booklet-privacy .privacy__page [role="status"]')?.textContent,
+    ).toContain('Posible nombre');
+    const confirm = () => root.querySelector<HTMLInputElement>('.privacy__header-check input')!;
+    confirm().click();
+    fixture.detectChanges();
+    expect(final.disabled).toBe(false);
+    final.click();
+    fixture.detectChanges();
+    expect(final.checked).toBe(true);
+    vi.spyOn(PageReviewComponent.prototype, 'review').mockResolvedValue({ ...page, file: jpeg() });
+    root.querySelector<HTMLButtonElement>('[aria-label="Ocultar dato en hoja 1"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    root.querySelector<HTMLImageElement>('.privacy__header img')!.dispatchEvent(new Event('load'));
+    fixture.detectChanges();
+    expect(confirm().checked).toBe(false);
+    expect(final.checked).toBe(false);
+    expect(final.disabled).toBe(true);
+    expect(sent).not.toHaveBeenCalled();
+  });
   it('permite ocultar un dato desde la revisión y exige confirmar de nuevo incluso al cancelar', async () => {
     const { root, fixture, attach, footer } = mount({ kind: 'unique', id: 'a' });
     const review = vi.spyOn(PageReviewComponent.prototype, 'review').mockResolvedValue(null);

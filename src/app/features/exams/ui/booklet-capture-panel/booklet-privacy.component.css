@@ -36,6 +36,7 @@
   height: auto;
 }
 .privacy__page-number,
+.privacy__header-check,
 .privacy__confirm {
   display: flex;
   align-items: center;
@@ -61,6 +62,10 @@
   color: var(--burgundy-pro);
   font-weight: 600;
 }
+.privacy__header-check {
+  min-height: var(--touch-min);
+}
+.privacy__header-check input,
 .privacy__confirm input {
   flex: none;
   width: 1.2rem;

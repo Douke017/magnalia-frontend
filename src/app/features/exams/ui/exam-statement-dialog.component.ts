@@ -12,6 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { StepRegion } from '../data-access/exams-contract.types';
+import { projectStepRegion } from './step-region';
 
 @Component({
   selector: 'app-exam-statement-dialog',
@@ -24,6 +26,8 @@ export class ExamStatementDialogComponent {
   readonly isPdf = input.required<boolean>();
   readonly sheet = input<number>();
   readonly step = input<number>();
+  readonly region = input<StepRegion | null>(null);
+  readonly uncertain = input(false);
   readonly error = input<string | null>(null);
   readonly retry = output<void>();
   readonly dismissed = output<void>();
@@ -35,6 +39,29 @@ export class ExamStatementDialogComponent {
         : 'Enunciado original',
   );
   protected readonly zoom = signal(100);
+  protected readonly quarterTurns = signal(0);
+  protected readonly showFullSheet = signal(false);
+  protected readonly naturalSize = signal<{ readonly width: number; readonly height: number } | null>(
+    null,
+  );
+  protected readonly projectedRegion = computed(() =>
+    projectStepRegion(this.region(), this.quarterTurns()),
+  );
+  protected readonly sideways = computed(() => this.quarterTurns() % 2 === 1);
+  protected readonly stageAspectRatio = computed(() => {
+    if (!this.sideways()) return null;
+    const size = this.naturalSize() ?? { width: 3, height: 4 };
+    return `${size.height} / ${size.width}`;
+  });
+  protected readonly sidewaysWidthPct = computed(() => {
+    const size = this.naturalSize() ?? { width: 3, height: 4 };
+    return (size.width / size.height) * 100;
+  });
+  protected readonly sidewaysHeightPct = computed(() => {
+    const size = this.naturalSize() ?? { width: 3, height: 4 };
+    return (size.height / size.width) * 100;
+  });
+  protected readonly rotationDegrees = computed(() => this.quarterTurns() * 90);
   protected readonly page = signal(1);
   protected readonly count = signal(0);
   protected readonly loading = signal(false);
@@ -119,6 +146,28 @@ export class ExamStatementDialogComponent {
       if (!this.destroy.destroyed) this.failed.set(true);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected rotateSheet(): void {
+    this.quarterTurns.update((turns) => (turns + 1) % 4);
+  }
+
+  protected toggleRegionMode(): void {
+    this.showFullSheet.update((full) => !full);
+  }
+
+  protected onImageLoad(event: Event): void {
+    const target = event.currentTarget;
+    if (
+      target instanceof HTMLImageElement &&
+      target.naturalWidth > 0 &&
+      target.naturalHeight > 0
+    ) {
+      this.naturalSize.set({
+        width: target.naturalWidth,
+        height: target.naturalHeight,
+      });
     }
   }
 

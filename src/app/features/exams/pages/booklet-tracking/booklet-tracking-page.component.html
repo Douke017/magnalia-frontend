@@ -63,17 +63,20 @@
   } @else {
     @let booklet = state.booklet;
     @if (photo(); as current) {
+      @let evidenceStep = activeEvidenceStep();
       <app-exam-statement-dialog
         [url]="current.url ?? ''"
         [sheet]="current.number"
-        [step]="originalObservation()?.paso"
+        [step]="evidenceStep?.paso ?? originalObservation()?.paso"
+        [region]="evidenceStep?.region ?? null"
+        [uncertain]="evidenceStep?.lectura === 'DUDOSA'"
         [isPdf]="false"
         [error]="current.errorMessage"
         (retry)="store.viewPage(current.number)"
         (dismissed)="closePhoto()"
       >
-        @if (originalObservationStep(); as step) {
-          <button type="button" class="section-up view-step" (click)="focusStep(step)">
+        @if (evidenceStep && activeTab() !== 'transcripcion') {
+          <button type="button" class="section-up view-step" (click)="focusStep(evidenceStep)">
             Ver transcripción →
           </button>
         }
@@ -354,6 +357,7 @@
                 [pageNumbers]="pageNumbers()"
                 (showPage)="selectPage($event)"
                 (showStep)="focusStep($event)"
+                (showStepEvidence)="openStepEvidence($event)"
                 (openReading)="openReading()"
               />
             </div>
@@ -398,6 +402,7 @@
                 [steps]="booklet.transcripcion"
                 [canEdit]="canCorrect(booklet)"
                 (editStep)="editStep($event, booklet)"
+                (viewStep)="openStepEvidence($event)"
                 [activePage]="activePage()"
                 (selectPage)="selectPage($event)"
               />

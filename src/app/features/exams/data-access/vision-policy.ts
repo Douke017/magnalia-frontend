@@ -13,6 +13,7 @@ export interface VisionDecision {
   identity: PageIdentity;
   masks: Mask[];
   nameRegions: Mask[];
+  possibleNameRegions: Mask[];
   suggestions: Mask[];
   review: boolean;
 }
@@ -37,6 +38,21 @@ function readingKey(line: Reading, minimum = MIN_NAME_SCORE): string[] | null {
     line.text.replace(/^\s*(?:nombres?|apellidos?|alumn[oa]|estudiante)\s*:\s*/iu, ''),
   );
 }
+
+// Lower confidence is enough to ask for review, never to enroll or mask.
+function needsNameReview(line: Reading): boolean {
+  if (line.region.top > 0.12) return false;
+  const text = line.text.normalize('NFC').replace(/(\p{L})['’-](?=\p{L})/gu, '$1');
+  if (!/^[\p{L}\p{M}\s.,]+$/u.test(text)) return false;
+  const words = readingKey({ ...line, text }, 70);
+  if (!words || words.length > 6) return false;
+  const names = words.filter(
+    (word, index) =>
+      index === 0 || index === words.length - 1 || !['DE', 'DEL', 'LA'].includes(word),
+  );
+  return names.length >= 2 && names.length <= 4 && names.every(isPossibleGivenName);
+}
+
 function oneEdit(a: string, b: string): boolean {
   if (a.length > b.length) return oneEdit(b, a);
   if (a.length < 3 || b.length - a.length > 1) return false;
@@ -204,6 +220,7 @@ export function decideVision(
   else if (identity.kind === 'unique' && !candidates.has(identity.id))
     identity = { kind: 'unread' };
   const nameRegions: Mask[] = [];
+  const possibleNameRegions: Mask[] = [];
   const masks: Mask[] = [],
     suggestions: Mask[] = [];
   for (const line of evidence) {
@@ -215,20 +232,34 @@ export function decideVision(
     if (!flagged && !plausibleName && !fullName) continue;
     const bounded = r.right - r.left <= 0.9 && r.bottom - r.top <= 0.085;
     const target = line.inkBand ?? (rows.includes(line) ? r : undefined);
+    let suggestion: Mask = r;
     if (fullName) nameRegions.push(target ?? r);
+    // A plausible unlisted name warrants review, never automatic erasure.
+    else if (bounded && needsNameReview(line)) {
+      suggestion = target ?? r;
+      possibleNameRegions.push(suggestion);
+    }
     if (
       target &&
       bounded &&
       (fullName || (flagged && rows.includes(line) && isolatedField(line)))
     ) {
       if (hasExposedName([target], masks)) masks.push(target);
-    } else if (!suggestions.some((m) => covers(m, r))) suggestions.push(r);
+    } else if (hasExposedName([suggestion], suggestions)) {
+      // The row reader and detector can find the same line in either order.
+      // Remove only fully covered shapes, including every strip of a contour.
+      for (let i = suggestions.length - 1; i >= 0; i--) {
+        if (!hasExposedName([suggestions[i]], [suggestion])) suggestions.splice(i, 1);
+      }
+      suggestions.push(suggestion);
+    }
   }
   const uncovered = suggestions.filter((s) => hasExposedName([s], masks));
   return {
     identity,
     masks,
     nameRegions,
+    possibleNameRegions,
     suggestions: uncovered,
     review: !!uncovered.length || !masks.length || identity.kind !== 'unique',
   };

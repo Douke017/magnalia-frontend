@@ -22,7 +22,7 @@ export function fragmentRanges(source: string, glyphs: readonly string[]): Fragm
   // Mask text and column descriptors that MathML does not emit as math glyphs.
   // Spaces keep the absolute UTF-16 offsets of every editable symbol.
   const structural =
-    /\\(?:operatorname|text|textrm|textnormal)\s*\{(?:[^{}\\]|\\.|\{[^{}]*\})*\}|\\(?:begin|end)\{cases\}|\\begin\{array\}\{[lcr|]+\}|\\end\{array\}|\\hline\b|\\\\|&/gu;
+    /\\(?:operatorname|text|textrm|textnormal)\s*\{(?:[^{}\\]|\\.|\{[^{}]*\})*\}|\\(?:begin|end)\{(?:cases|matrix|smallmatrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|aligned|gathered)\}|\\begin\{array\}\s*\{[lcr|\s]+\}|\\end\{array\}|\\(?:left|right|middle)\s*\.|\\hline\b|\\\\|&/gu;
   const mathOnly = source.replace(structural, (part: string) => ' '.repeat(part.length));
   const tokens =
     /\\textcircled\s*\{\s*\d+\s*\}|\\mathbb\s*\{\s*[RNZQC]\s*\}|\\[a-zA-Z]+|\\.|lim(?: sup| inf)?|sin|cos|tan|log|ln|exp|max|min|\d+(?:[.,]\d+)?|[^\s{}^_$]/gu;
@@ -38,7 +38,8 @@ export function fragmentRanges(source: string, glyphs: readonly string[]): Fragm
         label = number === 0 ? '⓪' : String.fromCodePoint(0x245f + number);
       } else if (cmd.startsWith('mathbb') && cmd.includes('{')) {
         label = doubleStruck[cmd.slice(cmd.indexOf('{') + 1, -1).trim()];
-      } else if (/^[{}%$#_|\[\]]$/u.test(cmd)) label = cmd;
+      } else if (cmd === '|') label = '‖';
+      else if (/^[{}%$#_|\[\]]$/u.test(cmd)) label = cmd;
       else if (Object.hasOwn(symbols, cmd)) label = symbols[cmd];
       else if (
         /^(?:[dt]?frac|sqrt|left|right|middle|underline|boxed|mathrm|mathbf|mathit|mathcal|mathsf|displaystyle|limits|,|;|!|quad|qquad|\(|\)|\[|\])$/u.test(

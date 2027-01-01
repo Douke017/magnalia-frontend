@@ -129,7 +129,7 @@
               <button
                 type="button"
                 class="section-nav__button"
-                (click)="openPage(evidence.pagina, $event)"
+                (click)="openPage(evidence.pagina, $event, row.step)"
                 [attr.aria-label]="
                   'Ver página original · ' +
                   row.title +

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
 import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
+import { isReliableStepRegion } from '../step-region';
 import type { TranscribedStep } from '../../data-access/exams-contract.types';
 import {
   compareExerciseLabels,
@@ -56,8 +57,11 @@ export class TranscriptionPanelComponent {
   readonly steps = input.required<readonly TranscribedStep[]>();
   readonly activePage = input<number | null>(null);
   readonly editStep = output<TranscribedStep>();
+  readonly viewStep = output<TranscribedStep>();
   readonly canEdit = input(false);
   readonly selectPage = output<number>();
+
+  protected readonly hasRegion = isReliableStepRegion;
 
   protected stepId(step: TranscribedStep): string {
     return `${exerciseId(step.ejercicio)}-pagina-${step.pagina}-paso-${step.paso}`;

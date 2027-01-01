@@ -16,6 +16,11 @@ import { LocalVisionService } from './local-vision.service';
 import { decidePage, hasExposedName, repeatedNameBand } from './vision-policy';
 import type { PhotoWarning } from './vision-regions';
 
+function rethrowCancellation(signal: AbortSignal, error: unknown): void {
+  signal.throwIfAborted();
+  if (error instanceof DOMException && error.name === 'AbortError') throw error;
+}
+
 interface HeaderCheck {
   studentHints: string[];
   mask?: Mask;
@@ -36,6 +41,15 @@ function sameHeaderRow(zone: Mask, header: Mask): boolean {
   );
 }
 
+// A word contour can miss a separated surname. Keep the full detection in
+// both the editor and the privacy check instead of stacking two buttons.
+function preservesNameWidth(header: Mask, names: readonly Mask[]): boolean {
+  return names.every(
+    (zone) =>
+      !sameHeaderRow(zone, header) || (header.left <= zone.left && header.right >= zone.right),
+  );
+}
+
 export interface PageSettings {
   readonly studentHints?: readonly string[];
   readonly corroboratingHint?: string;
@@ -44,6 +58,7 @@ export interface PageSettings {
   readonly review?: boolean;
   readonly suggestions?: readonly Mask[];
   readonly nameRegions?: readonly Mask[];
+  readonly possibleNameRegions?: readonly Mask[];
   readonly reader?: 'lines' | 'detector' | 'fallback';
   readonly geometry: Geometry;
   readonly masks: readonly Mask[];
@@ -51,6 +66,7 @@ export interface PageSettings {
 }
 export interface ProtectedPage extends PageSettings {
   readonly exposedName?: boolean;
+  readonly pendingNameReview?: boolean;
   readonly file: File;
 }
 
@@ -249,17 +265,28 @@ export class ImagePreprocessingService {
               ? repeatedNameBand(first.lines, extra.lines, roster, previousStudentId)
               : undefined;
           const mask = header.mask ?? repeated?.inkBand;
-          const proposal = header.suggestion;
-          const suggestions =
-            proposal && !decision.masks.length
-              ? [proposal, ...decision.suggestions.filter((zone) => !sameHeaderRow(zone, proposal))]
-              : decision.suggestions;
+          const proposal =
+            !decision.masks.length &&
+            header.suggestion &&
+            preservesNameWidth(header.suggestion, decision.possibleNameRegions)
+              ? header.suggestion
+              : undefined;
+          // Review the same shape the editor can actually apply.
+          const reviewZone = (zone: Mask) => {
+            if (proposal && sameHeaderRow(zone, proposal)) return proposal;
+            if (zone === repeated?.region && repeated.inkBand) return repeated.inkBand;
+            return zone;
+          };
+          const suggestions = proposal
+            ? [proposal, ...decision.suggestions.filter((zone) => !sameHeaderRow(zone, proposal))]
+            : decision.suggestions;
           return {
             geometry,
             ...decision,
             suggestions: suggestions.map((zone) =>
               zone === repeated?.region && repeated.inkBand ? repeated.inkBand : zone,
             ),
+            possibleNameRegions: decision.possibleNameRegions.map(reviewZone),
             studentHints,
             uncertainHeader: header.uncertainHeader,
             corroboratingHint: header.corroboratingHint,
@@ -267,12 +294,12 @@ export class ImagePreprocessingService {
             warning: first.warning,
             reader: 'detector',
           };
-        } catch {
-          signal.throwIfAborted();
+        } catch (error) {
+          rethrowCancellation(signal, error);
           return { geometry, ...initial, warning: first.warning, review: true, reader: 'lines' };
         }
-      } catch {
-        signal.throwIfAborted();
+      } catch (error) {
+        rethrowCancellation(signal, error);
         // Unsupported runtime or damaged assets. Keep the existing on-device reader available.
       }
     }
@@ -336,8 +363,8 @@ export class ImagePreprocessingService {
         suggestion,
         uncertainHeader: !studentHints.length && review ? true : undefined,
       };
-    } catch {
-      signal.throwIfAborted();
+    } catch (error) {
+      rethrowCancellation(signal, error);
       // Optional lookup must preserve the detector's existing privacy decision.
       return { studentHints: [] };
     }
@@ -368,6 +395,7 @@ export class ImagePreprocessingService {
     return {
       ...settings,
       exposedName: hasExposedName(settings.nameRegions ?? [], settings.masks),
+      pendingNameReview: hasExposedName(settings.possibleNameRegions ?? [], settings.masks),
       file: new File([result.blob], `pagina-${index}.jpg`, { type: 'image/jpeg', lastModified: 0 }),
     };
   }

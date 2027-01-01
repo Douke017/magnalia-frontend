@@ -42,6 +42,20 @@
             </p>
           } @else if (page.headerState === 'failed') {
             <p class="error" role="alert">No se ve la copia. Vuelve a fotografiar esta hoja.</p>
+          } @else if (page.prepared?.pendingNameReview) {
+            <p class="error" role="status">
+              Posible nombre en la parte superior. Si es un dato personal, usa «Ocultar dato».
+            </p>
+            <label class="privacy__header-check">
+              <input
+                #headerCheck
+                type="checkbox"
+                [disabled]="busy() || page.headerState !== 'loaded'"
+                [checked]="!!page.headerReviewed"
+                (change)="headerReview.emit({ key: page.key, reviewed: headerCheck.checked })"
+              />
+              Verifiqué que el encabezado de la hoja {{ idx + 1 }} no contiene datos personales.
+            </label>
           } @else if (page.prepared?.studentHints?.length && !page.prepared?.masks?.length) {
             <p class="error" role="status">
               Detectamos un posible nombre sin ocultar. Si aparece en la copia, usa «Ocultar dato» o

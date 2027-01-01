@@ -15,20 +15,72 @@
   </header>
   <fieldset [disabled]="saving()">
     @if (current) {
-      <button type="button" class="sheet" [attr.aria-expanded]="expand()" (click)="toggleSheet()">
-        {{ expand() ? 'Ocultar hoja' : 'Ver hoja ' + current.pagina }} {{ expand() ? '−' : '+' }}
-      </button>
+      @if (current.corregido) {
+        <div class="original-reading" data-testid="editor-original-reading">
+          <small>Lectura original:</small>
+          @if (current.latexOriginal) {
+            <app-math-expression [expression]="current.latexOriginal" />
+          } @else {
+            <span>Sin transcripción inicial (lectura dudosa)</span>
+          }
+        </div>
+      }
+      <div class="sheet-controls">
+        <button type="button" class="sheet" [attr.aria-expanded]="expand()" (click)="toggleSheet()">
+          {{ expand() ? 'Ocultar hoja' : 'Ver hoja ' + current.pagina }} {{ expand() ? '−' : '+' }}
+        </button>
+        @if (expand() && preview()?.type === 'ready') {
+          <button
+            type="button"
+            class="sheet-rotate"
+            data-testid="btn-editor-rotate-sheet"
+            (click)="rotateSheet()"
+          >
+            Girar 90°
+          </button>
+        }
+      </div>
       @if (expand()) {
         @let page = preview();
         @if (page?.type === 'ready') {
           <div class="photo">
             <button
               type="button"
-              (click)="zoom.set(!zoom())"
               [class.zoom]="zoom()"
               [attr.aria-label]="zoom() ? 'Reducir hoja' : 'Ampliar hoja'"
+              (click)="zoom.set(!zoom())"
             >
-              <img [src]="page.url" [alt]="'Hoja ' + current.pagina" />
+              <span
+                class="editor-sheet-stage"
+                [class.editor-sheet-stage--sideways]="sideways()"
+                [style.aspect-ratio]="stageAspectRatio()"
+              >
+                <img
+                  [src]="page.url"
+                  [alt]="'Hoja ' + current.pagina"
+                  [style.width.%]="sideways() ? sidewaysWidthPct() : 100"
+                  [style.height.%]="sideways() ? sidewaysHeightPct() : null"
+                  [style.transform]="
+                    sideways()
+                      ? 'translate(-50%, -50%) rotate(' + rotationDegrees() + 'deg)'
+                      : rotationDegrees()
+                        ? 'rotate(' + rotationDegrees() + 'deg)'
+                        : null
+                  "
+                  (load)="onImageLoad($event)"
+                />
+                @if (projectedRegion(); as box) {
+                  <span
+                    aria-hidden="true"
+                    data-testid="editor-step-region"
+                    class="editor-sheet-region"
+                    [style.left.%]="box.leftPct"
+                    [style.top.%]="box.topPct"
+                    [style.width.%]="box.widthPct"
+                    [style.height.%]="box.heightPct"
+                  ></span>
+                }
+              </span>
             </button>
           </div>
         } @else if (page?.type === 'error') {

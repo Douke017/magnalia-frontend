@@ -74,6 +74,20 @@ button:disabled {
   text-align: left;
   padding: 0;
 }
+.sheet-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.original-reading {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 0.86rem;
+}
 .photo {
   max-height: 36dvh;
   overflow: auto;
@@ -85,6 +99,25 @@ button:disabled {
 }
 .photo button.zoom {
   width: 220%;
+}
+.editor-sheet-stage {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.editor-sheet-stage--sideways img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.editor-sheet-region {
+  position: absolute;
+  box-sizing: border-box;
+  outline: 2px solid var(--burgundy-pro);
+  outline-offset: 3px;
+  border-radius: 5px;
+  background: rgba(128, 24, 56, 0.12);
+  pointer-events: none;
 }
 img {
   width: 100%;

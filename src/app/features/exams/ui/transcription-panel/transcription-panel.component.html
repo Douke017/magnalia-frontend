@@ -106,15 +106,44 @@
         } @else {
           <app-math-expression [expression]="step.latex" />
         }
-        @if (step.pasoId && canEdit()) {
-          <button
-            type="button"
-            class="edit-step"
-            [attr.aria-label]="'Editar ' + step.ejercicio + ' · Paso ' + step.paso"
-            (click)="editStep.emit(step)"
-          >
-            {{ step.latex ? 'Editar' : 'Añadir expresión' }}
-          </button>
+        @if (step.corregido && step.latexOriginal !== undefined) {
+          <details class="original-reading" data-testid="step-original-reading">
+            <summary>Lectura original</summary>
+            @if (step.latexOriginal) {
+              <app-math-expression [expression]="step.latexOriginal" />
+            } @else {
+              <span>Sin transcripción inicial (lectura dudosa)</span>
+            }
+          </details>
+        }
+        @if (step.pasoId || hasRegion(step.region)) {
+          <div class="step-actions">
+            <button
+              type="button"
+              class="view-step-region"
+              [attr.aria-label]="
+                (hasRegion(step.region) ? 'Ver región en hoja ' : 'Ver hoja ') +
+                step.pagina +
+                ' · ' +
+                step.ejercicio +
+                ' · Paso ' +
+                step.paso
+              "
+              (click)="viewStep.emit(step)"
+            >
+              {{ hasRegion(step.region) ? 'Ver región' : 'Ver hoja' }}
+            </button>
+            @if (step.pasoId && canEdit()) {
+              <button
+                type="button"
+                class="edit-step"
+                [attr.aria-label]="'Editar ' + step.ejercicio + ' · Paso ' + step.paso"
+                (click)="editStep.emit(step)"
+              >
+                {{ step.latex ? 'Editar' : 'Añadir expresión' }}
+              </button>
+            }
+          </div>
         }
       </li>
     }

@@ -347,6 +347,13 @@ export type PaginaRecibida = {
     tipo: 'image/jpeg' | 'image/png';
 };
 
+export type RegionPaso = {
+    x: number;
+    y: number;
+    ancho: number;
+    alto: number;
+};
+
 export type PasoTranscrito = {
     /**
      * Presente solo si se admite corrección docente.
@@ -354,6 +361,14 @@ export type PasoTranscrito = {
     pasoId?: string;
     ejercicioId?: string | null;
     corregido?: boolean;
+    /**
+     * Lectura inicial del modelo cuando el paso fue corregido por el docente.
+     */
+    latexOriginal?: string | null;
+    /**
+     * Recuadro normalizado 0..1000 (x, y, ancho, alto) sobre la copia protegida.
+     */
+    region?: RegionPaso | null;
     ejercicio: string;
     pagina: number;
     paso: number;

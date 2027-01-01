@@ -121,6 +121,97 @@ describe('Disponibilidad del lector del dispositivo', () => {
     expect(stop).toHaveBeenCalledOnce();
     expect(service.state()).toBe('idle');
   });
+  it('requires review for an unlisted header without treating a title or formula as an identity', async () => {
+    const processor = TestBed.inject(ImagePreprocessingService);
+    const controller = new AbortController();
+    const geometry = { turn: 0, corners: null, contrast: true };
+    const image = { blob: new Blob(['copy'], { type: 'image/jpeg' }), width: 800, height: 1000 };
+    vi.spyOn(processor, 'process').mockResolvedValue(image);
+    const decide = (text: string) => decidePage([{ ...line, text }], [], roster);
+    const decision = decide('Bruno Salazar');
+    expect(decision).toMatchObject({
+      identity: { kind: 'unread' },
+      masks: [],
+      suggestions: [region],
+    });
+    const protect = (masks: (typeof region)[]) =>
+      processor.protect(image, { ...decision, geometry, masks }, 1, controller.signal);
+    expect(await protect([])).toMatchObject({ exposedName: false, pendingNameReview: true });
+    expect(await protect([{ ...region, right: 0.2 }])).toMatchObject({ pendingNameReview: true });
+    expect(await protect([region])).toMatchObject({ pendingNameReview: false });
+    for (const text of [
+      'Cálculo Diferencial',
+      'Hallar dominio',
+      'Bruno Salazar + x',
+      'Bruno Salazar²',
+    ]) {
+      const page = await processor.protect(
+        image,
+        { ...decide(text), geometry },
+        1,
+        controller.signal,
+      );
+      expect(page.masks).toEqual([]);
+      expect(page).toMatchObject({ pendingNameReview: false });
+    }
+  });
+  it.each([
+    ['Bruno Salazar.', 94],
+    ['Bruno Salazar', 70],
+    ['Bruno Salazar', 79],
+    ['María del Carmen', 95],
+    ['María de la Cruz.', 73],
+    ['Ana María de la Cruz Pérez', 76],
+    ['Salazar, Bruno', 78],
+    ['Ana-María Pérez', 74],
+    ['María O’Connor', 71],
+  ] as const)('requests review only for %s at score %d', (text, confidence) => {
+    const result = decidePage([], [{ ...line, text, confidence }], roster);
+    expect(result).toMatchObject({
+      possibleNameRegions: [region],
+      masks: [],
+      nameRegions: [],
+      identity: { kind: 'unread' },
+    });
+    expect(result.studentHints).toBeUndefined();
+  });
+  it('does not treat connectors, operators or a weak reading as sufficient names', () => {
+    for (const [text, confidence] of [
+      ['Bruno Salazar', 69],
+      ['María de la', 95],
+      ['de la Cruz', 95],
+      ['Bruno - Salazar', 95],
+      ['Bruno Salazar + x', 95],
+      ['Hallar el límite', 95],
+      ['María del Carmen²', 95],
+    ] as const) {
+      expect(decidePage([{ ...line, text, confidence }], [], roster).possibleNameRegions).toEqual(
+        [],
+      );
+    }
+    expect(decidePage([{ ...line, text: 'Sol Díaz', confidence: 79 }], [], roster)).toMatchObject({
+      masks: [],
+      identity: { kind: 'unread' },
+      possibleNameRegions: [region],
+    });
+  });
+
+  it('keeps one actionable suggestion for nested readings, without covering adjacent text', () => {
+    const text = 'Bruno Salazar';
+    const row = { ...line, text };
+    const inkBand = { ...region, top: 0.028, bottom: 0.063 };
+    const detector = { ...row, region: { ...region, top: 0.02, bottom: 0.08 }, inkBand };
+    const other = { ...row, region: { ...region, top: 0.09, bottom: 0.12 } };
+    for (const decision of [
+      decidePage([row], [detector, other], roster),
+      decidePage([detector], [row, other], roster),
+    ]) {
+      expect(decision.suggestions).toEqual([inkBand, other.region]);
+      expect(decision.masks).toEqual([]);
+      expect(hasExposedName(decision.possibleNameRegions, [inkBand])).toBe(true);
+      expect(hasExposedName(decision.possibleNameRegions, decision.suggestions)).toBe(false);
+    }
+  });
   it('interrumpe una lectura colgada y evita repetir la espera por cada hoja', async () => {
     vi.useFakeTimers();
     const stop = vi.fn();

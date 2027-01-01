@@ -1631,4 +1631,126 @@ describe('BookletTrackingPageComponent', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
     }
   });
+
+  it('highlights localized step regions across 90-degree rotation and zoom and sends lectura-only edits for selective revalidation', () => {
+    const fixture = mount({
+      ...READY_DETAIL,
+      puedeCorregir: true,
+      hojasCompletas: true,
+      transcripcion: [
+        {
+          pasoId: 'step-1a',
+          ejercicioId: 'item-3a',
+          ejercicio: '3a',
+          pagina: 1,
+          paso: 1,
+          latex: null,
+          lectura: 'DUDOSA',
+          region: { x: 100, y: 200, ancho: 500, alto: 150 },
+        },
+        {
+          pasoId: 'step-3b',
+          ejercicioId: 'item-3b',
+          ejercicio: '3b',
+          pagina: 1,
+          paso: 1,
+          latex: 'y=7',
+          lectura: 'LEGIBLE',
+        },
+      ],
+      valoracionPorResultado: {
+        referenciaVersion: EXAM.referenciaVersion!,
+        cuadernilloVersion: 1,
+        puntajeMaximo: 2.8,
+        subtotal: { puntos: 1.4, puntajeMaximo: 1.4 },
+        items: [
+          {
+            ejercicioId: 'item-3a',
+            ejercicio: '3a',
+            estado: 'PENDIENTE',
+            motivo: 'Lectura dudosa en el paso citado.',
+            resultadoEsperado: 'x=4',
+            resultadoLeido: null,
+            puntajeMaximo: 1.4,
+            puntos: null,
+            evidencia: { pagina: 1, paso: 1, ejercicio: '3a' },
+          },
+          {
+            ejercicioId: 'item-3b',
+            ejercicio: '3b',
+            estado: 'CORRECTO',
+            motivo: 'Rama de control verificada.',
+            resultadoEsperado: 'y=7',
+            resultadoLeido: 'y=7',
+            puntajeMaximo: 1.4,
+            puntos: 1.4,
+            evidencia: { pagina: 1, paso: 1, ejercicio: '3b' },
+          },
+        ],
+      },
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#tab-booklet-transcripcion')!.click();
+    fixture.detectChanges();
+
+    const regionButtons = page.querySelectorAll<HTMLButtonElement>('.view-step-region');
+    regionButtons[0].click();
+    httpTesting
+      .expectOne(BOOKLET_URL + '/paginas/1')
+      .flush(new Blob(['png'], { type: 'image/png' }));
+    fixture.detectChanges();
+
+    const viewer = page.querySelector<HTMLElement>('[data-testid="viewer-photo"]')!;
+    const highlight = viewer.querySelector<HTMLElement>('[data-testid="step-region-highlight"]')!;
+    expect(highlight.style.left).toBe('10%');
+    expect(highlight.style.top).toBe('20%');
+    expect(highlight.style.width).toBe('50%');
+    expect(highlight.style.height).toBe('15%');
+    expect(viewer.textContent).toContain('Lectura dudosa: verifica el trazo manuscrito original.');
+
+    viewer.querySelector<HTMLButtonElement>('[data-testid="btn-rotate-sheet"]')!.click();
+    viewer.querySelector<HTMLButtonElement>('button[aria-label="Ampliar"]')!.click();
+    fixture.detectChanges();
+
+    expect(highlight.getAttribute('data-rotation')).toBe('90');
+    expect(highlight.style.left).toBe('65%');
+    expect(highlight.style.top).toBe('10%');
+    expect(highlight.style.width).toBe('15%');
+    expect(highlight.style.height).toBe('50%');
+    expect(viewer.querySelector<HTMLElement>('.sheet-stage')?.style.width).toBe('150%');
+
+    viewer.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
+    fixture.detectChanges();
+
+    regionButtons[1].click();
+    fixture.detectChanges();
+    const fullSheetViewer = page.querySelector<HTMLElement>('[data-testid="viewer-photo"]')!;
+    expect(fullSheetViewer.querySelector('[data-testid="step-region-highlight"]')).toBeNull();
+    expect(
+      fullSheetViewer.querySelector('[data-testid="step-region-status"]')?.textContent,
+    ).toContain('Sin región delimitada con certeza');
+    fullSheetViewer.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
+    fixture.detectChanges();
+
+    page.querySelector<HTMLButtonElement>('.edit-step')!.click();
+    fixture.detectChanges();
+    const editor = page.querySelector('app-reading-editor')!;
+    const textarea = editor.querySelector<HTMLTextAreaElement>('textarea')!;
+    textarea.value = 'x=4';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    editor.querySelector<HTMLButtonElement>('.save')!.click();
+    const req = httpTesting.expectOne(BOOKLET_URL + '/correcciones');
+    expect(req.request.body).toEqual({
+      actualizadoEnBase: READY_DETAIL.actualizadoEn,
+      lectura: { pasoId: 'step-1a', latex: 'x=4' },
+    });
+    req.flush(
+      { id: BOOKLET_ID, estado: 'COMPARANDO', actualizadoEn: '2026-12-09T11:05:00Z' },
+      { status: 202, statusText: 'Accepted' },
+    );
+    httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
+    fixture.detectChanges();
+  });
 });

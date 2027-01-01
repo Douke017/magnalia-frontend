@@ -74,6 +74,7 @@ export class PageReviewComponent {
   private geometry: Geometry = { turn: 0, corners: null, contrast: true };
   private identity: PageIdentity = { kind: 'unread' };
   private nameRegions: readonly Mask[] = [];
+  private possibleNameRegions: readonly Mask[] = [];
   private notes: Pick<
     PageSettings,
     'reader' | 'warning' | 'review' | 'studentHints' | 'corroboratingHint' | 'uncertainHeader'
@@ -145,6 +146,7 @@ export class PageReviewComponent {
     this.boxes.set(masks);
     this.identity = identity;
     this.nameRegions = settings.nameRegions ?? [];
+    this.possibleNameRegions = settings.possibleNameRegions ?? [];
     this.suggestions.set(suggestions ?? []);
   }
 
@@ -193,6 +195,7 @@ export class PageReviewComponent {
         this.savedCropByTurn = rotateMask(this.savedCropByTurn);
         this.boxes.update((boxes) => boxes.map(rotateMask));
         this.nameRegions = this.nameRegions.map(rotateMask);
+        this.possibleNameRegions = this.possibleNameRegions.map(rotateMask);
         this.suggestions.update((boxes) => boxes.map(rotateMask));
       }
       this.image = image;
@@ -392,6 +395,7 @@ export class PageReviewComponent {
       ...this.notes,
       suggestions: this.suggestions(),
       nameRegions: this.nameRegions,
+      possibleNameRegions: this.possibleNameRegions,
       geometry: this.geometry,
       identity: this.identity,
       masks: this.boxes(),
@@ -443,6 +447,7 @@ export class PageReviewComponent {
     this.boxes.set([]);
     this.notes = {};
     this.nameRegions = [];
+    this.possibleNameRegions = [];
     this.suggestions.set([]);
     this.dialog()?.nativeElement.close?.();
     job.resolve(result);

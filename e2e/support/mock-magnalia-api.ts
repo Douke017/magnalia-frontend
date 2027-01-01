@@ -119,6 +119,7 @@ export class MockMagnaliaApi {
   private nextRosterErrors: ErrorFilaNomina[] | null = null;
   private holdNextExamInProcessing = false;
   deleteBookletRequestsCount = 0;
+  lastReadingCorrectionPayload: CorreccionLectura | null = null;
 
   setAuthenticated(value: boolean): void {
     this.authenticated = value;
@@ -159,6 +160,219 @@ export class MockMagnaliaApi {
       record.roster.push({ id: this.nextId(), nombre: studentName, correo: email });
     }
     return section;
+  }
+
+  seedLinearAlgebraReviewFixture(): {
+    readonly sectionId: string;
+    readonly examId: string;
+    readonly bookletId: string;
+    readonly controlMotivoClosing: string;
+  } {
+    const section = this.seedSection({
+      code: 'MAT-103',
+      name: 'Álgebra Lineal',
+      designation: 'Paralelo 1',
+      elements: ['Sistemas de ecuaciones lineales'],
+      roster: [['Estudiante Ensayo Matriz', 'ensayo.matriz@ucb.edu.bo']],
+    });
+    const record = this.sections.get(section.id)!;
+    const rubric = this.getOrCreateRubric('MAT-103', 'Álgebra Lineal');
+    this.rubricsBySubject.set('MAT-103', {
+      ...rubric,
+      confirmada: true,
+      confirmadaEn: DEFAULT_TIMESTAMP,
+      rubricaHash: 'c'.repeat(64),
+    });
+
+    const examId = this.nextId();
+    const referenceVersion = this.nextReferenceVersion();
+    const ex1aId = this.nextId();
+    const ex1bId = this.nextId();
+    const archivedStep1 =
+      '\\left\\{\\begin{matrix}x-2y=3\\\\-2x+6y=-5\\end{matrix}\\right.\\Rightarrow\\left[\\begin{array}{cc|c}1&-2&3\\\\-2&6&-5\\end{array}\\right]';
+    const archivedStep7 =
+      '\\left[\\begin{array}{cc|c}1&0&4\\\\0&1&1/2\\end{array}\\right]\\Rightarrow\\begin{matrix}x=4\\\\y=\\frac{1}{2}\\end{matrix}';
+
+    const referencia: EjercicioReferencia[] = [
+      {
+        ejercicioId: ex1aId,
+        claveEjercicio: '1a',
+        clavePadre: '1',
+        ejercicio: '1a',
+        pasos: [
+          { numero: 1, latex: archivedStep1 },
+          { numero: 2, latex: archivedStep7 },
+        ],
+        criterioResultado: {
+          resultadoEsperado: archivedStep7,
+          puntajeMaximo: 5,
+        },
+      },
+      {
+        ejercicioId: ex1bId,
+        claveEjercicio: '1b',
+        clavePadre: '1',
+        ejercicio: '1b',
+        pasos: [{ numero: 1, latex: 'y = 7' }],
+        criterioResultado: {
+          resultadoEsperado: 'y = 7',
+          puntajeMaximo: 5,
+        },
+      },
+    ];
+
+    const examSummary: ExamenFase1 = {
+      id: examId,
+      elementoId: record.elements[0]!.id,
+      titulo: 'Parcial Álgebra Lineal',
+      estadoReferencia: 'LISTA',
+      estadoCiclo: 'ABIERTO',
+      puntajeMaximo: 10,
+      actualizadoEn: DEFAULT_TIMESTAMP,
+    };
+    const examDetail: DetalleExamenFase1 = {
+      ...examSummary,
+      referencia,
+      referenciaVersion: referenceVersion,
+      incidencia: [],
+    };
+
+    const bookletId = this.nextId();
+    const controlMotivoClosing = 'Conclusión verificada en rama de control 1b.';
+    const longControlMotivo =
+      'Resolviste con exactitud la segunda rama del sistema aplicando operaciones elementales válidas y conservando la relación $y = 7$ con verificación explícita en las ecuaciones originales sin pérdida de signos ni fracciones intermedias. ' +
+      'Este desarrollo demuestra consistencia algebraica, orden claro entre renglones y cumplimiento íntegro de los criterios confirmados para la asignatura de Álgebra Lineal durante la evaluación parcial. ' +
+      'Mantén la práctica de comprobar cada incógnita obtenida antes de cerrar el recuadro de respuesta final en problemas con múltiples ramas independientes. ' +
+      controlMotivoClosing;
+
+    const bookletSummary: CuadernilloFase1 = {
+      id: bookletId,
+      inscripcionId: record.roster[0]!.id,
+      version: 1,
+      estado: 'LISTO',
+      actualizadoEn: DEFAULT_TIMESTAMP,
+      puedeEliminar: true,
+    };
+    const bookletDetail: DetalleCuadernilloFase1 = {
+      ...bookletSummary,
+      puedeCorregir: true,
+      hojasCompletas: true,
+      paginas: [{ numero: 1, tipo: 'image/png' }],
+      transcripcion: [
+        {
+          pasoId: this.nextId(),
+          ejercicioId: ex1aId,
+          ejercicio: '1a',
+          pagina: 1,
+          paso: 1,
+          latex: archivedStep1,
+          lectura: 'LEGIBLE',
+          region: { x: 100, y: 120, ancho: 780, alto: 160 },
+        },
+        {
+          pasoId: this.nextId(),
+          ejercicioId: ex1aId,
+          ejercicio: '1a',
+          pagina: 1,
+          paso: 2,
+          latex: null,
+          lectura: 'DUDOSA',
+          region: { x: 100, y: 340, ancho: 650, alto: 150 },
+        },
+        {
+          pasoId: this.nextId(),
+          ejercicioId: ex1aId,
+          ejercicio: '1a',
+          pagina: 1,
+          paso: 3,
+          latex: archivedStep7,
+          lectura: 'LEGIBLE',
+          region: { x: 100, y: 530, ancho: 760, alto: 160 },
+        },
+        {
+          pasoId: this.nextId(),
+          ejercicioId: ex1bId,
+          ejercicio: '1b',
+          pagina: 1,
+          paso: 1,
+          latex: 'y = 7',
+          lectura: 'LEGIBLE',
+        },
+      ],
+      observaciones: [
+        {
+          ejercicio: '1a',
+          pagina: 1,
+          paso: 1,
+          categoria: 'PROCEDIMIENTO_POR_REVISAR',
+          detalle: 'Comprueba el signo del primer coeficiente.',
+        },
+        {
+          ejercicio: '1a',
+          pagina: 1,
+          paso: 2,
+          categoria: 'DUDA_DE_LECTURA',
+          detalle: 'No se distingue con certeza el corchete intermedio en la página indicada.',
+        },
+      ],
+      referenciaComparada: {
+        referenciaVersion: referenceVersion,
+        cuadernilloVersion: 1,
+        ejercicios: referencia,
+      },
+      valoracionPorResultado: {
+        referenciaVersion: referenceVersion,
+        cuadernilloVersion: 1,
+        puntajeMaximo: 10,
+        subtotal: { puntos: 5, puntajeMaximo: 5 },
+        items: [
+          {
+            ejercicioId: ex1aId,
+            ejercicio: '1a',
+            estado: 'PENDIENTE',
+            motivo: 'El paso intermedio presenta lectura dudosa y requiere revisión docente.',
+            resultadoEsperado: archivedStep7,
+            resultadoLeido: null,
+            puntajeMaximo: 5,
+            puntos: null,
+            evidencia: { pagina: 1, paso: 2, ejercicio: '1a' },
+          },
+          {
+            ejercicioId: ex1bId,
+            ejercicio: '1b',
+            estado: 'CORRECTO',
+            motivo: longControlMotivo,
+            resultadoEsperado: 'y = 7',
+            resultadoLeido: 'y = 7',
+            puntajeMaximo: 5,
+            puntos: 5,
+            evidencia: { pagina: 1, paso: 1, ejercicio: '1b' },
+          },
+        ],
+      },
+      puntajeEstimado: null,
+      puntajeMaximo: 10,
+      incidencia: [
+        {
+          codigo: 'LECTURA_DUDOSA',
+          mensaje: 'Algunos pasos requieren revisión por lectura dudosa.',
+          reintentable: false,
+        },
+      ],
+      informeDisponible: true,
+    };
+
+    const booklets = new Map<string, BookletRecord>([
+      [bookletId, { summary: bookletSummary, detail: bookletDetail }],
+    ]);
+    record.exams.set(examId, { summary: examSummary, detail: examDetail, booklets });
+
+    return {
+      sectionId: section.id,
+      examId,
+      bookletId,
+      controlMotivoClosing,
+    };
   }
 
   completeExamReference(sectionId: string, examId: string): void {
@@ -862,28 +1076,64 @@ export class MockMagnaliaApi {
 
     if (bookletAction === 'correcciones' && method === 'POST') {
       const payload = request.postDataJSON() as CorreccionLectura;
+      this.lastReadingCorrectionPayload = payload;
       const timestamp = this.nextTimestamp();
+      const targetStep = payload.lectura
+        ? booklet.detail.transcripcion.find((s) => s.pasoId === payload.lectura!.pasoId)
+        : undefined;
       const updatedTranscription = booklet.detail.transcripcion.map((step) =>
         payload.lectura && step.pasoId === payload.lectura.pasoId
-          ? { ...step, latex: payload.lectura.latex, corregido: true }
+          ? {
+              ...step,
+              latexOriginal: step.corregido ? step.latexOriginal : step.latex,
+              latex: payload.lectura.latex,
+              lectura: 'LEGIBLE' as const,
+              corregido: true,
+            }
           : step,
       );
       const currentAssessment = booklet.detail.valoracionPorResultado;
       const updatedItems = currentAssessment
-        ? currentAssessment.items.map((item) =>
-            payload.puntaje && item.ejercicioId === payload.puntaje.ejercicioId
-              ? { ...item, puntos: payload.puntaje.puntos, revisadoPorDocente: true }
-              : item,
-          )
+        ? currentAssessment.items.map((item) => {
+            const revalidated = targetStep?.ejercicioId === item.ejercicioId;
+            const points =
+              payload.puntaje?.ejercicioId === item.ejercicioId
+                ? payload.puntaje.puntos
+                : undefined;
+            if (!revalidated && points === undefined) return item;
+            const reviewed = points !== undefined || item.revisadoPorDocente;
+            return {
+              ...item,
+              estado: revalidated ? ('CORRECTO' as const) : item.estado,
+              puntos: points ?? (reviewed ? item.puntos : item.puntajeMaximo),
+              revisadoPorDocente: reviewed,
+              motivo: reviewed
+                ? 'Puntaje asignado por el docente.'
+                : 'Revalidación selectiva completada sobre la rama editada.',
+              resultadoLeido: reviewed ? null : (payload.lectura?.latex ?? null),
+              evidencia: reviewed ? null : item.evidencia,
+            };
+          })
         : [];
+      const allScored =
+        updatedItems.length > 0 && updatedItems.every((item) => item.puntos !== null);
       const newTotal =
         Math.round(updatedItems.reduce((sum, item) => sum + (item.puntos ?? 0) * 100, 0)) / 100;
+      const remainingDoubtful = updatedTranscription.some((step) => step.lectura === 'DUDOSA');
 
       booklet.detail = {
         ...booklet.detail,
         actualizadoEn: timestamp,
         transcripcion: updatedTranscription,
-        puntajeEstimado: currentAssessment ? newTotal : booklet.detail.puntajeEstimado,
+        observaciones: booklet.detail.observaciones.filter(
+          (observation) =>
+            !targetStep ||
+            observation.ejercicio !== targetStep.ejercicio ||
+            observation.pagina !== targetStep.pagina ||
+            observation.paso !== targetStep.paso,
+        ),
+        incidencia: remainingDoubtful ? booklet.detail.incidencia : [],
+        puntajeEstimado: currentAssessment && allScored ? newTotal : null,
         valoracionPorResultado: currentAssessment
           ? {
               ...currentAssessment,
@@ -895,7 +1145,11 @@ export class MockMagnaliaApi {
             }
           : null,
       };
-      await this.fulfillJson(route, 202, booklet.detail);
+      await this.fulfillJson(route, 202, {
+        ...booklet.summary,
+        actualizadoEn: timestamp,
+        estado: targetStep?.ejercicioId ? 'COMPARANDO' : 'GENERANDO_PDF',
+      });
       return;
     }
 

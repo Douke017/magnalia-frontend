@@ -91,6 +91,7 @@ export class BookletTrackingPageComponent implements OnInit {
   protected readonly selectedTab = signal<BookletTabId | null>(null);
   protected readonly activePage = signal<number | null>(null);
   protected readonly originalObservation = signal<Phase1Observation | null>(null);
+  protected readonly inspectedStep = signal<TranscribedStep | null>(null);
 
   protected readonly originalObservationStep = computed(() => {
     const observation = this.originalObservation();
@@ -104,6 +105,10 @@ export class BookletTrackingPageComponent implements OnInit {
     );
     return steps.length === 1 ? steps[0] : undefined;
   });
+
+  protected readonly activeEvidenceStep = computed(
+    () => this.inspectedStep() ?? this.originalObservationStep(),
+  );
 
   protected readonly compilationFailure = computed(() => {
     const detail = this.store.detail();
@@ -294,6 +299,7 @@ export class BookletTrackingPageComponent implements OnInit {
         this.fragmentReturn.set(null);
         this.statementReturnFocus = null;
         this.originalObservation.set(null);
+        this.inspectedStep.set(null);
         this.store.load(sectionId, examId, bookletId);
       });
   }
@@ -378,15 +384,26 @@ export class BookletTrackingPageComponent implements OnInit {
   protected selectPage(number: number, observation: Phase1Observation | null = null): void {
     if (!this.pageNumbers().includes(number)) return;
     this.pageReturnFocus = this.focusedElement();
+    this.inspectedStep.set(null);
     this.originalObservation.set(observation);
     this.activePage.set(number);
     this.store.viewPage(number);
+  }
+
+  protected openStepEvidence(step: TranscribedStep): void {
+    if (!this.pageNumbers().includes(step.pagina)) return;
+    this.pageReturnFocus = this.focusedElement();
+    this.originalObservation.set(null);
+    this.inspectedStep.set(step);
+    this.activePage.set(step.pagina);
+    this.store.viewPage(step.pagina);
   }
 
   protected closePhoto(): void {
     const target = this.pageReturnFocus;
     this.activePage.set(null);
     this.originalObservation.set(null);
+    this.inspectedStep.set(null);
     this.pageReturnFocus = null;
     afterNextRender(() => target?.isConnected && target.focus({ preventScroll: true }), {
       injector: this.injector,

@@ -66,7 +66,8 @@ button:disabled {
 a {
   margin-left: auto;
 }
-.toolbar button:not(:nth-child(2)) {
+.toolbar button:nth-child(1),
+.toolbar button:nth-child(3) {
   font-size: 1.25rem;
 }
 button:hover:not(:disabled),
@@ -78,6 +79,32 @@ a:hover {
   overscroll-behavior: contain;
   min-height: 0;
   background: white;
+}
+.region-note {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-subtle);
+}
+.sheet-stage {
+  position: relative;
+  overflow: hidden;
+}
+.sheet-stage--sideways img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.sheet-region {
+  position: absolute;
+  box-sizing: border-box;
+  outline: 2px solid var(--burgundy-pro);
+  outline-offset: 3px;
+  border-radius: 6px;
+  background: rgba(128, 24, 56, 0.1);
+  box-shadow: 0 0 0 9999px rgba(24, 18, 20, 0.22);
+  pointer-events: none;
 }
 img,
 canvas {

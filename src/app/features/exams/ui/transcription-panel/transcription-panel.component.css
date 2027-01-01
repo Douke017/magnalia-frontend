@@ -105,8 +105,26 @@ ul {
 .transcription-line strong {
   font-size: 0.8rem;
 }
-.edit-step {
+.original-reading {
+  flex-basis: 100%;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.original-reading summary {
+  cursor: pointer;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+}
+.step-actions {
   margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+.edit-step,
+.view-step-region {
   min-height: 44px;
   color: var(--burgundy-pro);
   background: none;
@@ -115,8 +133,10 @@ ul {
   padding: 4px 8px;
   font-size: 0.83rem;
   font-weight: 650;
+  white-space: nowrap;
 }
-.edit-step:hover {
+.edit-step:hover,
+.view-step-region:hover {
   background: var(--burgundy-tint);
   border-radius: 8px;
 }

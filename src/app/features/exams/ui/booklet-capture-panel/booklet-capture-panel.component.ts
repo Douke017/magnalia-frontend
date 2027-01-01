@@ -49,6 +49,7 @@ interface DraftPage {
   readonly identity: PageIdentity;
   readonly source: File;
   readonly prepared?: ProtectedPage;
+  readonly headerReviewed?: boolean;
   readonly failed?: boolean;
   readonly sizeText: string;
   readonly previewUrl: string | null;
@@ -174,7 +175,12 @@ export class BookletCapturePanelComponent {
   protected readonly headersReady = computed(
     () =>
       this.pages().length > 0 &&
-      this.pages().every((p) => p.headerState === 'loaded' && !p.prepared?.exposedName),
+      this.pages().every(
+        (p) =>
+          p.headerState === 'loaded' &&
+          !p.prepared?.exposedName &&
+          (!p.prepared?.pendingNameReview || p.headerReviewed === true),
+      ),
   );
   protected readonly privacyConfirmed = linkedSignal({
     source: () => ({ pages: this.pages(), enrollment: this.selection()?.id }),
@@ -554,6 +560,7 @@ export class BookletCapturePanelComponent {
       prepared,
       failed: false,
       headerState: undefined,
+      headerReviewed: false,
       identity: prepared.identity,
       sizeText: formatBinarySize(prepared.file.size),
       previewUrl,
@@ -581,6 +588,20 @@ export class BookletCapturePanelComponent {
     const page = pages.find((p) => p.key === key && p.previewUrl === url);
     if (!page || page.headerState === state) return;
     this.pages.set(pages.map((p) => (p === page ? { ...p, headerState: state } : p)));
+  }
+
+  protected reviewHeader(key: string, reviewed: boolean): void {
+    if (this.busy()) return;
+    this.pages.update((pages) =>
+      pages.map((page) =>
+        page.key === key &&
+        page.prepared?.pendingNameReview &&
+        !page.prepared.exposedName &&
+        page.headerState === 'loaded'
+          ? { ...page, headerReviewed: reviewed }
+          : page,
+      ),
+    );
   }
 
   protected inspect(index: number): void {

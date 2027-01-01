@@ -12,6 +12,7 @@ import type {
   PaginaRecibida as ReceivedPage,
   PasoReferencia as ReferenceStep,
   PasoTranscrito as TranscribedStep,
+  RegionPaso as StepRegion,
 } from '../../../core/contracts/openapi.generated';
 
 export type {
@@ -26,6 +27,7 @@ export type {
   Phase1Observation,
   ReceivedPage,
   ReferenceStep,
+  StepRegion,
   TranscribedStep,
 };
 

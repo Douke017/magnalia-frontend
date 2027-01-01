@@ -449,6 +449,7 @@
           [confirmed]="privacyConfirmed()"
           (confirmedChange)="privacyConfirmed.set($event)"
           (inspect)="inspect($event)"
+          (headerReview)="reviewHeader($event.key, $event.reviewed)"
           (conceal)="edit($event)"
           (headerStatus)="headerStatus($event.key, $event.url, $event.state)"
         />

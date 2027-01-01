@@ -196,4 +196,61 @@ describe('TranscriptionPanelComponent', () => {
     expect(panel.querySelectorAll('.exercise__pages button')).toHaveLength(1);
     expect(panel.querySelectorAll('.transcription-line')).toHaveLength(4);
   });
+
+  it('renders archived Round 3 matrices, original vs revised step history, and step region actions', () => {
+    const step1 = String.raw`\left\{\begin{matrix}x-2y=3\\-2x+6y=-5\end{matrix}\right.\Rightarrow\left[\begin{array}{cc|c}1&-2&3\\-2&6&-5\end{array}\right]`;
+    const step7 = String.raw`\left[\begin{array}{cc|c}1&0&4\\0&1&1/2\end{array}\right]\Rightarrow\begin{matrix}x=4\\y=\frac{1}{2}\end{matrix}`;
+    const steps: readonly TranscribedStep[] = [
+      {
+        pasoId: 's1',
+        ejercicioId: 'ex1',
+        ejercicio: '1',
+        paso: 1,
+        pagina: 1,
+        latex: step1,
+        lectura: 'LEGIBLE',
+        region: { x: 80, y: 110, ancho: 720, alto: 140 },
+      },
+      {
+        pasoId: 's5',
+        ejercicioId: 'ex1',
+        corregido: true,
+        latexOriginal: null,
+        ejercicio: '1',
+        paso: 5,
+        pagina: 1,
+        latex: String.raw`\left[\begin{array}{cc|c}1&-2&3\\0&1&\frac{1}{2}\end{array}\right]`,
+        lectura: 'LEGIBLE',
+      },
+      {
+        pasoId: 's7',
+        ejercicioId: 'ex1',
+        ejercicio: '1',
+        paso: 7,
+        pagina: 1,
+        latex: step7,
+        lectura: 'LEGIBLE',
+      },
+    ];
+
+    const fixture = TestBed.createComponent(TranscriptionPanelComponent);
+    fixture.componentRef.setInput('steps', steps);
+    fixture.componentRef.setInput('canEdit', true);
+    const viewed: TranscribedStep[] = [];
+    fixture.componentInstance.viewStep.subscribe((item) => viewed.push(item));
+    fixture.detectChanges();
+
+    const panel: HTMLElement = fixture.nativeElement;
+    expect(panel.textContent).not.toContain('No se pudo mostrar esta fórmula');
+    expect(panel.querySelectorAll('.edit-step')).toHaveLength(3);
+    expect(
+      panel.querySelector('[data-testid="step-original-reading"]')?.textContent,
+    ).toContain('Sin transcripción inicial (lectura dudosa)');
+
+    const regionButtons = panel.querySelectorAll<HTMLButtonElement>('.view-step-region');
+    expect(regionButtons[0].textContent?.trim()).toBe('Ver región');
+    expect(regionButtons[1].textContent?.trim()).toBe('Ver hoja');
+    regionButtons[0].click();
+    expect(viewed).toEqual([steps[0]]);
+  });
 });

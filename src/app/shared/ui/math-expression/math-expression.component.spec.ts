@@ -82,3 +82,49 @@ it('distingue dos diéresis de las comillas escapadas', () => {
     { kind: 'text', value: 'pingüino y cigüeña' },
   ]);
 });
+
+it('renders archived Round 3 systems, augmented matrices, and matrix variants while rejecting unclosed delimiters', () => {
+  const archivedStep1 = String.raw`\left\{\begin{matrix}x-2y=3\\-2x+6y=-5\end{matrix}\right.\Rightarrow\left[\begin{array}{cc|c}1&-2&3\\-2&6&-5\end{array}\right]`;
+  const archivedStep7 = String.raw`\left[\begin{array}{cc|c}1&0&4\\0&1&1/2\end{array}\right]\Rightarrow\begin{matrix}x=4\\y=\frac{1}{2}\end{matrix}`;
+  const matrixVariants = String.raw`\begin{pmatrix}1&-1\\0&2\end{pmatrix}+\begin{bmatrix}3\\4\end{bmatrix}+\begin{vmatrix}a&b\\c&d\end{vmatrix}`;
+
+  for (const source of [archivedStep1, archivedStep7, matrixVariants]) {
+    const fixture = TestBed.createComponent(MathExpressionComponent);
+    fixture.componentRef.setInput('expression', source);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('details')).toBeNull();
+    expect(root.textContent).not.toContain('No se pudo mostrar esta fórmula');
+    expect(fixture.componentInstance.expression()).toBe(source);
+    const glyphs = Array.from(
+      root.querySelectorAll('mn,mi,mo:not([data-decoration])'),
+      (node) => node.textContent!,
+    );
+    const ranges = fragmentRanges(source, glyphs);
+    expect(ranges.length).toBe(glyphs.length);
+  }
+
+  const step1Fixture = TestBed.createComponent(MathExpressionComponent);
+  step1Fixture.componentRef.setInput('expression', archivedStep1);
+  step1Fixture.detectChanges();
+  const step1El: HTMLElement = step1Fixture.nativeElement;
+  expect(step1El.querySelectorAll('mtable')).toHaveLength(2);
+  expect(
+    step1El.querySelector('mtd[style*="border-inline-start"]')?.textContent,
+  ).toBe('3');
+
+  const step7Fixture = TestBed.createComponent(MathExpressionComponent);
+  step7Fixture.componentRef.setInput('expression', archivedStep7);
+  step7Fixture.detectChanges();
+  const step7El: HTMLElement = step7Fixture.nativeElement;
+  expect(step7El.querySelectorAll('mtable')).toHaveLength(2);
+  expect(step7El.querySelector('mfrac')?.textContent).toBe('12');
+
+  const incomplete = String.raw`\left\{\begin{matrix}x-2y=3\\-2x+6y=-5\end{matrix}`;
+  const brokenFixture = TestBed.createComponent(MathExpressionComponent);
+  brokenFixture.componentRef.setInput('expression', incomplete);
+  brokenFixture.detectChanges();
+  const brokenEl: HTMLElement = brokenFixture.nativeElement;
+  expect(brokenEl.textContent).toContain('No se pudo mostrar esta fórmula.');
+  expect(brokenEl.querySelector('summary')?.textContent).toContain('Ver texto original');
+});

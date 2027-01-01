@@ -366,4 +366,128 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     expect(api.deleteBookletRequestsCount).toBe(0);
     await expect(page.getByTestId('list-booklets')).toContainText('Estudiante Prueba Beta');
   });
+
+  test('renders archived Round 3 matrices at 390px and desktop without overflow, preserves >600-char motivos, highlights rotated step regions, and revalidates edited steps selectively', async ({
+    api,
+    page,
+    examWorkspacePage,
+    bookletReviewPage,
+  }) => {
+    const seeded = api.seedLinearAlgebraReviewFixture();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await examWorkspacePage.gotoExamDetail(seeded.sectionId, seeded.examId);
+    await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
+
+    await page.goto(
+      `/paralelos/${seeded.sectionId}/examenes/${seeded.examId}/cuadernillos/${seeded.bookletId}`,
+    );
+    await expect(page.getByText(seeded.controlMotivoClosing)).toBeVisible();
+    await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
+
+    await bookletReviewPage.transcriptionTab.click();
+    await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
+
+    const layoutAt390 = await page.evaluate(() => {
+      const firstLine = document.querySelector('.transcription-line')!;
+      const expr = firstLine.querySelector('.expression')!;
+      const editBtn = firstLine.querySelector('.edit-step')!;
+      const exprRect = expr.getBoundingClientRect();
+      const editRect = editBtn.getBoundingClientRect();
+      const overlaps =
+        exprRect.left < editRect.right &&
+        exprRect.right > editRect.left &&
+        exprRect.top < editRect.bottom &&
+        exprRect.bottom > editRect.top;
+      return {
+        pageScrollWidth: document.documentElement.scrollWidth,
+        overlaps,
+      };
+    });
+    expect(layoutAt390.pageScrollWidth).toBeLessThanOrEqual(390);
+    expect(layoutAt390.overlaps).toBe(false);
+
+    await page.getByRole('button', { name: /Ver región en hoja 1 · 1a · Paso 2/u }).click();
+    const viewer = page.getByTestId('viewer-photo');
+    await expect(viewer).toBeVisible();
+    const highlight = viewer.getByTestId('step-region-highlight');
+    await expect(highlight).toBeVisible();
+    await viewer.getByTestId('btn-rotate-sheet').click();
+    await expect(highlight).toHaveAttribute('data-rotation', '90');
+    await viewer.getByRole('button', { name: 'Ampliar' }).click();
+    await viewer.getByTestId('close-photo').click();
+    await expect(viewer).toBeHidden();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const addExpressionButton = page.getByRole('button', { name: 'Editar 1a · Paso 2' });
+    await expect(addExpressionButton).toHaveText('Añadir expresión');
+    await addExpressionButton.click();
+    const editor = page.locator('app-reading-editor dialog');
+    await expect(editor).toBeVisible();
+    await editor
+      .locator('textarea')
+      .fill('\\left[\\begin{array}{cc|c}1&-2&3\\\\0&1&\\frac{1}{2}\\end{array}\\right]');
+    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    await expect(editor).toBeHidden();
+
+    expect(api.lastReadingCorrectionPayload?.puntaje).toBeUndefined();
+    expect(api.lastReadingCorrectionPayload?.lectura?.latex).toContain('\\begin{array}{cc|c}');
+    await bookletReviewPage.expectReadyWithEstimate('10 de 10 puntos');
+    await bookletReviewPage.transcriptionTab.click();
+    await expect(page.getByTestId('step-original-reading')).toContainText(
+      'Sin transcripción inicial (lectura dudosa)',
+    );
+
+    await page.getByTestId('tab-booklet-estimacion').click();
+    await page.getByRole('button', { name: /Editar puntaje de .*1a/u }).click();
+    await expect(editor).toBeVisible();
+    await editor.locator('input[inputmode="decimal"]').fill('2,45');
+    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    await expect(editor).toBeHidden();
+    await bookletReviewPage.expectReadyWithEstimate('7,45 de 10 puntos');
+
+    await bookletReviewPage.transcriptionTab.click();
+    await page.getByRole('button', { name: 'Editar 1a · Paso 2' }).click();
+    await expect(editor).toBeVisible();
+    await editor.getByRole('button', { name: 'LaTeX' }).click();
+    await editor
+      .locator('textarea')
+      .fill('\\left[ \\begin{array}{cc|c} 1 & -2 & 3 \\\\ 0 & 1 & \\frac{1}{2} \\end{array} \\right]');
+    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    await expect(editor).toBeHidden();
+    expect(api.lastReadingCorrectionPayload?.puntaje).toBeUndefined();
+    await bookletReviewPage.expectReadyWithEstimate('7,45 de 10 puntos');
+  });
+
+  test('saves a linked expression and score together without losing earlier observations', async ({
+    api,
+    page,
+    bookletReviewPage,
+  }) => {
+    const seeded = api.seedLinearAlgebraReviewFixture();
+    await page.goto(
+      `/paralelos/${seeded.sectionId}/examenes/${seeded.examId}/cuadernillos/${seeded.bookletId}`,
+    );
+    await bookletReviewPage.transcriptionTab.click();
+    await page.getByRole('button', { name: 'Editar 1a · Paso 2' }).click();
+    const editor = page.locator('app-reading-editor dialog');
+    await editor.locator('textarea').fill('x=5');
+    await editor.locator('input[inputmode="decimal"]').fill('1,75');
+    const response = page.waitForResponse((res) =>
+      res.url().endsWith('/correcciones') && res.request().method() === 'POST',
+    );
+    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    expect(await (await response).json()).toMatchObject({ estado: 'COMPARANDO' });
+    expect(api.lastReadingCorrectionPayload).toMatchObject({
+      lectura: { latex: 'x=5' },
+      puntaje: { puntos: 1.75 },
+    });
+    await bookletReviewPage.expectReadyWithEstimate('6,75 de 10 puntos');
+    await page.reload();
+    await bookletReviewPage.expectReadyWithEstimate('6,75 de 10 puntos');
+    await expect(page.getByText(seeded.controlMotivoClosing)).toBeVisible();
+    await bookletReviewPage.observationsTab.click();
+    await expect(page.locator('.observation__finding')).toHaveCount(1);
+    await expect(page.locator('.observation__finding')).toContainText('primer coeficiente');
+  });
 });

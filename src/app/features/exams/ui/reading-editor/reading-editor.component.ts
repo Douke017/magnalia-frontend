@@ -13,19 +13,21 @@ import {
 } from '@angular/core';
 import type { CorreccionLectura } from '../../../../core/contracts/openapi.generated';
 import { EquationEditorComponent } from '../../../../shared/ui/math-expression/equation-editor.component';
+import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
 import {
   formatPoints,
   type Phase1BookletDetail,
   type TranscribedStep,
 } from '../../data-access/exams-contract.types';
 import type { PagePreviewState } from '../../data-access/booklet-tracking.store';
+import { projectStepRegion } from '../step-region';
 
 @Component({
   selector: 'app-reading-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reading-editor.component.html',
   styleUrl: './reading-editor.component.css',
-  imports: [EquationEditorComponent, ReactiveFormsModule],
+  imports: [EquationEditorComponent, MathExpressionComponent, ReactiveFormsModule],
 })
 export class ReadingEditorComponent {
   readonly step = input.required<TranscribedStep | null>();
@@ -41,6 +43,28 @@ export class ReadingEditorComponent {
   protected readonly format = formatPoints;
   protected readonly expand = signal(false);
   protected readonly zoom = signal(false);
+  protected readonly quarterTurns = signal(0);
+  protected readonly naturalSize = signal<{ readonly width: number; readonly height: number } | null>(
+    null,
+  );
+  protected readonly projectedRegion = computed(() =>
+    projectStepRegion(this.step()?.region, this.quarterTurns()),
+  );
+  protected readonly sideways = computed(() => this.quarterTurns() % 2 === 1);
+  protected readonly rotationDegrees = computed(() => this.quarterTurns() * 90);
+  protected readonly stageAspectRatio = computed(() => {
+    if (!this.sideways()) return null;
+    const size = this.naturalSize() ?? { width: 3, height: 4 };
+    return `${size.height} / ${size.width}`;
+  });
+  protected readonly sidewaysWidthPct = computed(() => {
+    const size = this.naturalSize() ?? { width: 3, height: 4 };
+    return (size.width / size.height) * 100;
+  });
+  protected readonly sidewaysHeightPct = computed(() => {
+    const size = this.naturalSize() ?? { width: 3, height: 4 };
+    return (size.height / size.width) * 100;
+  });
   protected readonly latex = linkedSignal(() => this.step()?.latex ?? '');
   protected readonly item = computed(() =>
     this.booklet().valoracionPorResultado?.items.find((i) => i.ejercicioId === this.exerciseId()),
@@ -66,13 +90,14 @@ export class ReadingEditorComponent {
     const item = this.item();
     const latex = this.latex().trim();
     const changed = !!step && latex !== (step.latex ?? '').trim();
+    const includeScore = !!item && (!step || this.score().dirty);
     if (step && (!step.pasoId || (changed && (!latex || latex.length > 4096)))) return null;
-    if (!item && !changed) return null;
-    if (item && !this.score().valid) return null;
+    if (!includeScore && !changed) return null;
+    if (includeScore && !this.score().valid) return null;
     return {
       actualizadoEnBase: this.booklet().actualizadoEn,
       ...(changed && step?.pasoId ? { lectura: { pasoId: step.pasoId, latex } } : {}),
-      ...(item
+      ...(includeScore && item
         ? {
             puntaje: {
               ejercicioId: item.ejercicioId,
@@ -92,6 +117,22 @@ export class ReadingEditorComponent {
   protected toggleSheet(): void {
     this.expand.update((open) => !open);
     if (this.expand() && !this.preview()) this.retry.emit();
+  }
+  protected rotateSheet(): void {
+    this.quarterTurns.update((turns) => (turns + 1) % 4);
+  }
+  protected onImageLoad(event: Event): void {
+    const target = event.currentTarget;
+    if (
+      target instanceof HTMLImageElement &&
+      target.naturalWidth > 0 &&
+      target.naturalHeight > 0
+    ) {
+      this.naturalSize.set({
+        width: target.naturalWidth,
+        height: target.naturalHeight,
+      });
+    }
   }
   protected cancel(event?: Event): void {
     event?.preventDefault();
