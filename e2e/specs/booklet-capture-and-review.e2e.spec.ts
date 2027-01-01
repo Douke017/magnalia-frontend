@@ -418,6 +418,14 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await viewer.getByTestId('close-photo').click();
     await expect(viewer).toBeHidden();
 
+    // The marker must be visible inside the scrolling viewport, even below the fold.
+    await page.getByRole('button', { name: /Ver región en hoja 1 · 1a · Paso 3/u }).click();
+    await expect(highlight).toBeInViewport({ ratio: 0.95 });
+    await viewer.getByRole('button', { name: 'Ampliar' }).click();
+    await expect(viewer.getByRole('button', { name: 'Ajustar al ancho' })).toHaveText('150 %');
+    await expect(highlight).toBeInViewport({ ratio: 0.8 });
+    await viewer.getByTestId('close-photo').click();
+
     await page.setViewportSize({ width: 1280, height: 800 });
     const addExpressionButton = page.getByRole('button', { name: 'Editar 1a · Paso 2' });
     await expect(addExpressionButton).toHaveText('Añadir expresión');

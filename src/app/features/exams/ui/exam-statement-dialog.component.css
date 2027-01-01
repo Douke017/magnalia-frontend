@@ -98,9 +98,14 @@ a:hover {
 }
 .sheet-region {
   position: absolute;
+  pointer-events: none;
+}
+.sheet-region::after {
+  content: '';
+  position: absolute;
+  inset: var(--frame-inset, 0);
   box-sizing: border-box;
-  outline: 2px solid var(--burgundy-pro);
-  outline-offset: 3px;
+  border: 2px solid var(--burgundy-pro);
   border-radius: 6px;
   background: rgba(128, 24, 56, 0.1);
   box-shadow: 0 0 0 9999px rgba(24, 18, 20, 0.22);

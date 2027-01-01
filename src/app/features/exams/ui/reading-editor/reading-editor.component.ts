@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   afterNextRender,
+  afterRenderEffect,
   computed,
   input,
   linkedSignal,
@@ -20,7 +21,7 @@ import {
   type TranscribedStep,
 } from '../../data-access/exams-contract.types';
 import type { PagePreviewState } from '../../data-access/booklet-tracking.store';
-import { projectStepRegion } from '../step-region';
+import { centerStepRegion, projectStepRegion, stepFrameInset } from '../step-region';
 
 @Component({
   selector: 'app-reading-editor',
@@ -47,6 +48,9 @@ export class ReadingEditorComponent {
   protected readonly naturalSize = signal<{ readonly width: number; readonly height: number } | null>(
     null,
   );
+  private readonly marker = viewChild<ElementRef<HTMLElement>>('marker');
+  private readonly frame = viewChild<ElementRef<HTMLElement>>('frame');
+  protected readonly stepFrameInset = stepFrameInset;
   protected readonly projectedRegion = computed(() =>
     projectStepRegion(this.step()?.region, this.quarterTurns()),
   );
@@ -108,6 +112,14 @@ export class ReadingEditorComponent {
     };
   }
   constructor() {
+    afterRenderEffect(() => {
+      const marker = this.marker();
+      const frame = this.frame();
+      if (!marker || !frame || !this.naturalSize() || !this.projectedRegion()) return;
+      // Recenter on zoom, but leave manual scrolling alone between changes.
+      this.zoom();
+      centerStepRegion(frame.nativeElement, marker.nativeElement);
+    });
     afterNextRender(() => {
       const dialog = this.dialog().nativeElement;
       if (typeof dialog.showModal === 'function') dialog.showModal();

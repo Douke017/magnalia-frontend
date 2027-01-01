@@ -1069,7 +1069,7 @@ export class MockMagnaliaApi {
       await route.fulfill({
         status: 200,
         contentType: 'image/png',
-        body: createSolidPngBuffer(96, 96, 245),
+        body: createSolidPngBuffer(240, 480, 245),
       });
       return;
     }

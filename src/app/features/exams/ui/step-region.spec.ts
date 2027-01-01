@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectStepRegion } from './step-region';
+import { projectStepRegion, stepFrameInset } from './step-region';
 
 describe('projectStepRegion', () => {
   const sample = { x: 100, y: 200, ancho: 500, alto: 150 };
@@ -41,5 +41,15 @@ describe('projectStepRegion', () => {
     expect(projectStepRegion({ x: -1, y: 10, ancho: 100, alto: 50 }, 0)).toBeNull();
     expect(projectStepRegion({ x: 800, y: 10, ancho: 250, alto: 50 }, 0)).toBeNull();
     expect(projectStepRegion({ x: 10, y: 10, ancho: 0, alto: 50 }, 0)).toBeNull();
+  });
+});
+
+describe('stepFrameInset', () => {
+  it('scales display margins with the image and clips them at page edges after rotation', () => {
+    const ink = { x: 10, y: 0, ancho: 500, alto: 125 };
+    expect(stepFrameInset(projectStepRegion(ink)!, false)).toBe('0% -5% -10% -2%');
+    expect(stepFrameInset(projectStepRegion(ink, 1)!, true)).toBe('-2% 0% -5% -10%');
+    expect(stepFrameInset(projectStepRegion(ink, 2)!, false)).toBe('-10% -2% 0% -5%');
+    expect(stepFrameInset(projectStepRegion(ink, 3)!, true)).toBe('-5% -10% -2% 0%');
   });
 });

@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   afterNextRender,
+  afterRenderEffect,
   computed,
   inject,
   input,
@@ -13,7 +14,7 @@ import {
 } from '@angular/core';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import type { StepRegion } from '../data-access/exams-contract.types';
-import { projectStepRegion } from './step-region';
+import { centerStepRegion, projectStepRegion, stepFrameInset } from './step-region';
 
 @Component({
   selector: 'app-exam-statement-dialog',
@@ -44,6 +45,8 @@ export class ExamStatementDialogComponent {
   protected readonly naturalSize = signal<{ readonly width: number; readonly height: number } | null>(
     null,
   );
+  private readonly marker = viewChild<ElementRef<HTMLElement>>('marker');
+  protected readonly stepFrameInset = stepFrameInset;
   protected readonly projectedRegion = computed(() =>
     projectStepRegion(this.region(), this.quarterTurns()),
   );
@@ -75,6 +78,14 @@ export class ExamStatementDialogComponent {
   private render?: RenderTask;
 
   constructor() {
+    afterRenderEffect(() => {
+      const marker = this.marker();
+      const frame = this.frame();
+      if (!marker || !frame || !this.naturalSize() || !this.projectedRegion()) return;
+      // Recenter on zoom, but leave manual scrolling alone between changes.
+      this.zoom();
+      centerStepRegion(frame.nativeElement, marker.nativeElement);
+    });
     afterNextRender(() => {
       const dialog = this.dialog().nativeElement;
       if (typeof dialog.showModal === 'function') dialog.showModal();

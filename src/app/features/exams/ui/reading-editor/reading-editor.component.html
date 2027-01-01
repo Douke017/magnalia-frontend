@@ -43,7 +43,7 @@
       @if (expand()) {
         @let page = preview();
         @if (page?.type === 'ready') {
-          <div class="photo">
+          <div class="photo" #frame>
             <button
               type="button"
               [class.zoom]="zoom()"
@@ -73,7 +73,8 @@
                   <span
                     aria-hidden="true"
                     data-testid="editor-step-region"
-                    class="editor-sheet-region"
+                    class="editor-sheet-region" #marker
+                    [style.--frame-inset]="stepFrameInset(box, sideways())"
                     [style.left.%]="box.leftPct"
                     [style.top.%]="box.topPct"
                     [style.width.%]="box.widthPct"

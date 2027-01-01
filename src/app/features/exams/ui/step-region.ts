@@ -63,3 +63,27 @@ export function projectStepRegion(
       };
   }
 }
+
+// Keep the measured box intact. Add context to the visible frame only.
+// CSS insets are relative to the box, while the margins refer to the sheet.
+export function stepFrameInset(box: ProjectedStepRegion, sideways: boolean): string {
+  const { leftPct, topPct, widthPct, heightPct } = box;
+  const xMargin = sideways ? 1.25 : 2.5;
+  const yMargin = sideways ? 2.5 : 1.25;
+  const inset = (space: number, margin: number, extent: number) =>
+    `${(-100 * Math.min(Math.max(space, 0), margin)) / extent}%`;
+  return [
+    inset(topPct, yMargin, heightPct),
+    inset(100 - leftPct - widthPct, xMargin, widthPct),
+    inset(100 - topPct - heightPct, yMargin, heightPct),
+    inset(leftPct, xMargin, widthPct),
+  ].join(' ');
+}
+
+// Scroll only the image viewport. Moving the dialog would hide the editing controls.
+export function centerStepRegion(viewport: HTMLElement, marker: HTMLElement): void {
+  const frame = viewport.getBoundingClientRect();
+  const box = marker.getBoundingClientRect();
+  viewport.scrollLeft += box.left + box.width / 2 - frame.left - viewport.clientWidth / 2;
+  viewport.scrollTop += box.top + box.height / 2 - frame.top - viewport.clientHeight / 2;
+}

@@ -131,8 +131,9 @@
             <div
               aria-label="Ubicación aproximada del paso"
               data-testid="step-region-highlight"
-              class="sheet-region"
+              class="sheet-region" #marker
               [attr.data-rotation]="rotationDegrees()"
+              [style.--frame-inset]="stepFrameInset(box, sideways())"
               [style.left.%]="box.leftPct"
               [style.top.%]="box.topPct"
               [style.width.%]="box.widthPct"

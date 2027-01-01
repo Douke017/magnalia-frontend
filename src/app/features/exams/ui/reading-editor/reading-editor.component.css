@@ -112,9 +112,14 @@ button:disabled {
 }
 .editor-sheet-region {
   position: absolute;
+  pointer-events: none;
+}
+.editor-sheet-region::after {
+  content: '';
+  position: absolute;
+  inset: var(--frame-inset, 0);
   box-sizing: border-box;
-  outline: 2px solid var(--burgundy-pro);
-  outline-offset: 3px;
+  border: 2px solid var(--burgundy-pro);
   border-radius: 5px;
   background: rgba(128, 24, 56, 0.12);
   pointer-events: none;
