@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
 import {
   formatPoints,
-  formatProvisionalScore,
   type Phase1BookletDetail,
   type TranscribedStep,
 } from '../../data-access/exams-contract.types';
@@ -25,7 +24,6 @@ const statusLabels: Record<Assessment['items'][number]['estado'], string> = {
 })
 export class ResultAssessmentPanelComponent {
   readonly assessment = input.required<Assessment>();
-  readonly total = input.required<number | null>();
   readonly transcription = input.required<readonly TranscribedStep[]>();
   readonly comparedReference = input<Phase1BookletDetail['referenciaComparada']>(null);
   readonly openReading = output<void>();
@@ -33,7 +31,6 @@ export class ResultAssessmentPanelComponent {
   readonly grade = output<string>();
   readonly showStep = output<TranscribedStep>();
   protected readonly formatPoints = formatPoints;
-  protected readonly formatProvisionalScore = formatProvisionalScore;
 
   protected readonly rows = computed(() => {
     const assessment = this.assessment();
@@ -65,8 +62,12 @@ export class ResultAssessmentPanelComponent {
         return {
           item,
           title: exerciseDisplayLabel(item.ejercicio),
-          status: item.revisadoPorDocente ? 'Revisado' : statusLabels[item.estado],
-          step: matches.length === 1 ? matches[0] : undefined,
+          status: item.revisadoPorDocente ? 'Corregido por docente' : statusLabels[item.estado],
+          step: evidence
+            ? matches.length === 1
+              ? matches[0]
+              : undefined
+            : this.transcription().find((step) => step.ejercicioId === item.ejercicioId),
         };
       });
   });

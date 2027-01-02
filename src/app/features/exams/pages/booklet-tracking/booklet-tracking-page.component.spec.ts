@@ -293,6 +293,70 @@ describe('BookletTrackingPageComponent', () => {
     req.flush({}, { status: 400, statusText: 'Invalid' });
   });
 
+  it('requires explicit points for a pending comment and retains both on conflict', () => {
+    const fixture = editable(true);
+    const page: HTMLElement = fixture.nativeElement;
+    const first = page.querySelector('[data-testid="assessment-item"]')!;
+    expect(first.querySelector('.btn-primary')?.textContent?.trim()).toBe('Ver los pasos');
+    first.querySelector<HTMLButtonElement>('.grade-item')!.click();
+    fixture.detectChanges();
+    const editor = page.querySelector('app-reading-editor')!;
+    const comment = editor.querySelector<HTMLTextAreaElement>('.feedback textarea')!;
+    const score = editor.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
+    const save = editor.querySelector<HTMLButtonElement>('.save')!;
+    expect(save.textContent.trim()).toBe('Guardar');
+    comment.value = '  Falta justificar el último paso.  ';
+    comment.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(save.disabled).toBe(true);
+    score.value = '1,1';
+    score.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    save.click();
+    const request = httpTesting.expectOne(BOOKLET_URL + '/correcciones');
+    expect(request.request.body).toEqual({
+      actualizadoEnBase: READY_DETAIL.actualizadoEn,
+      puntaje: {
+        ejercicioId: 'item-3a',
+        puntos: 1.1,
+        comentarioDocente: 'Falta justificar el último paso.',
+      },
+    });
+    request.flush({}, { status: 409, statusText: 'Conflict' });
+    httpTesting.expectOne(BOOKLET_URL).flush(READY_DETAIL);
+    fixture.detectChanges();
+    expect(editor.textContent).toContain('La resolución cambió');
+    expect(comment.value.trim()).toBe('Falta justificar el último paso.');
+    expect(score.value).toBe('1,1');
+  });
+
+  it('opens a small region enlarged and restores its framing after viewing the whole page', () => {
+    const fixture = mount({
+      ...READY_DETAIL,
+      transcripcion: [{
+        ...READY_DETAIL.transcripcion[0],
+        region: { x: 620, y: 730, ancho: 240, alto: 90 },
+      }],
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#tab-booklet-transcripcion')!.click();
+    fixture.detectChanges();
+    page.querySelector<HTMLButtonElement>('.view-step-region')!.click();
+    httpTesting.expectOne(BOOKLET_URL + '/paginas/2').flush(new Blob(['png'], { type: 'image/png' }));
+    fixture.detectChanges();
+    const toggle = page.querySelector<HTMLButtonElement>('[data-testid="btn-toggle-step-region"]')!;
+    const stage = page.querySelector<HTMLElement>('.sheet-stage')!;
+    expect(stage.style.width).toBe('200%');
+    toggle.click();
+    fixture.detectChanges();
+    expect(stage.style.width).toBe('100%');
+    expect(stage.querySelector('.sheet-region')).toBeNull();
+    toggle.click();
+    fixture.detectChanges();
+    expect(stage.style.width).toBe('200%');
+    expect(stage.querySelector<HTMLElement>('.sheet-region')?.style.left).toBe('62%');
+  });
+
   it('grades an exercise without any transcription and keeps the draft on conflict', () => {
     const fixture = editable(false, false);
     const page: HTMLElement = fixture.nativeElement;
@@ -1745,7 +1809,11 @@ describe('BookletTrackingPageComponent', () => {
     viewer.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
     fixture.detectChanges();
 
-    regionButtons[1].click();
+    expect(regionButtons).toHaveLength(1);
+    const filters = page.querySelectorAll<HTMLButtonElement>('.exercise-index button');
+    filters[1].click();
+    fixture.detectChanges();
+    page.querySelector<HTMLButtonElement>('.view-step-region')!.click();
     fixture.detectChanges();
     const fullSheetViewer = page.querySelector<HTMLElement>('[data-testid="viewer-photo"]')!;
     expect(fullSheetViewer.querySelector('[data-testid="step-region-highlight"]')).toBeNull();
@@ -1753,6 +1821,8 @@ describe('BookletTrackingPageComponent', () => {
       fullSheetViewer.querySelector('[data-testid="step-region-status"]')?.textContent,
     ).toContain('Sin región delimitada con certeza');
     fullSheetViewer.querySelector<HTMLButtonElement>('[data-testid="close-photo"]')!.click();
+    fixture.detectChanges();
+    filters[0].click();
     fixture.detectChanges();
 
     page.querySelector<HTMLButtonElement>('.edit-step')!.click();

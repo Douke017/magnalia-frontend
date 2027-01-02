@@ -118,6 +118,7 @@ a {
   border-color: var(--burgundy-pro);
 }
 
+.section-nav__button[aria-pressed='true'],
 .section-nav__button[aria-current='location'] {
   border-color: var(--burgundy-pro);
   background: var(--burgundy-pro);
@@ -173,6 +174,12 @@ a {
 .state-badge--progress {
   background: var(--burgundy-tint);
   color: var(--burgundy-pro);
+}
+
+.state-badge--teacher {
+  color: #164878;
+  background: #e0efff;
+  border-color: #afcce6;
 }
 
 .state-badge--ok {

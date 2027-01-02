@@ -1,3 +1,5 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ScoreSummaryComponent } from '../../ui/result-assessment-panel/score-summary.component';
 import { ReadingEditorComponent } from '../../ui/reading-editor/reading-editor.component';
 import type { CorreccionLectura } from '../../../../core/contracts/openapi.generated';
 import { DockTabsDirective } from '../../../../shared/ui/dock-tabs.directive';
@@ -57,6 +59,8 @@ interface PageView {
   selector: 'app-booklet-tracking-page',
   host: { '(window:resize)': 'resize()' },
   imports: [
+    NgTemplateOutlet,
+    ScoreSummaryComponent,
     ReadingEditorComponent,
     NavIconComponent,
     DockTabsDirective,
@@ -442,6 +446,7 @@ export class BookletTrackingPageComponent implements OnInit {
       });
     }
     if (fromPhoto) this.closePhoto();
+    this.transcription()?.activateStep(step);
     this.selectedTab.set('transcripcion');
     afterNextRender(() => this.transcription()?.focusStep(step), { injector: this.injector });
   }

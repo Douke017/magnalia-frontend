@@ -19,7 +19,6 @@ describe('TranscriptionPanelComponent', () => {
     const exercises = Array.from(panel.querySelectorAll('.exercise'));
     expect(exercises.map((exercise) => exercise.querySelector('h3')?.textContent?.trim())).toEqual([
       'Ejercicio A',
-      'Ejercicio B',
     ]);
     const rows = Array.from(exercises[0].querySelectorAll('li'));
     expect(rows[0].querySelector('math')?.textContent).toBe('2x=4');
@@ -106,7 +105,7 @@ describe('TranscriptionPanelComponent', () => {
     expect(selected).toHaveBeenCalledExactlyOnceWith(2);
   });
 
-  it('labels numbered exercises and shares sorted page links across their subparts', () => {
+  it('filters by numbered exercise or subpart and shows only its own pages', () => {
     const fixture = TestBed.createComponent(TranscriptionPanelComponent);
     const labels = ['1', '2', 'Ejercicio 3.a', '3a', '3b', '5', '4', '5a', '5.1', '5.2'];
     fixture.componentRef.setInput(
@@ -125,7 +124,6 @@ describe('TranscriptionPanelComponent', () => {
     expect(buttons.map((button) => button.textContent.trim())).toEqual([
       'Ejercicio 1',
       'Ejercicio 2',
-      'Ejercicio 3',
       'Ejercicio 3a',
       'Ejercicio 3b',
       'Ejercicio 4',
@@ -134,40 +132,53 @@ describe('TranscriptionPanelComponent', () => {
       'Ejercicio 5.2',
       'Ejercicio 5a',
     ]);
-    expect(new Set(buttons.map((button) => button.getAttribute('aria-controls'))).size).toBe(
-      buttons.length,
-    );
-    const exercise = panel.querySelector('#cuadernillo-ejercicio-3')!.closest('section')!;
-    expect(
-      [...exercise.querySelectorAll('.exercise__pages button')].map((button) =>
-        button.textContent.trim(),
-      ),
-    ).toEqual(['Página 2', 'Página 3']);
-    expect(
-      exercise.querySelectorAll('.transcription-line button, .exercise__subpart button'),
-    ).toHaveLength(0);
+    expect(new Set(buttons.map((button) => button.id)).size).toBe(buttons.length);
+    buttons[2].click();
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('.exercise')).toHaveLength(1);
+    expect(panel.querySelector('h3')?.id).toBe('cuadernillo-ejercicio-3a');
+    expect(panel.querySelectorAll('nav [aria-pressed="true"]')).toHaveLength(1);
+    expect(panel.querySelector('.exercise__pages')?.textContent?.trim()).toBe('Página 3');
+    expect([...panel.querySelectorAll('math')].map((formula) => formula.textContent)).toEqual([
+      'x=3',
+      'x=4',
+    ]);
     buttons[3].click();
     fixture.detectChanges();
-    expect(document.activeElement?.id).toBe('cuadernillo-ejercicio-3a');
-    expect(panel.querySelectorAll('nav [aria-current]')).toHaveLength(1);
-    expect(
-      [...document.activeElement!.closest('.exercise__subpart')!.querySelectorAll('math')].map(
-        (formula) => formula.textContent,
-      ),
-    ).toEqual(['x=3', 'x=4']);
+    expect(panel.querySelector('.exercise__pages')?.textContent?.trim()).toBe('Página 2');
+    expect(panel.querySelector('math')?.textContent).toBe('x=5');
   });
 
   it('keeps a repeated number without a link out of the closed exercise', () => {
     const fixture = TestBed.createComponent(TranscriptionPanelComponent);
     fixture.componentRef.setInput('steps', [
-      { pasoId: 'a', ejercicioId: 'two', ejercicio: '2', paso: 1, pagina: 1, latex: 'a', lectura: 'LEGIBLE' },
-      { pasoId: 'b', ejercicioId: null, ejercicio: '2', paso: 2, pagina: 3, latex: 'b', lectura: 'LEGIBLE' },
+      {
+        pasoId: 'a',
+        ejercicioId: 'two',
+        ejercicio: '2',
+        paso: 1,
+        pagina: 1,
+        latex: 'a',
+        lectura: 'LEGIBLE',
+      },
+      {
+        pasoId: 'b',
+        ejercicioId: null,
+        ejercicio: '2',
+        paso: 2,
+        pagina: 3,
+        latex: 'b',
+        lectura: 'LEGIBLE',
+      },
     ]);
     fixture.detectChanges();
     const panel: HTMLElement = fixture.nativeElement;
-    const groups = Array.from(panel.querySelectorAll('.exercise'));
-    expect(groups).toHaveLength(2);
-    const unknown = groups.find(group => group.querySelector('h3')?.textContent === 'Sin identificar');
+    expect(panel.querySelectorAll('.exercise')).toHaveLength(1);
+    expect(panel.querySelector('math')?.textContent).toBe('a');
+    panel.querySelectorAll<HTMLButtonElement>('nav button')[1].click();
+    fixture.detectChanges();
+    const unknown = panel.querySelector('.exercise');
+    expect(unknown?.querySelector('h3')?.textContent).toBe('Sin identificar');
     expect(unknown?.querySelector('math')?.textContent).toBe('b');
     expect(unknown?.textContent).toContain('2 · Paso 2');
     expect(panel.textContent).not.toContain('asignar los pasos');
@@ -188,7 +199,9 @@ describe('TranscriptionPanelComponent', () => {
     fixture.detectChanges();
     const panel: HTMLElement = fixture.nativeElement;
     expect(panel.querySelector('nav')).toBeNull();
-    expect([...panel.querySelectorAll('h3')].map(h=>h.textContent.trim())).toEqual(['Sin identificar']);
+    expect([...panel.querySelectorAll('h3')].map((h) => h.textContent.trim())).toEqual([
+      'Sin identificar',
+    ]);
     expect(panel.querySelectorAll('.exercise__notice')).toHaveLength(1);
     expect(panel.querySelector('.exercise__notice')?.textContent).toContain(
       'No se pudo identificar',
@@ -243,13 +256,13 @@ describe('TranscriptionPanelComponent', () => {
     const panel: HTMLElement = fixture.nativeElement;
     expect(panel.textContent).not.toContain('No se pudo mostrar esta fórmula');
     expect(panel.querySelectorAll('.edit-step')).toHaveLength(3);
-    expect(
-      panel.querySelector('[data-testid="step-original-reading"]')?.textContent,
-    ).toContain('Sin transcripción inicial (lectura dudosa)');
+    expect(panel.querySelector('[data-testid="step-original-reading"]')?.textContent).toContain(
+      'Sin transcripción inicial (lectura dudosa)',
+    );
 
     const regionButtons = panel.querySelectorAll<HTMLButtonElement>('.view-step-region');
-    expect(regionButtons[0].textContent?.trim()).toBe('Ver región');
-    expect(regionButtons[1].textContent?.trim()).toBe('Ver hoja');
+    expect(regionButtons[0].textContent?.trim()).toBe('Ver sección');
+    expect(regionButtons[1].textContent?.trim()).toBe('Ver sección');
     regionButtons[0].click();
     expect(viewed).toEqual([steps[0]]);
   });

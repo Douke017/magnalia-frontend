@@ -56,9 +56,7 @@
       ←
     </button>
     @if (active(); as fragment) {
-      <button type="button" (click)="insert('')" aria-label="Borrar selección">
-        Borrar {{ fragment.label }}
-      </button>
+      <strong aria-live="polite">Símbolo {{ fragment.label }}</strong>
     } @else {
       <button type="button" (click)="select(0)">Seleccionar</button>
     }
@@ -79,6 +77,15 @@
     </button>
     <button type="button" [attr.aria-pressed]="functions()" (click)="functions.set(true)">
       f(x)
+    </button>
+    <button
+      type="button"
+      class="erase"
+      [disabled]="!active() && (!showSource() || !value())"
+      [attr.aria-label]="active() ? 'Borrar selección' : 'Borrar'"
+      (click)="erase()"
+    >
+      <span aria-hidden="true">⌫</span> Borrar
     </button>
     @for (key of keys(); track key[0]) {
       <button type="button" (click)="insert(key[1], key[2])">{{ key[0] }}</button>

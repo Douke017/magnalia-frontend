@@ -3,44 +3,26 @@
     <h2 class="panel-title" id="cuadernillo-transcripcion" tabindex="-1">Transcripción</h2>
   </header>
 
-  @if (destinations().length > 1) {
-    <nav
-      class="exercise-index"
-      aria-label="Índice de ejercicios"
-      [appSectionNavigation]="destinations()"
-      #navigation="sectionNavigation"
-    >
-      @for (group of exercises(); track group.key) {
-        <div class="exercise-index__group">
-          <button
-            type="button"
-            class="section-nav__button"
-            [attr.aria-controls]="group.headingId"
-            [attr.aria-current]="navigation.current() === group.headingId ? 'location' : null"
-            (click)="navigation.goTo(group.headingId)"
-          >
-            {{ group.label }}
-          </button>
-          @for (subpart of group.subparts; track subpart.id) {
-            <button
-              type="button"
-              class="section-nav__button"
-              [attr.aria-controls]="subpart.id"
-              [attr.aria-current]="navigation.current() === subpart.id ? 'location' : null"
-              (click)="navigation.goTo(subpart.id)"
-            >
-              {{ subpart.label }}
-            </button>
-          }
-        </div>
+  @if (exercises().length > 1) {
+    <nav class="exercise-index" aria-label="Índice de ejercicios">
+      @for (option of exercises(); track option.key) {
+        <button
+          type="button"
+          class="section-nav__button"
+          [id]="option.id + '-chip'"
+          [attr.aria-pressed]="selected()?.key === option.key"
+          (click)="filter.set(option.key)"
+        >
+          {{ option.label }}
+        </button>
       }
     </nav>
   }
 
-  @for (group of exercises(); track group.key) {
-    <section class="exercise" [attr.aria-labelledby]="group.headingId">
+  @if (selected(); as group) {
+    <section class="exercise" [attr.aria-labelledby]="group.id">
       <header class="exercise__header">
-        <h3 [id]="group.headingId" tabindex="-1">{{ group.label }}</h3>
+        <h3 [id]="group.id" tabindex="-1">{{ group.label }}</h3>
         <div
           class="exercise__pages"
           role="group"
@@ -67,85 +49,72 @@
           }
         </p>
       }
-      @if (group.main; as exercise) {
-        <ng-container
-          [ngTemplateOutlet]="transcription"
-          [ngTemplateOutletContext]="{ $implicit: exercise.steps }"
-        />
-      }
-      @for (subpart of group.subparts; track subpart.id) {
-        <div class="exercise__subpart">
-          <h4 [id]="subpart.id" tabindex="-1">{{ subpart.label }}</h4>
-          <ng-container
-            [ngTemplateOutlet]="transcription"
-            [ngTemplateOutletContext]="{ $implicit: subpart.steps }"
-          />
-        </div>
-      }
+      <ul>
+        @for (step of group.steps; track stepId(step)) {
+          <li class="transcription-line" [id]="stepId(step)" tabindex="-1">
+            @if (step.pasoId && !step.ejercicioId) {
+              <strong>{{ step.ejercicio }} · Paso {{ step.paso }}</strong>
+            }
+            @if (step.corregido) {
+              <span class="state-badge state-badge--teacher">Expresión corregida</span>
+            }
+            @if (step.lectura === 'DUDOSA') {
+              <span class="state-badge state-badge--warning">Lectura dudosa</span>
+            }
+            @if (step.latex === null || !step.latex.trim()) {
+              <p>Fragmento ilegible / no transcrito</p>
+            } @else {
+              <app-math-expression [expression]="step.latex" />
+            }
+            @if (step.corregido && step.latexOriginal !== undefined) {
+              <details class="original-reading" data-testid="step-original-reading">
+                <summary>Lectura original</summary>
+                @if (step.latexOriginal) {
+                  <app-math-expression [expression]="step.latexOriginal" />
+                } @else {
+                  <span>Sin transcripción inicial (lectura dudosa)</span>
+                }
+              </details>
+            }
+            @if (step.pasoId || hasRegion(step.region)) {
+              <div class="step-actions">
+                <button
+                  type="button"
+                  class="view-step-region"
+                  [attr.title]="
+                    hasRegion(step.region)
+                      ? 'Resaltar el paso en la hoja'
+                      : 'Hoja completa sin ubicación precisa'
+                  "
+                  [attr.aria-label]="
+                    'Ver sección · Hoja ' +
+                    step.pagina +
+                    ' · ' +
+                    step.ejercicio +
+                    ' · Paso ' +
+                    step.paso
+                  "
+                  (click)="viewStep.emit(step)"
+                >
+                  Ver sección
+                </button>
+                @if (step.pasoId && canEdit()) {
+                  <button
+                    type="button"
+                    class="edit-step"
+                    [attr.aria-label]="'Editar ' + step.ejercicio + ' · Paso ' + step.paso"
+                    (click)="editStep.emit(step)"
+                  >
+                    {{ step.latex ? 'Editar' : 'Añadir expresión' }}
+                  </button>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
     </section>
-  } @empty {
+  } @else {
     <p>Todavía no hay una transcripción disponible.</p>
   }
 </section>
-
-<ng-template #transcription let-steps>
-  <ul>
-    @for (step of steps; track stepId(step)) {
-      <li class="transcription-line" [id]="stepId(step)" tabindex="-1">
-        @if (step.pasoId && !step.ejercicioId) {
-          <strong>{{ step.ejercicio }} · Paso {{ step.paso }}</strong>
-        }
-        @if (step.corregido) {
-          <span class="state-badge">Corregido</span>
-        }
-        @if (step.lectura === 'DUDOSA') {
-          <span class="state-badge state-badge--warning">Lectura dudosa</span>
-        }
-        @if (step.latex === null || !step.latex.trim()) {
-          <p>Fragmento ilegible / no transcrito</p>
-        } @else {
-          <app-math-expression [expression]="step.latex" />
-        }
-        @if (step.corregido && step.latexOriginal !== undefined) {
-          <details class="original-reading" data-testid="step-original-reading">
-            <summary>Lectura original</summary>
-            @if (step.latexOriginal) {
-              <app-math-expression [expression]="step.latexOriginal" />
-            } @else {
-              <span>Sin transcripción inicial (lectura dudosa)</span>
-            }
-          </details>
-        }
-        @if (step.pasoId || hasRegion(step.region)) {
-          <div class="step-actions">
-            <button
-              type="button"
-              class="view-step-region"
-              [attr.aria-label]="
-                (hasRegion(step.region) ? 'Ver región en hoja ' : 'Ver hoja ') +
-                step.pagina +
-                ' · ' +
-                step.ejercicio +
-                ' · Paso ' +
-                step.paso
-              "
-              (click)="viewStep.emit(step)"
-            >
-              {{ hasRegion(step.region) ? 'Ver región' : 'Ver hoja' }}
-            </button>
-            @if (step.pasoId && canEdit()) {
-              <button
-                type="button"
-                class="edit-step"
-                [attr.aria-label]="'Editar ' + step.ejercicio + ' · Paso ' + step.paso"
-                (click)="editStep.emit(step)"
-              >
-                {{ step.latex ? 'Editar' : 'Añadir expresión' }}
-              </button>
-            }
-          </div>
-        }
-      </li>
-    }
-  </ul>
-</ng-template>

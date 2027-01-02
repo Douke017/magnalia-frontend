@@ -353,7 +353,11 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await bookletReviewPage.expectReadyWithEstimate('16,8 de 21 puntos');
     await bookletReviewPage.transcriptionTab.click();
     await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ejercicio 3c', exact: true }).click();
+    await expect(page.locator('app-transcription-panel mtable')).toBeVisible();
+    await page.getByRole('button', { name: 'Ejercicio 5', exact: true }).click();
     await expect(page.getByText(/①/u)).toBeVisible();
+    await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
 
     await examWorkspacePage.gotoExamDetail(section.id, examId);
     await expect(page.getByTestId('badge-pending-booklets')).toHaveText('1');
@@ -418,7 +422,7 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     expect(layoutAt390.pageScrollWidth).toBeLessThanOrEqual(390);
     expect(layoutAt390.overlaps).toBe(false);
 
-    await page.getByRole('button', { name: /Ver región en hoja 1 · 1a · Paso 2/u }).click();
+    await page.getByRole('button', { name: /Ver sección · Hoja 1 · 1a · Paso 2/u }).click();
     const viewer = page.getByTestId('viewer-photo');
     await expect(viewer).toBeVisible();
     const highlight = viewer.getByTestId('step-region-highlight');
@@ -430,7 +434,7 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await expect(viewer).toBeHidden();
 
     // The marker must be visible inside the scrolling viewport, even below the fold.
-    await page.getByRole('button', { name: /Ver región en hoja 1 · 1a · Paso 3/u }).click();
+    await page.getByRole('button', { name: /Ver sección · Hoja 1 · 1a · Paso 3/u }).click();
     await expect(highlight).toBeInViewport({ ratio: 0.95 });
     await viewer.getByRole('button', { name: 'Ampliar' }).click();
     await expect(viewer.getByRole('button', { name: 'Ajustar al ancho' })).toHaveText('150 %');
@@ -444,9 +448,9 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     const editor = page.locator('app-reading-editor dialog');
     await expect(editor).toBeVisible();
     await editor
-      .locator('textarea')
+      .locator('app-equation-editor textarea')
       .fill('\\left[\\begin{array}{cc|c}1&-2&3\\\\0&1&\\frac{1}{2}\\end{array}\\right]');
-    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(editor).toBeHidden();
 
     expect(api.lastReadingCorrectionPayload?.puntaje).toBeUndefined();
@@ -461,21 +465,73 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await page.getByRole('button', { name: /Editar puntaje de .*1a/u }).click();
     await expect(editor).toBeVisible();
     await editor.locator('input[inputmode="decimal"]').fill('2,45');
-    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    const comment = 'La eliminación es correcta. Falta justificar el último paso.';
+    await editor.getByLabel('Comentario del docente (opcional)').fill(comment);
+    await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(editor).toBeHidden();
     await bookletReviewPage.expectReadyWithEstimate('7,45 de 10 puntos');
-
-    await bookletReviewPage.transcriptionTab.click();
+    expect(api.lastReadingCorrectionPayload?.lectura).toBeUndefined();
+    await page.getByTestId('tab-booklet-estimacion').click();
+    await expect(firstItem).toContainText(comment);
+    await expect(firstItem).toContainText('Corregido por docente');
+    await expect(page.locator('aside app-score-summary')).toContainText('7,45 de 10 puntos');
+    await expect(page.locator('aside #booklet-view-statement')).toBeVisible();
+    await showSteps.click();
+    await expect(page.locator('app-transcription-panel .exercise')).toHaveCount(1);
     await page.getByRole('button', { name: 'Editar 1a · Paso 2' }).click();
     await expect(editor).toBeVisible();
     await editor.getByRole('button', { name: 'LaTeX' }).click();
     await editor
-      .locator('textarea')
+      .locator('app-equation-editor textarea')
       .fill('\\left[ \\begin{array}{cc|c} 1 & -2 & 3 \\\\ 0 & 1 & \\frac{1}{2} \\end{array} \\right]');
-    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(editor).toBeHidden();
     expect(api.lastReadingCorrectionPayload?.puntaje).toBeUndefined();
     await bookletReviewPage.expectReadyWithEstimate('7,45 de 10 puntos');
+  });
+
+  test('filters the linked steps and accepts a tap just outside a math symbol', async ({
+    api,
+    page,
+    bookletReviewPage,
+  }, testInfo) => {
+    const seeded = api.seedLinearAlgebraReviewFixture();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(
+      `/paralelos/${seeded.sectionId}/examenes/${seeded.examId}/cuadernillos/${seeded.bookletId}`,
+    );
+    await page.getByRole('button', { name: /Ver los pasos · Ejercicio 1b/ }).click();
+    const exercise = page.locator('app-transcription-panel .exercise');
+    await expect(exercise).toHaveCount(1);
+    await expect(exercise.locator('h3')).toHaveText('Ejercicio 1b');
+    await expect(exercise.locator('.transcription-line')).toBeFocused();
+    await page.getByRole('button', { name: 'Ejercicio 1a', exact: true }).click();
+    await expect(exercise.locator('.transcription-line')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Ejercicio 1b', exact: true }).click();
+    await expect(exercise.locator('.transcription-line')).toHaveCount(1);
+    await exercise.getByRole('button', { name: /Ver sección/ }).click();
+    await expect(page.getByTestId('step-region-status')).toContainText('Sin región delimitada');
+    await expect(page.getByTestId('step-region-highlight')).toHaveCount(0);
+    await page.getByTestId('close-photo').click();
+    await exercise.getByRole('button', { name: /Editar 1b/ }).click();
+    const editor = page.locator('app-equation-editor');
+    const erase = editor.locator('.erase');
+    await expect(erase).toBeVisible();
+    await expect(erase).toBeDisabled();
+    const seven = editor.locator('[data-fragment]').last();
+    await expect(seven).toHaveText('7');
+    const box = (await seven.boundingBox())!;
+    const x = box.x + box.width + 8;
+    const y = box.y + box.height / 2;
+    if (testInfo.project.use.hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    await expect(erase).toBeEnabled();
+    await expect(editor.locator('strong')).toHaveText('Símbolo 7');
+    await erase.click();
+    await expect(editor.locator('textarea')).toHaveValue('y = ');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(bookletReviewPage.transcriptionTab).toHaveAttribute('aria-selected', 'true');
+    expect(api.lastReadingCorrectionPayload).toBeNull();
   });
 
   test('saves a linked expression and score together without losing earlier observations', async ({
@@ -490,12 +546,12 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await bookletReviewPage.transcriptionTab.click();
     await page.getByRole('button', { name: 'Editar 1a · Paso 2' }).click();
     const editor = page.locator('app-reading-editor dialog');
-    await editor.locator('textarea').fill('x=5');
+    await editor.locator('app-equation-editor textarea').fill('x=5');
     await editor.locator('input[inputmode="decimal"]').fill('1,75');
     const response = page.waitForResponse((res) =>
       res.url().endsWith('/correcciones') && res.request().method() === 'POST',
     );
-    await editor.getByRole('button', { name: 'Guardar y actualizar PDF' }).click();
+    await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
     expect(await (await response).json()).toMatchObject({ estado: 'COMPARANDO' });
     expect(api.lastReadingCorrectionPayload).toMatchObject({
       lectura: { latex: 'x=5' },

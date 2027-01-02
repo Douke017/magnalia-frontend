@@ -1111,7 +1111,9 @@ export class MockMagnaliaApi {
                 ? 'Puntaje asignado por el docente.'
                 : 'Revalidación selectiva completada sobre la rama editada.',
               resultadoLeido: reviewed ? null : (payload.lectura?.latex ?? null),
-              evidencia: reviewed ? null : item.evidencia,
+              comentarioDocente: points !== undefined && payload.puntaje?.comentarioDocente !== undefined
+                ? payload.puntaje.comentarioDocente.trim() || undefined
+                : item.comentarioDocente,
             };
           })
         : [];

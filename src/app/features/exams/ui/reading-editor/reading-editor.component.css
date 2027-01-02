@@ -169,3 +169,18 @@ input[aria-invalid='true'] {
   border-color: var(--status-error-ink);
   background: var(--status-error-bg);
 }
+
+.feedback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.feedback textarea {
+  width: 100%;
+  font: 400 1rem/1.4 var(--font-sans, system-ui);
+  color: var(--ink);
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--rule-strong);
+  resize: vertical;
+}

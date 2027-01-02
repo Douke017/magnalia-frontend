@@ -45,9 +45,10 @@ export class ReadingEditorComponent {
   protected readonly expand = signal(false);
   protected readonly zoom = signal(false);
   protected readonly quarterTurns = signal(0);
-  protected readonly naturalSize = signal<{ readonly width: number; readonly height: number } | null>(
-    null,
-  );
+  protected readonly naturalSize = signal<{
+    readonly width: number;
+    readonly height: number;
+  } | null>(null);
   private readonly marker = viewChild<ElementRef<HTMLElement>>('marker');
   private readonly frame = viewChild<ElementRef<HTMLElement>>('frame');
   protected readonly stepFrameInset = stepFrameInset;
@@ -89,15 +90,26 @@ export class ReadingEditorComponent {
     });
   });
 
+  protected readonly feedback = computed(
+    () =>
+      new FormControl(this.item()?.comentarioDocente ?? '', {
+        nonNullable: true,
+        validators: [Validators.maxLength(1000)],
+      }),
+  );
+
   protected payload(): CorreccionLectura | null {
     const step = this.step();
     const item = this.item();
     const latex = this.latex().trim();
     const changed = !!step && latex !== (step.latex ?? '').trim();
-    const includeScore = !!item && (!step || this.score().dirty);
+    const comment = this.feedback().value.trim();
+    const commentChanged = comment !== (item?.comentarioDocente ?? '');
+    const includeScore = !!item && (!step || this.score().dirty || commentChanged);
     if (step && (!step.pasoId || (changed && (!latex || latex.length > 4096)))) return null;
+    if (commentChanged && item?.puntos === null && !this.score().dirty) return null;
     if (!includeScore && !changed) return null;
-    if (includeScore && !this.score().valid) return null;
+    if (includeScore && (!this.score().valid || !this.feedback().valid)) return null;
     return {
       actualizadoEnBase: this.booklet().actualizadoEn,
       ...(changed && step?.pasoId ? { lectura: { pasoId: step.pasoId, latex } } : {}),
@@ -105,6 +117,7 @@ export class ReadingEditorComponent {
         ? {
             puntaje: {
               ejercicioId: item.ejercicioId,
+              ...(commentChanged ? { comentarioDocente: comment } : {}),
               puntos: Number(this.score().value.replace(',', '.')),
             },
           }
@@ -135,11 +148,7 @@ export class ReadingEditorComponent {
   }
   protected onImageLoad(event: Event): void {
     const target = event.currentTarget;
-    if (
-      target instanceof HTMLImageElement &&
-      target.naturalWidth > 0 &&
-      target.naturalHeight > 0
-    ) {
+    if (target instanceof HTMLImageElement && target.naturalWidth > 0 && target.naturalHeight > 0) {
       this.naturalSize.set({
         width: target.naturalWidth,
         height: target.naturalHeight,

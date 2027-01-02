@@ -3,47 +3,6 @@
     <h2 id="cuadernillo-estimacion" tabindex="-1">Puntaje por ejercicio</h2>
   </header>
 
-  @let result = assessment();
-  <details>
-    <summary>Resumen de puntos</summary>
-    <dl class="assessment__summary">
-      @if (total() === null) {
-        <div>
-          <dt>Puntaje</dt>
-          <dd data-testid="assessment-subtotal">
-            {{ formatProvisionalScore(result) ?? 'Pendiente' }}
-          </dd>
-        </div>
-      }
-      <div>
-        <dt>Total del examen</dt>
-        <dd data-testid="assessment-total">
-          @let score = total();
-          @if (score !== null) {
-            {{
-              result.puntajeMaximo === null
-                ? formatPoints(score)
-                : formatPoints(score) + ' de ' + formatPoints(result.puntajeMaximo)
-            }}
-            puntos
-          } @else {
-            Pendiente
-          }
-        </dd>
-      </div>
-      <div>
-        <dt>Escala del examen</dt>
-        <dd data-testid="assessment-scale">
-          {{
-            result.puntajeMaximo === null
-              ? 'No definida'
-              : formatPoints(result.puntajeMaximo) + ' puntos'
-          }}
-        </dd>
-      </div>
-    </dl>
-  </details>
-
   <ul class="assessment__items">
     @for (row of rows(); track row.item.ejercicioId) {
       @let item = row.item;
@@ -52,6 +11,7 @@
           <h3>{{ row.title }}</h3>
           <span
             class="state-badge"
+            [class.state-badge--teacher]="item.revisadoPorDocente"
             [class.state-badge--ok]="!item.revisadoPorDocente && item.estado === 'CORRECTO'"
             [class.state-badge--error]="!item.revisadoPorDocente && item.estado === 'INCORRECTO'"
             [class.state-badge--warning]="
@@ -77,7 +37,11 @@
             }
           </strong>
         </div>
-        <p><app-math-expression [expression]="item.motivo" /></p>
+        @if (item.comentarioDocente; as feedback) {
+          <p class="feedback"><strong>Comentario del docente</strong>{{ feedback }}</p>
+        } @else {
+          <p><app-math-expression [expression]="item.motivo" /></p>
+        }
         @if (item.resultadoLeido !== null || item.resultadoEsperado !== null) {
           <dl class="assessment__values">
             @if (item.resultadoLeido !== null) {
@@ -95,9 +59,12 @@
           </dl>
         }
         @let editable = canGrade() && item.puntajeMaximo !== null;
-        @let review = editable && !item.revisadoPorDocente && item.estado === 'PENDIENTE' &&
-          !item.evidencia && transcription().length;
-        @if (item.evidencia || editable) {
+        @let review =
+          editable &&
+          (item.revisadoPorDocente || item.estado === 'PENDIENTE') &&
+          !item.evidencia &&
+          transcription().length;
+        @if (row.step || item.evidencia || editable) {
           <div class="assessment__evidence">
             @if (item.evidencia; as evidence) {
               <span>Hoja {{ evidence.pagina }} · Paso {{ evidence.paso }}</span>
@@ -107,7 +74,9 @@
                 type="button"
                 class="btn-primary"
                 (click)="showStep.emit(step)"
-                [attr.aria-label]="'Ver los pasos · ' + row.title + ' · Hoja ' + step.pagina + ', paso ' + step.paso"
+                [attr.aria-label]="
+                  'Ver los pasos · ' + row.title + ' · Hoja ' + step.pagina + ', paso ' + step.paso
+                "
               >
                 Ver los pasos
               </button>
@@ -126,7 +95,9 @@
                 type="button"
                 class="btn-secondary grade-item"
                 (click)="grade.emit(item.ejercicioId)"
-                [attr.aria-label]="(item.puntos === null ? 'Calificar ' : 'Editar puntaje de ') + row.title"
+                [attr.aria-label]="
+                  (item.puntos === null ? 'Calificar ' : 'Editar puntaje de ') + row.title
+                "
               >
                 {{ item.puntos === null ? 'Calificar' : 'Editar puntaje' }}
               </button>

@@ -8,6 +8,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   viewChild,
@@ -40,9 +41,16 @@ export class ExamStatementDialogComponent {
         ? 'Fotografía · Hoja ' + this.sheet()
         : this.documentTitle(),
   );
-  protected readonly zoom = signal(100);
   protected readonly quarterTurns = signal(0);
   protected readonly showFullSheet = signal(false);
+  // Start small, localized steps closer up while keeping the surrounding writing in view.
+  // Only the source box and full-sheet toggle should reset a manual zoom.
+  protected readonly zoom = linkedSignal<number>(() => {
+    const box = projectStepRegion(this.region());
+    if (!box || this.showFullSheet() || box.heightPct > 20) return 100;
+    if (box.widthPct <= 35) return 200;
+    return box.widthPct <= 45 ? 150 : 100;
+  });
   protected readonly naturalSize = signal<{ readonly width: number; readonly height: number } | null>(
     null,
   );

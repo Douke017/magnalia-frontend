@@ -100,6 +100,22 @@
         ? booklet.valoracionPorResultado.puntajeMaximo
         : booklet.puntajeMaximo;
 
+    <ng-template #statementAction>
+      <button
+        id="booklet-view-statement"
+        type="button"
+        class="btn-secondary"
+        aria-label="Ver enunciado"
+        aria-haspopup="dialog"
+        [disabled]="report.type === 'loading'"
+        [attr.aria-disabled]="statement.type === 'loading' ? 'true' : null"
+        (click)="openStatement($event)"
+      >
+        <app-nav-icon name="referencia" />
+        {{ statement.type === 'loading' ? 'Abriendo…' : 'Ver enunciado' }}
+      </button>
+    </ng-template>
+
     <article class="booklet-summary" data-testid="summary-booklet">
       <header class="booklet-summary__header">
         <div class="booklet-summary__student">
@@ -163,20 +179,9 @@
           </details>
         }
         <div class="booklet-summary__actions">
-          <button
-            id="booklet-view-statement"
-            type="button"
-            class="btn-secondary"
-            aria-label="Ver enunciado"
-            aria-haspopup="dialog"
-            [disabled]="report.type === 'loading'"
-            [attr.aria-disabled]="statement.type === 'loading' ? 'true' : null"
-            (click)="openStatement($event)"
-          >
-            <app-nav-icon name="referencia" />
-            {{ statement.type === 'loading' ? 'Abriendo…' : 'Ver enunciado' }}
-          </button>
-
+          @if (!booklet.paginas.length) {
+            <ng-container [ngTemplateOutlet]="statementAction" />
+          }
           @if (store.showReportPreview()) {
             <button
               type="button"
@@ -354,7 +359,6 @@
                 [canGrade]="canCorrect(booklet)"
                 (grade)="gradeExercise($event, booklet)"
                 [assessment]="assessment"
-                [total]="booklet.puntajeEstimado"
                 [transcription]="booklet.transcripcion"
                 [comparedReference]="booklet.referenciaComparada"
                 (showStep)="focusStep($event)"
@@ -413,6 +417,11 @@
         </div>
       }
 
+      <ng-template #scoreSummary>
+        @if (booklet.valoracionPorResultado; as assessment) {
+          <app-score-summary [assessment]="assessment" [total]="booklet.puntajeEstimado" />
+        }
+      </ng-template>
       @if (booklet.paginas.length) {
         <aside
           id="panel-booklet-paginas"
@@ -459,8 +468,12 @@
                 </li>
               }
             </ol>
+            <ng-container [ngTemplateOutlet]="statementAction" />
           </section>
+          <ng-container [ngTemplateOutlet]="scoreSummary" />
         </aside>
+      } @else {
+        <ng-container [ngTemplateOutlet]="scoreSummary" />
       }
     </div>
   }

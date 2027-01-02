@@ -27,7 +27,8 @@
       }
       <div class="sheet-controls">
         <button type="button" class="sheet" [attr.aria-expanded]="expand()" (click)="toggleSheet()">
-          {{ expand() ? 'Ocultar hoja' : 'Ver hoja ' + current.pagina }} {{ expand() ? '−' : '+' }}
+          {{ expand() ? 'Ocultar hoja' : 'Ver sección · Hoja ' + current.pagina }}
+          {{ expand() ? '−' : '+' }}
         </button>
         @if (expand() && preview()?.type === 'ready') {
           <button
@@ -73,7 +74,8 @@
                   <span
                     aria-hidden="true"
                     data-testid="editor-step-region"
-                    class="editor-sheet-region" #marker
+                    class="editor-sheet-region"
+                    #marker
                     [style.--frame-inset]="stepFrameInset(box, sideways())"
                     [style.left.%]="box.leftPct"
                     [style.top.%]="box.topPct"
@@ -128,6 +130,22 @@
             Puntaje actual · {{ format(item.puntos) }}
           }
         </small>
+        <label class="feedback">
+          Comentario del docente (opcional)
+          <textarea
+            rows="3"
+            maxlength="1000"
+            [formControl]="feedback()"
+            placeholder="Explica cómo asignaste el puntaje"
+            aria-describedby="feedback-hint"
+          ></textarea>
+        </label>
+        <small id="feedback-hint"
+          >Se incluirá en el informe PDF.
+          @if (item.puntos === null && feedback().value.trim() && !field.dirty) {
+            Ingresa el puntaje para guardar el comentario.
+          }
+        </small>
       } @else {
         <small>Falta definir la ponderación del ejercicio.</small>
       }
@@ -141,7 +159,7 @@
   <footer>
     <button type="button" (click)="cancel()" [disabled]="saving()">Cancelar</button>
     <button type="button" class="save" (click)="submit()" [disabled]="saving() || !payload()">
-      {{ saving() ? 'Guardando…' : 'Guardar y actualizar PDF' }}
+      {{ saving() ? 'Guardando…' : 'Guardar' }}
     </button>
   </footer>
 </dialog>

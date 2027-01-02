@@ -412,6 +412,7 @@ export type DetalleCuadernilloFase1 = {
             resultadoLeido: string | null;
             puntajeMaximo: number | null;
             revisadoPorDocente?: boolean;
+            comentarioDocente?: string;
             puntos: number | null;
             evidencia: {
                 pagina: number;
@@ -449,6 +450,10 @@ export type ExpresionCorregida = {
 export type PuntajeCorreccion = {
     ejercicioId: string;
     puntos: number;
+    /**
+     * Retroalimentación en texto plano. Omitir para conservarla o enviar texto vacío para quitarla.
+     */
+    comentarioDocente?: string;
 };
 
 export type CorreccionLectura = {

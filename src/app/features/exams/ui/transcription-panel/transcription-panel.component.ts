@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,9 +6,9 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
-import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
 import { isReliableStepRegion } from '../step-region';
 import type { TranscribedStep } from '../../data-access/exams-contract.types';
 import {
@@ -24,30 +23,21 @@ interface Exercise {
   readonly key: string;
   readonly id: string;
   readonly label: string;
-  readonly parent?: string;
   readonly steps: TranscribedStep[];
-}
-
-interface ExerciseGroup {
-  readonly key: string;
-  readonly headingId: string;
-  readonly label: string;
-  readonly unidentified: boolean;
-  readonly main?: Exercise;
-  readonly subparts: Exercise[];
-  readonly pages: Set<number>;
 }
 
 const exerciseId = (key: string) => 'cuadernillo-ejercicio-' + encodeURIComponent(key);
 const UNIDENTIFIED = 'sin identificar';
 
-function transcriptionKey(label: string): string {
-  return isUnidentifiedExercise(label) ? UNIDENTIFIED : exerciseKey(label);
+function stepKey(step: TranscribedStep): string {
+  return (step.pasoId && step.ejercicioId === null) || isUnidentifiedExercise(step.ejercicio)
+    ? UNIDENTIFIED
+    : exerciseKey(step.ejercicio);
 }
 
 @Component({
   selector: 'app-transcription-panel',
-  imports: [NgTemplateOutlet, MathExpressionComponent, SectionNavigationDirective],
+  imports: [MathExpressionComponent],
   templateUrl: './transcription-panel.component.html',
   styleUrl: './transcription-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,7 +57,16 @@ export class TranscriptionPanelComponent {
     return `${exerciseId(step.ejercicio)}-pagina-${step.pagina}-paso-${step.paso}`;
   }
 
+  protected readonly filter = signal<string | null>(null);
+
+  activateStep(step: TranscribedStep): void {
+    this.filter.set(stepKey(step));
+  }
+
   focusStep(step: TranscribedStep): void {
+    this.document
+      .getElementById(exerciseId(stepKey(step)) + '-chip')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     const target = this.document.getElementById(this.stepId(step));
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: 'center' });
@@ -82,7 +81,6 @@ export class TranscriptionPanelComponent {
           key,
           label: exerciseDisplayLabel(exerciseParent(key) ? key : label),
           id: exerciseId(key),
-          parent: exerciseParent(key),
           steps: [],
         };
         entries.set(key, exercise);
@@ -91,13 +89,10 @@ export class TranscriptionPanelComponent {
     }
 
     for (const step of this.steps()) {
-      const key = step.pasoId && step.ejercicioId === null
-        ? UNIDENTIFIED
-        : transcriptionKey(step.ejercicio);
+      const key = stepKey(step);
       entry(key, key === UNIDENTIFIED ? 'Sin identificar' : step.ejercicio).steps.push(step);
     }
 
-    const groups = new Map<string, ExerciseGroup>();
     for (const exercise of entries.values()) {
       exercise.steps.sort(
         (a, b) =>
@@ -105,36 +100,20 @@ export class TranscriptionPanelComponent {
           a.pagina - b.pagina ||
           a.paso - b.paso,
       );
-      const groupKey = exercise.parent ?? exercise.key;
-      const unidentified = groupKey === UNIDENTIFIED;
-      const group = groups.get(groupKey) ?? {
-        key: groupKey,
-        headingId: exerciseId(groupKey),
-        label: /^\d+$/u.test(groupKey) ? exerciseDisplayLabel(groupKey) : exercise.label,
-        unidentified,
-        main: entries.get(groupKey),
-        subparts: [],
-        pages: new Set<number>(),
-      };
-      if (exercise.parent) group.subparts.push(exercise);
-      for (const { pagina: page } of exercise.steps) group.pages.add(page);
-      groups.set(groupKey, group);
     }
-    return [...groups.values()]
-      .sort((a, b) => compareExerciseLabels(a.label, b.label))
-      .map((group) => ({
-        ...group,
-        subparts: group.subparts.sort((a, b) => compareExerciseLabels(a.label, b.label)),
-        pages: [...group.pages].sort((a, b) => a - b),
-      }));
+    return [...entries.values()].sort((a, b) => compareExerciseLabels(a.label, b.label));
   });
 
-  protected readonly destinations = computed(() =>
-    this.exercises().flatMap(({ headingId, subparts }) => [
-      headingId,
-      ...subparts.map(({ id }) => id),
-    ]),
-  );
+  protected readonly selected = computed(() => {
+    const exercises = this.exercises();
+    const current = exercises.find(({ key }) => key === this.filter()) ?? exercises[0];
+    if (!current) return null;
+    return {
+      ...current,
+      unidentified: current.key === UNIDENTIFIED,
+      pages: [...new Set(current.steps.map(({ pagina }) => pagina))].sort((a, b) => a - b),
+    };
+  });
 
   protected openPage(page: number, event: Event): void {
     if (event.currentTarget instanceof HTMLElement) {

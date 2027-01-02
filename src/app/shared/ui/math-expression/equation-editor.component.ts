@@ -156,7 +156,7 @@ export class EquationEditorComponent {
         glyph.setAttribute(
           'style',
           selected
-            ? 'cursor:pointer;background:#ffea87;outline:2px solid #cf9200;outline-offset:2px;border-radius:50%'
+            ? 'cursor:pointer;background:#ffea87;outline:3px solid #b47a00;outline-offset:3px;border-radius:50%'
             : 'cursor:pointer',
         );
       });
@@ -166,9 +166,46 @@ export class EquationEditorComponent {
   protected pick(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    const index = target.getAttribute('data-fragment');
-    if (index !== null) this.select(Number(index));
+    const glyph = target.closest('[data-fragment]');
+    if (glyph) {
+      this.select(Number(glyph.getAttribute('data-fragment')));
+      return;
+    }
+    // A tap may land on the outline or on a MathML container between symbols.
+    // Keep native scrolling and only accept short misses within the preview.
+    const preview = this.preview()?.nativeElement;
+    if (!preview) return;
+    let bestDistance = 16;
+    let nearest = -1;
+    for (const node of preview.querySelectorAll('[data-fragment]')) {
+      const box = node.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      const dx = Math.max(box.left - event.clientX, event.clientX - box.right, 0);
+      const dy = Math.max(box.top - event.clientY, event.clientY - box.bottom, 0);
+      const distance = Math.hypot(dx, dy);
+      if (distance < bestDistance) {
+        nearest = Number(node.getAttribute('data-fragment'));
+        bestDistance = distance;
+      }
+    }
+    if (nearest >= 0) this.select(nearest);
   }
+
+  protected erase(): void {
+    const el = this.source()?.nativeElement;
+    if (!el) return;
+    if (!this.active()) {
+      if (!this.showSource()) return;
+      if (el.selectionStart === el.selectionEnd) {
+        const end = el.selectionStart;
+        const previous = Array.from(el.value.slice(0, end)).at(-1);
+        if (!previous) return;
+        el.setSelectionRange(end - previous.length, end);
+      }
+    }
+    this.insert('');
+  }
+
   protected select(position: number): void {
     const fragment = this.fragments()[position];
     if (!fragment) return;
