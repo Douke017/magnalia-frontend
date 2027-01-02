@@ -224,3 +224,5 @@
 @media (max-width: 400px) {
   .booklet-summary__actions app-nav-icon {display: none;}
 }
+
+.booklet-workspace__return + app-transcription-panel { --return-height:44px; }

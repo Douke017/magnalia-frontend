@@ -123,20 +123,6 @@ ul {
   border-radius: 8px;
 }
 
-.exercise-index {
-  display: flex;
-  margin-bottom: 12px;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  padding: 3px;
-}
-.exercise-index button {
-  white-space: nowrap;
-  font-size: 0.8rem;
-  min-height: 44px;
-  padding: 6px 10px;
-}
 .exercise__notice {
   font-size: 0.86rem;
   color: var(--text-muted);

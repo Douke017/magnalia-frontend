@@ -152,9 +152,9 @@ describe('RosterPanelComponent', () => {
     const linkReview = fixture.nativeElement.querySelector(
       `[data-testid="btn-review-${INITIAL_ROSTER[0].id}"]`,
     ) as HTMLAnchorElement;
-    expect(linkReview?.textContent?.trim()).toBe('Revisar examen');
+    expect(linkReview?.textContent?.trim()).toBe('Revisar resolución');
     expect(linkReview?.getAttribute('aria-label')).toBe(
-      `Revisar examen de ${INITIAL_ROSTER[0].nombre}`,
+      `Revisar resolución de ${INITIAL_ROSTER[0].nombre}`,
     );
     expect(linkReview?.getAttribute('href')).toContain(
       `/paralelos/${SECTION_ID}/examenes`,

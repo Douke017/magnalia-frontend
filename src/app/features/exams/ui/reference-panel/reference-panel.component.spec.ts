@@ -25,6 +25,7 @@ const EXAM: Phase1ExamDetail = {
   referencia: [
     {
       ejercicioId: 'exercise-1',
+      enunciado: 'Calcular la composición de las funciones.',
       criterioResultado: {
         resultadoEsperado: '(f \\circ g)(x) = \\frac{2x^2+6x+5}{x^2+3x+2}',
         puntajeMaximo: null,
@@ -134,11 +135,16 @@ describe('ReferencePanelComponent', () => {
     expect(element.textContent).not.toContain('\\circ');
     expect(element.textContent).not.toContain('\\frac');
     expect(element.querySelector('app-equation-editor')).toBeNull();
-    click('Ejercicio 3b', 'nav button');
-    expect(element.querySelector('nav [aria-current="location"]')).toBe(buttons[2]);
+    expect(element.querySelector('.statement')?.textContent).toContain('Calcular la composición');
     expect(element.querySelector('mfrac')).not.toBeNull();
     expect(element.querySelector('msqrt')).not.toBeNull();
+    click('Ejercicio 3a', 'nav button');
     expect(element.querySelector('munder')).not.toBeNull();
+    click('Ejercicio 3b', 'nav button');
+    expect(element.querySelector('nav [aria-pressed="true"]')).toBe(buttons[2]);
+    expect(element.querySelectorAll('article.exercise')).toHaveLength(1);
+    expect(element.querySelector('.current math')?.textContent).toBe('x=2');
+    expect(element.querySelector('.statement button')?.textContent).toContain('enunciado original');
   });
 
   it('edits only the exercise weight while displaying the expected result read-only', () => {
@@ -218,8 +224,26 @@ describe('ReferencePanelComponent', () => {
     );
   });
 
+  it('projects the accumulated points without counting a replaced weight twice', () => {
+    const exam = structuredClone(EXAM);
+    exam.puntajeMaximo = 20;
+    exam.referencia[0].criterioResultado!.puntajeMaximo = 4;
+    exam.referencia[1].criterioResultado!.puntajeMaximo = 5;
+    const { element, click, fixture } = mount(exam);
+    click('Editar puntaje', '[aria-label="Asignar puntaje de Ejercicio 1"]');
+    const field = element.querySelector<HTMLInputElement>('.criterion-fields input')!;
+    field.value = '2,75';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(element.querySelector('[data-testid=weight-total]')?.textContent).toContain('7,75 de 20 puntos');
+    expect(element.querySelector<HTMLButtonElement>('nav button[aria-pressed=false]')?.disabled).toBe(true);
+    expect(exam.referencia[0].criterioResultado?.puntajeMaximo).toBe(4);
+  });
+
   it('does not offer weight editing on a grouping exercise', () => {
-    const { element } = mount();
+    const { element, click } = mount();
+    click('Ejercicio 5', 'nav button');
+    expect(element.querySelector('.exercise h3')?.textContent).toContain('Ejercicio 5');
     expect(
       element.querySelector('[aria-label="Asignar puntaje de Ejercicio 5"]'),
     ).toBeNull();
@@ -232,7 +256,7 @@ describe('ReferencePanelComponent', () => {
     const { element, fixture } = mount(exam);
     const prompt = element.querySelector('[data-testid="missing-weights-prompt"]');
     expect(prompt?.textContent).toContain('3 de 4 ejercicios sin puntaje máximo');
-    expect(prompt?.textContent).toContain('Asignado: 5 de 20 pts');
+    expect(element.querySelector('[data-testid=weight-total]')?.textContent).toContain('5 de 20 puntos');
 
     const complete = structuredClone(exam);
     for (const exercise of complete.referencia) {
@@ -292,6 +316,7 @@ describe('ReferencePanelComponent', () => {
     exam.referencia[2].pasos = [{ numero: 1, latex: 'x+'.repeat(300) + '1' }];
 
     const { element, click, confirm, response, resetResponse, fixture } = mount(exam);
+    click('Ejercicio 3b', 'nav button');
     click('Asignar puntaje', '[aria-label="Asignar puntaje de Ejercicio 3b"]');
 
     const expectedInput = element.querySelector<HTMLTextAreaElement>(

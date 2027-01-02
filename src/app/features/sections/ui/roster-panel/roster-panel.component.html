@@ -166,7 +166,7 @@
     <app-query-state
       variant="empty"
       title="Nómina sin estudiantes"
-      message="Importa un archivo CSV o XLSX con columnas nombre y correo para habilitar la selección de estudiantes en tus exámenes."
+      message="Importa un archivo CSV o XLSX con columnas nombre y correo para habilitar la selección de estudiantes en tus enunciados."
       headingLevel="p"
       testId="roster-empty"
     />
@@ -207,10 +207,10 @@
                   class="btn-review"
                   [routerLink]="row.linkReview"
                   [queryParams]="row.queryReview"
-                  [attr.aria-label]="'Revisar examen de ' + row.name"
+                  [attr.aria-label]="'Revisar resolución de ' + row.name"
                   [attr.data-testid]="'btn-review-' + row.id"
                 >
-                  Revisar examen
+                  Revisar resolución
                 </a>
                 <app-remove-action label="Quitar" title="¿Quitar de esta nómina?"
                   description="Se eliminará solo la inscripción de este paralelo. Se conservarán sus demás inscripciones."

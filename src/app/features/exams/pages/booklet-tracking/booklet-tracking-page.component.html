@@ -13,7 +13,7 @@
 
   <nav class="booklet-page__miga" aria-label="Navegación de nivel">
     <a class="section-up" [routerLink]="linkExam()" data-testid="btn-back-exam">
-      ← Volver al examen
+      ← Volver al enunciado
     </a>
   </nav>
 
@@ -31,7 +31,7 @@
       title="Enlace de resolución inválido"
       message="El identificador recibido en la dirección no tiene un formato válido."
       [backAction]="true"
-      actionText="Volver al examen"
+      actionText="Volver al enunciado"
       headingLevel="h1"
       testId="booklet-invalid"
       actionTestId="btn-back-exam-invalid"
@@ -43,7 +43,7 @@
       title="Resolución no encontrada"
       message="La resolución solicitada no existe o no pertenece a tus paralelos asignados."
       [backAction]="true"
-      actionText="Volver al examen"
+      actionText="Volver al enunciado"
       headingLevel="h1"
       testId="booklet-not-found"
       actionTestId="btn-back-exam-not-found"
@@ -149,7 +149,7 @@
               {{ section.designacion }}
             </p>
           }
-          <p class="booklet-summary__title">{{ exam?.titulo ?? 'Examen' }}</p>
+          <p class="booklet-summary__title">{{ exam?.titulo ?? 'Enunciado' }}</p>
         </div>
       </header>
 
@@ -232,8 +232,8 @@
 
       @if (booklet.estado === 'ESPERA_REFERENCIA') {
         <div role="status" class="notice-info" data-testid="notice-waiting-reference">
-          La resolución completó su lectura inicial y espera la solución de referencia del examen.
-          <a class="notice-info__link" [routerLink]="linkExam()">Revisar referencia del examen</a>
+          La resolución completó su lectura inicial y espera el solucionario del enunciado.
+          <a class="notice-info__link" [routerLink]="linkExam()">Revisar solucionario</a>
         </div>
       }
 
@@ -265,9 +265,9 @@
 
       @if (referenceUpdatedAfterEvaluation()) {
         <div role="status" class="notice-warning" data-testid="notice-reference-updated">
-          <p class="issue-notice__title">Ponderaciones actualizadas en el examen</p>
+          <p class="issue-notice__title">Ponderaciones actualizadas en el enunciado</p>
           <p class="issue-notice__text">
-            Los puntajes del examen cambiaron después de revisar esta resolución. Los resultados
+            Los puntajes del enunciado cambiaron después de revisar esta resolución. Los resultados
             mostrados corresponden a la configuración vigente cuando se procesó.
           </p>
         </div>
@@ -376,6 +376,8 @@
               [hidden]="activeTab() !== 'observaciones'"
             >
               <app-review-observations-panel
+                [steps]="booklet.transcripcion"
+                [labels]="exerciseLabels()"
                 [observations]="booklet.observaciones"
                 [contextInHeader]="true"
                 [hasAssessment]="!!booklet.valoracionPorResultado"
@@ -405,6 +407,7 @@
                 </div>
               }
               <app-transcription-panel
+                [labels]="exerciseLabels()"
                 [steps]="booklet.transcripcion"
                 [canEdit]="canCorrect(booklet)"
                 (editStep)="editStep($event, booklet)"

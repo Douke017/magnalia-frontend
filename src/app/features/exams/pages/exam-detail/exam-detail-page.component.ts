@@ -123,17 +123,17 @@ export class ExamDetailPageComponent implements OnInit {
       return null;
     }
     if (state.exam.estadoCiclo === 'REABIERTO') {
-      return 'Este examen fue reabierto únicamente para recalificación general; no admite entregas nuevas.';
+      return 'Este enunciado fue reabierto únicamente para recalificación general; no admite entregas nuevas.';
     }
     if (state.exam.estadoCiclo === 'CERRADO') {
-      return 'Este examen está cerrado y no admite entregas nuevas.';
+      return 'Este enunciado está cerrado y no admite entregas nuevas.';
     }
     if (state.exam.estadoReferencia !== 'LISTA') {
       return null;
     }
     const missing = this.missingWeightsCount();
     if (missing > 0) {
-      return `Asigna primero el puntaje máximo a ${missing === 1 ? 'el ejercicio pendiente' : `los ${missing} ejercicios pendientes`} en «Solución de referencia» antes de enviar resoluciones a calificar.`;
+      return `Asigna primero el puntaje máximo a ${missing === 1 ? 'el ejercicio pendiente' : `los ${missing} ejercicios pendientes`} en «Solucionario del enunciado» antes de enviar resoluciones a calificar.`;
     }
     const examMax = state.exam.puntajeMaximo;
     const scoreables = this.scoreableExercises();
@@ -144,7 +144,7 @@ export class ExamDetailPageComponent implements OnInit {
       );
       const examMaxCents = Math.round(examMax * 100);
       if (assignedTotalCents !== examMaxCents) {
-        return `La suma de ponderaciones (${formatPoints(assignedTotalCents / 100)} pts) debe coincidir con la escala del examen (${formatPoints(examMax)} pts) antes de calificar resoluciones.`;
+        return `La suma de ponderaciones (${formatPoints(assignedTotalCents / 100)} pts) debe coincidir con la escala del enunciado (${formatPoints(examMax)} pts) antes de calificar resoluciones.`;
       }
     }
     return null;

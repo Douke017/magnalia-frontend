@@ -72,7 +72,7 @@ describe('activity across teacher routes', () => {
     http.expectOne(base + '/examenes').flush([{ ...exam, estadoReferencia: 'LISTA' }]);
     harness.detectChanges();
     const notice = harness.routeNativeElement?.querySelector('app-notification-outlet aside');
-    expect(notice?.textContent).toContain('La solución de referencia está lista.');
+    expect(notice?.textContent).toContain('Solucionario del enunciado listo.');
     expect(notice?.querySelector('a')?.getAttribute('href')).toBe(url.slice(4));
     notice?.querySelector('button')?.click();
     harness.detectChanges();

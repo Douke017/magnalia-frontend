@@ -33,6 +33,7 @@ export type {
 
 export const EXAM_LIMITS = {
   MAX_EXAM_STATEMENT_BYTES: 16 * 1024 * 1024,
+  MAX_STATEMENT_SCORE: 100,
   MAX_ALLOWED_SCORE: 1000,
   MAX_BOOKLET_PAGES: 10,
   MAX_BOOKLET_PHOTO_BYTES: 8 * 1024 * 1024,
@@ -70,26 +71,26 @@ export const REFERENCE_STATUS_DISPLAY: Readonly<Record<ReferenceStatus, StatusDi
     active: true,
   },
   PROCESANDO: {
-    label: 'Procesando referencia',
-    description: 'El servidor está generando la solución de referencia en LaTeX.',
+    label: 'Preparando solucionario',
+    description: 'El servidor está generando el solucionario en LaTeX.',
     tone: 'progress',
     active: true,
   },
   LISTA: {
-    label: 'Referencia lista',
+    label: 'Solucionario del enunciado listo',
     description: 'La solución estructurada está disponible para comparar resoluciones.',
     tone: 'ok',
     active: false,
   },
   REQUIERE_REVISION: {
     label: 'Requiere revisión',
-    description: 'La referencia resultó incompleta o ambigua y requiere revisión docente.',
+    description: 'El solucionario está incompleto o es ambiguo y requiere revisión docente.',
     tone: 'warning',
     active: false,
   },
   FALLIDA: {
     label: 'Fallida',
-    description: 'No se pudo completar la solución de referencia.',
+    description: 'No se pudo completar el solucionario.',
     tone: 'error',
     active: false,
   },
@@ -109,9 +110,9 @@ export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDispla
     active: true,
   },
   ESPERA_REFERENCIA: {
-    label: 'Esperando referencia',
+    label: 'Esperando solucionario',
     description:
-      'La transcripción terminó y aguarda a que la solución de referencia del examen esté lista.',
+      'La transcripción terminó y aguarda a que el solucionario del enunciado esté listo.',
     tone: 'warning',
     active: true,
   },
@@ -123,7 +124,7 @@ export const BOOKLET_STATUS_DISPLAY: Readonly<Record<BookletStatus, StatusDispla
   },
   COMPARANDO: {
     label: 'Comparando',
-    description: 'Se contrasta el manuscrito contra la solución de referencia.',
+    description: 'Se contrasta el manuscrito contra el solucionario.',
     tone: 'progress',
     active: true,
   },
@@ -217,7 +218,7 @@ export function formatProcessingIssue(issue: ProcessingIssue): FriendlyIssueDisp
       };
     case 'REFERENCIA_INCOMPLETA':
       return {
-        title: 'Solución de referencia incompleta',
+        title: 'Solucionario incompleto',
         message: issue.mensaje,
         tone: 'warning',
       };

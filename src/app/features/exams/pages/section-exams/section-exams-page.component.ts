@@ -58,8 +58,8 @@ function optionalScoreValidator(
   if (
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
-    value <= 0 ||
-    value > EXAM_LIMITS.MAX_ALLOWED_SCORE ||
+    value < 0 ||
+    value > EXAM_LIMITS.MAX_STATEMENT_SCORE ||
     Math.round(value * 100) / 100 !== value
   ) {
     return { invalidScore: true };
@@ -240,7 +240,7 @@ export class SectionExamsPageComponent implements OnInit {
         elementId: values.elementId,
         title: values.title.trim(),
         file,
-        maximumScore: values.maximumScore,
+        maximumScore: values.maximumScore === 0 ? null : values.maximumScore,
       },
       this.enrollmentId() || null,
     );

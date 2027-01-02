@@ -21,8 +21,8 @@ import { filter, finalize, takeUntil, type Subscription } from 'rxjs';
 import { AuthSessionStore } from '../../../../core/auth/auth-session.store';
 import { readHttpError } from '../../../../core/http/http-error.util';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
-import { SectionNavigationDirective } from '../../../../shared/ui/section-navigation/section-navigation.directive';
-import { EXAM_LIMITS, generateIdempotencyKey } from '../../data-access/exams-contract.types';
+import { ExerciseFilterComponent } from '../exercise-filter.component';
+import { EXAM_LIMITS, formatPoints, generateIdempotencyKey } from '../../data-access/exams-contract.types';
 import type {
   Phase1ExamDetail,
   ReferenceExercise,
@@ -84,7 +84,7 @@ function parseExpectedResult(text: string): string | null {
 
 @Component({
   selector: 'app-reference-panel',
-  imports: [NgTemplateOutlet, MathExpressionComponent, SectionNavigationDirective],
+  imports: [NgTemplateOutlet, MathExpressionComponent, ExerciseFilterComponent],
   templateUrl: './reference-panel.component.html',
   styleUrl: './reference-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -173,28 +173,26 @@ export class ReferencePanelComponent {
     );
   });
 
-  protected readonly index = computed(() => {
-    const groups: { parent?: string; hasSubparts: boolean; entries: ExerciseEntry[] }[] = [];
-    const entries = this.entries();
-    for (const entry of entries) {
-      const parent = entry.exercise.clavePadre ?? undefined;
-      const previous = groups.at(-1);
-      if (parent && previous && previous.parent === parent) {
-        previous.entries.push(entry);
-        previous.hasSubparts = true;
-      } else {
-        groups.push({
-          parent: parent ?? entry.exercise.claveEjercicio,
-          hasSubparts: parent !== undefined,
-          entries: [entry],
-        });
-      }
-    }
-    return groups;
-  });
-  protected readonly indexTargets = computed(() =>
-    this.entries().map(({ anchor }) => anchor),
+  protected readonly format = formatPoints;
+  protected readonly chosen = signal<string | null>(null);
+  protected readonly options = computed(() =>
+    this.entries().map(({anchor, label}) => ({key: anchor, label})),
   );
+  protected readonly selected = computed(() => {
+    const key = this.draft()?.entry.anchor ?? this.chosen();
+    return this.entries().find(entry => entry.anchor === key) ?? this.entries()[0];
+  });
+
+  protected readonly projectedTotal = computed(() => {
+    const draft = this.draft();
+    const latest = this.latestEntry();
+    if (!draft || !latest || this.conflicting()) return this.assignedWeightTotal();
+    const value = parseCriterionMaximum(this.maximumDraft());
+    if (value === undefined) return this.assignedWeightTotal();
+    const current = latest.exercise.criterioResultado?.puntajeMaximo ?? 0;
+    return (Math.round(this.assignedWeightTotal() * 100) - Math.round(current * 100) +
+      Math.round((value ?? 0) * 100)) / 100;
+  });
 
   protected readonly conflicting = computed(() => {
     const draft = this.draft();
@@ -237,7 +235,7 @@ export class ReferencePanelComponent {
               item.paraleloId !== sectionId || item.estadoCiclo === 'CERRADO' ||
               result.excluidosCerrados.length > 0) {
             this.impact.set({ allowed: false, retry: true,
-              message: 'El examen está cerrado, fuera del semestre vigente o no coincide con la selección.' });
+              message: 'El enunciado está cerrado, fuera del semestre vigente o no coincide con la selección.' });
             return;
           }
           this.impact.set({ allowed: true, retry: false,
@@ -261,6 +259,7 @@ export class ReferencePanelComponent {
     this.editingExpected.set(explicitExpectedResult(entry.exercise) === null);
     this.maximumDraft.set(formatMaximumDraft(entry.exercise.criterioResultado));
     this.criterionConflict.set(false);
+    this.chosen.set(entry.anchor);
     this.draft.set({ entry, baseVersion: version, scope: this.scope() });
     this.loadImpact();
     this.focusEditorInput();
@@ -457,6 +456,7 @@ export class ReferencePanelComponent {
                 )
               : undefined;
             if (nextMissing && result.exam.referenciaVersion) {
+              this.chosen.set(nextMissing.anchor);
               this.confirmedAllWeights.set(false);
               this.expectedDraft.set(
                 nextMissing.exercise.criterioResultado?.resultadoEsperado?.trim() ?? '',
@@ -490,10 +490,10 @@ export class ReferencePanelComponent {
           } else if (status === 400) {
             this.message.set('Revisa el puntaje máximo ingresado.');
           } else if (code === 'REFERENCIA_NO_DISPONIBLE') {
-            this.message.set(message ?? 'La referencia no está disponible. Conservamos tu valor.');
+            this.message.set(message ?? 'El solucionario no está disponible. Conservamos tu valor.');
           } else if (code === 'CLAVE_REUTILIZADA') {
             this.attempt = undefined;
-            this.message.set('No se pudo guardar con la referencia actual. Intenta de nuevo.');
+            this.message.set('No se pudo guardar con el solucionario actual. Intenta de nuevo.');
           } else {
             this.message.set('No se pudo guardar el puntaje. Conservamos tu valor.');
           }

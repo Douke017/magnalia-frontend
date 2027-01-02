@@ -8,7 +8,7 @@ export interface LocalProgress {
 }
 
 const solutionSteps = ['Preparando solución', 'Transcribiendo', 'Resolviendo'];
-const examSteps = ['Preparando examen', 'Procesando', 'Transcribiendo', 'Calificando'];
+const examSteps = ['Preparando resolución', 'Procesando', 'Transcribiendo', 'Calificando'];
 
 export interface Progress {
   readonly steps: readonly string[];
@@ -88,7 +88,7 @@ export function bookletProgress(
     case 'TRANSCRIBIENDO':
       return frame(2, 50 + 25 * fraction(elapsed, 100), 'Avance estimado', true);
     case 'ESPERA_REFERENCIA':
-      return frame(2, 75, 'En espera de la solución de referencia');
+      return frame(2, 75, 'En espera del solucionario');
     case 'ESPERA_RUBRICA':
       return frame(2, 75, 'En espera de la rúbrica');
     case 'COMPARANDO':

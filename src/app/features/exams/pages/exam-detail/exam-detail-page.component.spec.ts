@@ -322,7 +322,7 @@ describe('ExamDetailPageComponent', () => {
     fixture.detectChanges();
     const page: HTMLElement = fixture.nativeElement;
     expect(page.querySelector('[data-testid="booklets-empty"]')).not.toBeNull();
-    const tablist = page.querySelector('[role="tablist"][aria-label="Secciones del examen"]')!;
+    const tablist = page.querySelector('[role="tablist"][aria-label="Secciones del enunciado"]')!;
     const refTab = tablist.querySelector<HTMLButtonElement>('[data-testid="tab-exam-referencia"]')!;
     const captureTab = tablist.querySelector<HTMLButtonElement>('[data-testid="tab-exam-captura"]')!;
     expect(refTab.getAttribute('aria-selected')).toBe('true');
@@ -352,7 +352,7 @@ describe('ExamDetailPageComponent', () => {
     httpTesting.expectOne(examUrl + '/cuadernillos').flush([{ ...booklet, estado: 'LISTO' }]);
     fixture.detectChanges();
     expect(page.querySelector('[data-testid="state-reference-badge"]')?.textContent).toContain(
-      'Referencia lista',
+      'Solucionario del enunciado listo',
     );
     expect(page.querySelector('[data-testid="list-booklets"]')?.textContent).toContain('Listo');
     fixture.destroy();

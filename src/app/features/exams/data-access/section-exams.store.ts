@@ -59,11 +59,11 @@ function validateExamStatement(payload: ExamStatementUploadPayload): string | nu
   if (
     payload.maximumScore !== null &&
     (!Number.isFinite(payload.maximumScore) ||
-      payload.maximumScore <= 0 ||
-      payload.maximumScore > EXAM_LIMITS.MAX_ALLOWED_SCORE ||
+      payload.maximumScore < 0 ||
+      payload.maximumScore > EXAM_LIMITS.MAX_STATEMENT_SCORE ||
       Math.round(payload.maximumScore * 100) / 100 !== payload.maximumScore)
   ) {
-    return 'El puntaje máximo debe ser mayor a 0 y hasta 1000, con hasta dos decimales.';
+    return 'El puntaje máximo debe ser de 0 a 100, con hasta dos decimales.';
   }
   return null;
 }
@@ -201,7 +201,7 @@ export class SectionExamsStore {
                 type: 'error',
                 message:
                   errorHttp.message ??
-                  'No se pudieron consultar los exámenes de este paralelo.',
+                  'No se pudieron consultar los enunciados de este paralelo.',
               });
               return EMPTY;
             }),
@@ -267,7 +267,7 @@ export class SectionExamsStore {
                   this.setSectionSubmission(sectionId, {
                     type: 'unconfirmed',
                     message:
-                      'No se recibió confirmación del servidor. Puedes reintentar con la misma clave o consultar la lista de exámenes para verificar si ya fue registrado.',
+                      'No se recibió confirmación del servidor. Puedes reintentar con la misma clave o consultar la lista de enunciados para verificar si ya fue registrado.',
                   });
                   return EMPTY;
                 }
@@ -280,7 +280,7 @@ export class SectionExamsStore {
                     type: 'error',
                     message:
                       errorHttp.message ??
-                      'La clave de envío ya fue utilizada con otros datos. Revisa la lista de exámenes o vuelve a enviar como nuevo intento.',
+                      'La clave de envío ya fue utilizada con otros datos. Revisa la lista de enunciados o vuelve a enviar como nuevo intento.',
                   });
                   if (sectionId === this._currentSectionId()) {
                     this.loadExams$.next({ sectionId });
@@ -292,7 +292,7 @@ export class SectionExamsStore {
                   type: 'error',
                   message:
                     errorHttp.message ??
-                    'No se pudo registrar el examen. Revisa el enunciado y los datos ingresados.',
+                    'No se pudo registrar el enunciado. Revisa el enunciado y los datos ingresados.',
                 });
                 return EMPTY;
               }),

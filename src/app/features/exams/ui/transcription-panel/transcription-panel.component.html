@@ -3,23 +3,11 @@
     <h2 class="panel-title" id="cuadernillo-transcripcion" tabindex="-1">Transcripción</h2>
   </header>
 
-  @if (exercises().length > 1) {
-    <nav class="exercise-index" aria-label="Índice de ejercicios">
-      @for (option of exercises(); track option.key) {
-        <button
-          type="button"
-          class="section-nav__button"
-          [id]="option.id + '-chip'"
-          [attr.aria-pressed]="selected()?.key === option.key"
-          (click)="filter.set(option.key)"
-        >
-          {{ option.label }}
-        </button>
-      }
-    </nav>
-  }
-
   @if (selected(); as group) {
+    @if (exercises().length > 1) {
+      <app-exercise-filter prefix="cuadernillo-ejercicio" [options]="exercises()" [active]="group.key"
+        (selected)="filter.set($event)" />
+    }
     <section class="exercise" [attr.aria-labelledby]="group.id">
       <header class="exercise__header">
         <h3 [id]="group.id" tabindex="-1">{{ group.label }}</h3>

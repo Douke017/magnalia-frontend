@@ -112,6 +112,16 @@ export class BookletTrackingPageComponent implements OnInit {
     return steps.length === 1 ? steps[0] : undefined;
   });
 
+  protected readonly exerciseLabels = computed(() => {
+    const detail = this.store.detail();
+    if (detail.type !== 'loaded') return new Map<string, string>();
+    const booklet = detail.booklet;
+    return new Map([
+      ...(booklet.referenciaComparada?.ejercicios ?? []),
+      ...(booklet.valoracionPorResultado?.items ?? []),
+    ].map(item => [item.ejercicioId, item.ejercicio] as const));
+  });
+
   protected readonly activeEvidenceStep = computed(
     () => this.inspectedStep() ?? this.originalObservationStep(),
   );

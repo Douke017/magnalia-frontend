@@ -284,7 +284,7 @@ export class ExamDetailStore {
                   if (manual) {
                     this._examRefreshError.set(
                       errorHttp.message ??
-                        'No se pudo actualizar el estado del examen. Intenta nuevamente.',
+                        'No se pudo actualizar el estado del enunciado. Intenta nuevamente.',
                     );
                   }
                   return EMPTY;
@@ -301,7 +301,7 @@ export class ExamDetailStore {
                   type: 'error',
                   message:
                     errorHttp.message ??
-                    'No se pudo cargar el detalle del examen.',
+                    'No se pudo cargar el detalle del enunciado.',
                 });
                 return EMPTY;
               }),
@@ -534,7 +534,7 @@ export class ExamDetailStore {
                   type: 'error',
                   message:
                     errorHttp.message ??
-                    'No se pudo solicitar el reintento de la referencia.',
+                    'No se pudo solicitar el reintento del solucionario.',
                 });
                 return EMPTY;
               }),

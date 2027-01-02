@@ -71,6 +71,7 @@ export class ExamWorkspacePage {
   }
 
   async editSingleExerciseWeight(exerciseLabel: string, points: string): Promise<void> {
+    await this.page.getByRole('button', { name: exerciseLabel, exact: true }).click();
     await this.page
       .getByRole('button', { name: `Asignar puntaje de ${exerciseLabel}` })
       .click();

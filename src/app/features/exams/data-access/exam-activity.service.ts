@@ -114,11 +114,11 @@ export class ExamActivityService {
     this.pending.delete(key);
     if (previous.version === job.version) {
       const success = job.status === 'LISTO' || job.status === 'LISTA';
-      const title = job.bookletId ? 'El examen' : 'La solución de referencia';
+      const title = job.bookletId ? 'La resolución' : 'El solucionario';
       const message = success
         ? job.bookletId
-          ? 'El procesamiento del examen terminó.'
-          : 'La solución de referencia está lista.'
+          ? 'El procesamiento de la resolución terminó.'
+          : 'Solucionario del enunciado listo.'
         : job.status === 'REQUIERE_REVISION'
           ? title + ' requiere revisión.'
           : title + ' no pudo procesarse.';

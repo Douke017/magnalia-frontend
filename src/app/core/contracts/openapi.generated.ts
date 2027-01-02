@@ -230,6 +230,7 @@ export type ConfirmacionReferencia = {
 export type EstadoReferencia = 'EN_COLA' | 'PROCESANDO' | 'LISTA' | 'REQUIERE_REVISION' | 'FALLIDA';
 
 export type EjercicioReferencia = {
+    enunciado?: string;
     criterioResultado: {
         /**
          * Resultado final esperado del ejercicio o subinciso en LaTeX o texto matemático (cualquier asignatura de ciencias exactas).
@@ -295,7 +296,7 @@ export type CargaEnunciado = {
     titulo: string;
     archivo: Blob | File;
     /**
-     * Escala del examen con exactamente hasta dos decimales.
+     * Puntaje máximo con hasta dos decimales. Cero u omisión indican que no hay escala numérica.
      */
     puntajeMaximo?: number;
 };
@@ -780,7 +781,7 @@ export type EliminarElementoFase1Errors = {
      */
     404: ErrorFase1;
     /**
-     * El elemento tiene exámenes registrados y no puede eliminarse.
+     * El elemento tiene enunciados registrados y no puede eliminarse.
      */
     409: ErrorFase1;
     /**

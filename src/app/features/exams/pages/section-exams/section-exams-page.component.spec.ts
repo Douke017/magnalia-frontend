@@ -334,8 +334,8 @@ describe('SectionExamsPageComponent', () => {
       new File(['%PDF-1.7'], 'parcial-dec.pdf', { type: 'application/pdf' }),
     );
 
-    // Reject 0, 1000.01 and values with more than two decimals on the client before sending a POST.
-    inputScore.value = '0';
+    // Reject negatives, 100.01 and values with more than two decimals on the client before sending a POST.
+    inputScore.value = '-0.01';
     inputScore.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     form.dispatchEvent(new Event('submit'));
@@ -345,7 +345,7 @@ describe('SectionExamsPageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="error-exam-score"]'),
     ).not.toBeNull();
 
-    inputScore.value = '1000.01';
+    inputScore.value = '100.01';
     inputScore.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     form.dispatchEvent(new Event('submit'));
@@ -365,13 +365,12 @@ describe('SectionExamsPageComponent', () => {
       fixture.nativeElement.querySelector('[data-testid="error-exam-score"]'),
     ).not.toBeNull();
 
-    // Accept the exact upper bound of 1000.
-    inputScore.value = '1000';
-    inputScore.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(
-      fixture.nativeElement.querySelector('[data-testid="error-exam-score"]'),
-    ).toBeNull();
+    for (const bound of ['0', '100']) {
+      inputScore.value = bound;
+      inputScore.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-testid="error-exam-score"]')).toBeNull();
+    }
 
     // An empty value is valid.
     inputScore.value = '';

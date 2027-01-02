@@ -1,6 +1,6 @@
 <section aria-labelledby="solucion-referencia" data-testid="block-reference">
   <header>
-    <h2 id="solucion-referencia" tabindex="-1">Solución de referencia</h2>
+    <h2 id="solucion-referencia" tabindex="-1">Solucionario del enunciado</h2>
     <p>{{ entries().length }} {{ entries().length === 1 ? 'ejercicio' : 'ejercicios' }}</p>
     @if (confirmed()) {
       <p role="status">
@@ -19,13 +19,6 @@
         Faltan ponderaciones por ejercicio ({{ missingWeightEntries().length }} de
         {{ scoreableEntries().length }} ejercicios sin puntaje máximo)
       </p>
-      <p>
-        Asigna el puntaje exacto de cada ejercicio para emitir una estimación orientativa por
-        resultado.
-        @if (exam().puntajeMaximo; as examMax) {
-          Asignado: {{ assignedWeightTotal() }} de {{ examMax }} pts.
-        }
-      </p>
       <progress
         class="weights-banner__progress"
         [value]="assignedWeightCount()"
@@ -36,12 +29,8 @@
       ></progress>
       @if (exam().referenciaVersion) {
         <div class="actions">
-          @for (missing of missingWeightEntries(); track missing.anchor) {
-            <button
-              type="button"
-              [disabled]="!!draft()"
-              (click)="editWeight(missing)"
-            >
+          @if (missingWeightEntries()[0]; as missing) {
+            <button type="button" [disabled]="!!draft()" (click)="editWeight(missing)">
               Ponderar {{ missing.label }}
             </button>
           }
@@ -52,95 +41,115 @@
     <div class="weights-banner" role="status" data-testid="weights-mismatch-warning">
       <p class="weights-banner__title">Revisa la suma de ponderaciones</p>
       <p>
-        La suma por ejercicio ({{ assignedWeightTotal() }} pts) no coincide con la escala del examen
-        ({{ exam().puntajeMaximo }} pts).
+        La suma por ejercicio ({{ format(assignedWeightTotal()) }} pts) no coincide con la escala
+        del enunciado ({{ exam().puntajeMaximo }} pts).
       </p>
     </div>
   }
 
   @if (entries().length) {
-    <nav
-      class="index"
-      aria-label="Índice de ejercicios"
-      [appSectionNavigation]="indexTargets()"
-      #navigation="sectionNavigation"
-    >
-      @for (entry of entries(); track entry.anchor) {
-        <button
-          type="button"
-          class="section-nav__button"
-          [attr.aria-controls]="entry.anchor"
-          [attr.aria-current]="navigation.current() === entry.anchor ? 'location' : null"
-          (click)="navigation.goTo(entry.anchor)"
-        >
-          {{ entry.label }}
-        </button>
-      }
-    </nav>
-    <div class="exercises">
-      @for (group of index(); track group.entries[0].anchor) {
-        <section class="exercise-group">
-          @for (entry of group.entries; track entry.anchor) {
-            <article class="exercise" tabindex="-1" [id]="entry.anchor">
-              <header class="exercise-header">
-                <h3>{{ entry.label }}</h3>
-                @if (entry.scoreable && !readingEntry(entry) && exam().referenciaVersion) {
-                  <button
-                    type="button"
-                    [disabled]="!!draft()"
-                    [attr.aria-label]="'Asignar puntaje de ' + entry.label"
-                    (click)="editWeight(entry)"
-                  >
-                    {{
-                      entry.exercise.criterioResultado?.puntajeMaximo == null
-                        ? 'Asignar puntaje'
-                        : 'Editar puntaje'
-                    }}
-                  </button>
-                }
-              </header>
-              <div class="exercise-content" [class.editing]="readingEntry(entry)">
-                <section class="current" aria-label="Solución de referencia">
-                  <ol>
-                    @for (step of entry.exercise.pasos; track step.numero) {
-                      <li>
-                        <app-math-expression
-                          [expression]="step.latex"
-                          originalLabel="Ver enunciado original"
-                          (showOriginal)="openStatement.emit()"
-                        />
-                      </li>
-                    }
-                  </ol>
-                  @if (entry.scoreable) {
-                    <div class="criterion-summary">
-                      @if (expectedResultFor(entry); as expected) {
-                        <p class="criterion-summary__expected">
-                          <strong>Resultado esperado:</strong>
-                          <app-math-expression [expression]="expected" />
-                        </p>
-                      }
-                      <p>
-                        @if (entry.exercise.criterioResultado?.puntajeMaximo; as maxScore) {
-                          <strong>Puntaje máximo:</strong> {{ maxScore }} puntos
-                        } @else {
-                          <span class="weight-pending">Ponderación pendiente</span>
-                        }
-                      </p>
-                    </div>
-                  }
-                </section>
-                @if (readingEntry(entry)) {
-                  <ng-container [ngTemplateOutlet]="editor" />
-                }
-              </div>
-            </article>
+    @if (selected(); as entry) {
+      <app-exercise-filter
+        prefix="solucion"
+        [options]="options()"
+        [active]="entry.anchor"
+        [locked]="!!draft()"
+        (selected)="chosen.set($event)"
+      >
+        @if (scoreableEntries().length) {
+          @let maximum = exam().puntajeMaximo;
+          <div
+            class="running-total"
+            role="status"
+            data-testid="weight-total"
+            [class.excess]="maximum !== null && projectedTotal() > maximum"
+          >
+            <span>{{
+              draft() && !maximumError() && !conflicting() ? 'Con borrador' : 'Acumulado'
+            }}</span>
+            <strong
+              >{{ format(projectedTotal())
+              }}{{ maximum !== null ? ' de ' + format(maximum) : '' }} puntos</strong
+            >
+            @if (maximum !== null && projectedTotal() > maximum) {
+              <span>Excede el máximo</span>
+            }
+          </div>
+        }
+      </app-exercise-filter>
+      <article class="exercise" tabindex="-1" [id]="entry.anchor">
+        <header class="exercise-header">
+          <h3>{{ entry.label }}</h3>
+          @if (entry.scoreable && !readingEntry(entry) && exam().referenciaVersion) {
+            <button
+              type="button"
+              [disabled]="!!draft()"
+              [attr.aria-label]="'Asignar puntaje de ' + entry.label"
+              (click)="editWeight(entry)"
+            >
+              {{
+                entry.exercise.criterioResultado?.puntajeMaximo == null
+                  ? 'Asignar puntaje'
+                  : 'Editar puntaje'
+              }}
+            </button>
+          }
+        </header>
+        <section class="statement" aria-label="Enunciado">
+          <h4>Enunciado</h4>
+          @if (entry.exercise.enunciado; as statement) {
+            <app-math-expression
+              [expression]="statement"
+              originalLabel="Ver enunciado original"
+              (showOriginal)="openStatement.emit()"
+            />
+          } @else {
+            <button type="button" (click)="openStatement.emit()">
+              Ver {{ entry.label }} en el enunciado original
+            </button>
           }
         </section>
-      }
-    </div>
+        @if (entry.scoreable) {
+          <section class="maximum" aria-label="Puntaje máximo">
+            <h4>Puntaje máximo</h4>
+            @if (entry.exercise.criterioResultado?.puntajeMaximo; as maximum) {
+              <strong>{{ format(maximum) }} puntos</strong>
+            } @else {
+              <span class="weight-pending">Ponderación pendiente</span>
+            }
+          </section>
+          @if (!readingEntry(entry)) {
+            <section class="expected" aria-label="Resultado esperado">
+              <h4>Resultado esperado</h4>
+              @if (expectedResultFor(entry); as expected) {
+                <app-math-expression [expression]="expected" />
+              } @else {
+                <span>Pendiente de definir</span>
+              }
+            </section>
+          }
+        }
+        @if (readingEntry(entry)) {
+          <ng-container [ngTemplateOutlet]="editor" />
+        }
+        <section class="current" aria-label="Procedimiento">
+          <h4>Procedimiento</h4>
+          <ol>
+            @for (step of entry.exercise.pasos; track step.numero) {
+              <li>
+                <app-math-expression
+                  [expression]="step.latex"
+                  originalLabel="Ver enunciado original"
+                  (showOriginal)="openStatement.emit()"
+                />
+              </li>
+            }
+          </ol>
+        </section>
+      </article>
+    }
   } @else {
-    <p>La solución aparecerá aquí cuando esté disponible.</p>
+    <p>El solucionario aparecerá aquí cuando esté disponible.</p>
   }
 
   @if (conflicting() && !latestEntry()) {
@@ -153,9 +162,7 @@
     <section class="editor" [attr.aria-label]="'Puntaje de ' + editing.entry.label">
       <h4>{{ editing.entry.label }} · Ponderación</h4>
       @if (!available) {
-        <p role="status">
-          El guardado no está disponible en este momento.
-        </p>
+        <p role="status">El guardado no está disponible en este momento.</p>
       }
       @if (conflicting()) {
         <p role="alert">
@@ -275,11 +282,7 @@
             "
           >
             {{
-              saving()
-                ? 'Guardando…'
-                : hasNextMissingWeight()
-                  ? 'Guardar y siguiente'
-                  : 'Guardar'
+              saving() ? 'Guardando…' : hasNextMissingWeight() ? 'Guardar y siguiente' : 'Guardar'
             }}
           </button>
           <button type="button" [disabled]="saving()" (click)="cancel()">Cancelar</button>

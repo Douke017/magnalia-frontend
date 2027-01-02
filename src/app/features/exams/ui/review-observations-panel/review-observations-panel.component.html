@@ -18,7 +18,7 @@
           <strong>{{ estimated }} de {{ maximum }} puntos</strong>
         </p>
       } @else if (!contextInHeader() && maximum === null) {
-        <p>El examen no tiene una escala de puntuación configurada.</p>
+        <p>El enunciado no tiene una escala de puntuación configurada.</p>
       } @else if (!contextInHeader() && !uncertainReading) {
         <p>Estimación sin emitir.</p>
       }
@@ -38,7 +38,11 @@
     <p class="missing-reference">Referencia comparada no disponible</p>
   }
 
-  @for (group of exercises(); track group.exercise) {
+  @if (active(); as group) {
+    @if (exercises().length > 1) {
+      <app-exercise-filter prefix="observaciones" [options]="exercises()" [active]="group.key"
+        (selected)="filter.set($event)" />
+    }
     <section class="exercise">
       <header class="exercise__header">
         <h3>{{ group.label }}</h3>
@@ -110,7 +114,7 @@
           track reference.ejercicioId
         ) {
           <details>
-            <summary>Solución de referencia · {{ reference.ejercicio }}</summary>
+            <summary>Solucionario del enunciado · {{ reference.ejercicio }}</summary>
             <ol class="steps-reference">
               @for (step of reference.pasos; track step.numero) {
                 <li>
@@ -130,12 +134,12 @@
               Hay más de un ejercicio de referencia que coincide con esta etiqueta.
             </p>
           } @else if (comparison) {
-            <p class="missing-reference">Solución de referencia del ejercicio no disponible.</p>
+            <p class="missing-reference">Solucionario del ejercicio no disponible.</p>
           }
         }
       }
     </section>
-  } @empty {
+  } @else {
     <p>No hay observaciones disponibles.</p>
   }
 </section>

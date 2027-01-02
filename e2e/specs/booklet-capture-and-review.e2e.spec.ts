@@ -236,8 +236,11 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     });
 
     await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
-    await expect(page.getByText(/Demostración/u).first()).toBeVisible();
     await expect(page.getByText(/Composición/u).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Ejercicio 2', exact: true }).click();
+    await expect(page.getByText(/Demostración/u).first()).toBeVisible();
+    await expect(page.getByText(/Composición/u)).toHaveCount(0);
+    await expect(page.getByText('No se pudo mostrar esta fórmula.')).toHaveCount(0);
 
     await examWorkspacePage.assignAllWeightsSequentially([
       '4,2',
@@ -565,4 +568,60 @@ test.describe('Booklet local privacy gate, waiting for rubric, grading, and PDF 
     await expect(page.locator('.observation__finding')).toHaveCount(1);
     await expect(page.locator('.observation__finding')).toContainText('primer coeficiente');
   });
+});
+
+test('keeps the exercise index visible and isolates the selected statement, steps and score details', async ({
+  api,
+  page,
+  examWorkspacePage,
+  bookletReviewPage,
+}) => {
+  const { sectionId, examId, bookletId } = api.seedLinearAlgebraReviewFixture();
+  await examWorkspacePage.gotoSectionExams(sectionId);
+  await expect(page.getByTestId('panel-list-exams')).toContainText('Parcial Álgebra Lineal');
+  await page.getByRole('button', { name: /Nuevo enunciado/ }).click();
+  await expect(page.locator('#new-statement')).toBeFocused();
+
+  const viewport = page.viewportSize()!;
+  const selectSecondExercise = async () => {
+    const filter = page.locator('app-exercise-filter:visible');
+    await expect(filter).toBeVisible();
+    await page.setViewportSize({ width: viewport.width, height: 390 });
+    await filter.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 10));
+    await expect.poll(() => filter.evaluate((el) =>
+      Math.abs(el.getBoundingClientRect().top - parseFloat(getComputedStyle(el).top))
+    )).toBeLessThan(2);
+    const second = filter.getByRole('button', { name: 'Ejercicio 1b' });
+    await second.click();
+    await expect(second).toHaveAttribute('aria-pressed', 'true');
+    await page.setViewportSize(viewport);
+  };
+
+  await examWorkspacePage.gotoExamDetail(sectionId, examId);
+  const reference = page.getByTestId('block-reference');
+  await expect(reference.locator('.statement')).toContainText('Resuelve el sistema');
+  await expect(reference.locator('.maximum')).toContainText('5 puntos');
+  await expect(page.getByTestId('weight-total')).toContainText('10 de 10 puntos');
+  await selectSecondExercise();
+  await expect(reference.locator('article.exercise')).toHaveCount(1);
+  await expect(reference.locator('.statement')).toContainText('Determina el valor');
+  await expect(reference.locator('.expected')).toBeVisible();
+
+  await page.goto(`/paralelos/${sectionId}/examenes/${examId}/cuadernillos/${bookletId}`);
+  await expect(bookletReviewPage.transcriptionTab).toBeVisible();
+  const pages = page.getByTestId('tab-booklet-paginas');
+  if (await pages.isVisible()) await pages.click();
+  const summary = page.locator('app-score-summary');
+  await expect(summary.locator('.ring')).toHaveText('50%');
+  await expect(summary).toContainText('Subtotal · Corrección pendiente');
+  await expect(summary.locator('ul')).toBeHidden();
+  await summary.getByText('Ver detalle de puntaje').click();
+  await expect(summary.locator('li')).toHaveCount(2);
+  await expect(summary.locator('ul')).toBeVisible();
+  await bookletReviewPage.transcriptionTab.click();
+  await selectSecondExercise();
+  const exercise = page.locator('app-transcription-panel .exercise');
+  await expect(exercise).toHaveCount(1);
+  await expect(exercise.locator('h3')).toHaveText('Ejercicio 1b');
+  await expect(exercise.locator('.transcription-line')).toHaveCount(1);
 });

@@ -816,6 +816,9 @@ describe('BookletTrackingPageComponent', () => {
 
       page.querySelector<HTMLButtonElement>('#tab-booklet-observaciones')!.click();
       fixture.detectChanges();
+      const filter = page.querySelector<HTMLButtonElement>('#observaciones-3a-chip')!;
+      filter.click();
+      fixture.detectChanges();
       const groups = [...page.querySelectorAll('app-review-observations-panel .exercise')];
       const subpart = groups.find(
         (group) => group.querySelector('h3')?.textContent.trim() === 'Ejercicio 3a',

@@ -20,17 +20,17 @@ test.describe('Exam statement upload, SSE reference notification, and 21-point s
       statementBuffer: createMinimalPdfBuffer('Enunciado Calculo I'),
     });
 
-    await expect(page.getByTestId('state-reference-badge')).toContainText('Procesando');
+    await expect(page.getByTestId('state-reference-badge')).toContainText('Preparando solucionario');
 
     await page.getByRole('link', { name: 'Magnalia · Mis asignaturas' }).click();
     await expect(page).toHaveURL(/\/paralelos$/u);
     api.completeExamReference(section.id, examId);
 
-    const toast = page.getByText('La solución de referencia está lista.');
+    const toast = page.getByText('Solucionario del enunciado listo.');
     await expect(toast).toBeVisible({ timeout: 25_000 });
     await page.getByRole('link', { name: 'Ver' }).click();
     await expect(page).toHaveURL(new RegExp(`/examenes/${examId}$`, 'u'));
-    await expect(page.getByTestId('state-reference-badge')).toContainText('Referencia lista');
+    await expect(page.getByTestId('state-reference-badge')).toContainText('Solucionario del enunciado listo');
   });
 
   test('rejects 3-decimal weights, blocks capture on scale mismatch, and unlocks capture at exact 21 points', async ({
@@ -74,7 +74,7 @@ test.describe('Exam statement upload, SSE reference notification, and 21-point s
       '4,2',
       '10',
     ]);
-    await expect(examWorkspacePage.weightsMismatchWarning).toContainText('26.8 pts');
+    await expect(examWorkspacePage.weightsMismatchWarning).toContainText('26,8 pts');
     await examWorkspacePage.captureTab.click();
     await expect(examWorkspacePage.captureWeightsBlockedAlert).toContainText('26,8 pts');
 

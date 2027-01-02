@@ -1,54 +1,121 @@
-<section
-  class="exams-page"
-  aria-labelledby="title-exams-section"
-  data-testid="page-exams-section"
->
+<section class="exams-page" aria-labelledby="title-exams-section" data-testid="page-exams-section">
   @let elementState = store.elements();
   @let stateExams = store.exams();
   @let submissionState = store.submission();
   @let file = fileSelected();
 
   <nav class="exams-page__miga" aria-label="Navegación de nivel">
-    <a
-      class="section-up"
-      [routerLink]="linkSection()"
-      data-testid="btn-back-section"
-    >
-      ← Volver al paralelo
-    </a>
+    <a routerLink="/paralelos">Mis asignaturas</a>
+    <span aria-hidden="true">›</span>
+    <a [routerLink]="linkSection()" data-testid="btn-back-section">Mi paralelo</a>
+    <span aria-hidden="true">›</span>
+    <span aria-current="page">Mis enunciados</span>
   </nav>
 
   <header class="exams-page__header">
-    <p class="exams-page__eyebrow">Evaluación manuscrita</p>
-    <h1 id="title-exams-section" class="exams-page__title">
-      Exámenes del paralelo
-    </h1>
-    <p class="exams-page__lead">
-      Registra un examen adjuntando su enunciado para preparar la solución de
-      referencia, o abre un examen existente para capturar resoluciones.
-    </p>
-    @if (enrollmentId()) {
-      <p
-        class="notice-exito"
-        role="status"
-        data-testid="notice-student-preselected"
+    <div class="exams-page__heading">
+      <h1 id="title-exams-section" class="exams-page__title">Mis enunciados</h1>
+      <button
+        class="btn-primary"
+        type="button"
+        aria-controls="new-statement"
+        (click)="newStatement.focus(); newStatement.scrollIntoView({ block: 'start' })"
       >
-        Al abrir el examen, adjunta las hojas y revisa el nombre del estudiante.
+        + Nuevo enunciado
+      </button>
+    </div>
+    @if (enrollmentId()) {
+      <p class="notice-exito" role="status" data-testid="notice-student-preselected">
+        Al abrir el enunciado, adjunta las hojas y revisa el nombre del estudiante.
       </p>
     }
   </header>
 
   <div class="exams-page__grid">
     <section
+      class="exams-card exams-card--list"
+      aria-labelledby="title-list-exams"
+      data-testid="panel-list-exams"
+    >
+      <header class="exams-card__header">
+        <h2 id="title-list-exams" class="exams-card__title">Enunciados registrados</h2>
+      </header>
+
+      @if (stateExams.type === 'loading') {
+        <app-query-state
+          variant="loading"
+          title="Cargando enunciados…"
+          message="Consultando los enunciados del paralelo en el servidor."
+          headingLevel="p"
+          testId="exams-loading"
+        />
+      } @else if (stateExams.type === 'empty') {
+        <app-query-state
+          variant="empty"
+          title="Sin enunciados registrados"
+          message="Selecciona «Nuevo enunciado» para subir el primer archivo del paralelo."
+          headingLevel="p"
+          testId="exams-empty"
+        />
+      } @else if (stateExams.type === 'error') {
+        <app-query-state
+          variant="error"
+          title="No se pudieron cargar los enunciados"
+          actionText="Reintentar"
+          headingLevel="p"
+          testId="exams-error"
+          actionTestId="btn-retry-exams"
+          [message]="stateExams.message"
+          (action)="store.retryExams()"
+        />
+      } @else {
+        <ul
+          class="exam-list"
+          aria-label="Lista de enunciados del paralelo"
+          data-testid="list-exams"
+        >
+          @for (item of examItems(); track item.id) {
+            <li class="exam-list__item">
+              <a
+                class="exam-list__link"
+                [routerLink]="item.link"
+                [queryParams]="item.queryParams"
+                [attr.data-testid]="'exam-' + item.id"
+              >
+                <div class="exam-list__header">
+                  <span class="exam-list__title">{{ item.title }}</span>
+                  <span
+                    class="state-badge"
+                    [class.state-badge--progress]="item.statusTone === 'progress'"
+                    [class.state-badge--ok]="item.statusTone === 'ok'"
+                    [class.state-badge--warning]="item.statusTone === 'warning'"
+                    [class.state-badge--error]="item.statusTone === 'error'"
+                  >
+                    {{ item.statusLabel }}
+                  </span>
+                </div>
+                <div class="exam-list__footer">
+                  <span class="exam-list__meta">
+                    {{ item.elementName }} · {{ item.scoreText }}
+                  </span>
+                  <span class="exam-list__cta">Abrir →</span>
+                </div>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+    <section
       class="exams-card"
+      #newStatement
+      id="new-statement"
+      tabindex="-1"
       aria-labelledby="title-new-exam"
       data-testid="panel-register-exam"
     >
       <header class="exams-card__header">
-        <p class="exams-card__eyebrow">Enunciado y referencia</p>
-        <h2 id="title-new-exam" class="exams-card__title">
-          Registrar examen
-        </h2>
+        <h2 id="title-new-exam" class="exams-card__title">Nuevo enunciado</h2>
       </header>
 
       @if (elementState.type === 'loading') {
@@ -90,11 +157,7 @@
           (ngSubmit)="submit($event)"
         >
           @if (submissionState.type === 'error') {
-            <div
-              role="alert"
-              class="exams-alert"
-              data-testid="error-registration-exam"
-            >
+            <div role="alert" class="exams-alert" data-testid="error-registration-exam">
               {{ submissionState.message }}
             </div>
           } @else if (submissionState.type === 'unconfirmed') {
@@ -120,24 +183,20 @@
                   data-testid="btn-check-exams-without-confirm"
                   (click)="store.retryExams()"
                 >
-                  Consultar exámenes
+                  Consultar enunciados
                 </button>
               </div>
             </div>
           }
 
           <div class="exams-form__field">
-            <label for="exam-element" class="exams-form__label">
-              Elemento de competencia
-            </label>
+            <label for="exam-element" class="exams-form__label"> Elemento de competencia </label>
             <select
               id="exam-element"
               formControlName="elementId"
               class="exams-form__input"
               [attr.aria-invalid]="showFieldError('elementId')"
-              [attr.aria-describedby]="
-                showFieldError('elementId') ? 'error-exam-element' : null
-              "
+              [attr.aria-describedby]="showFieldError('elementId') ? 'error-exam-element' : null"
               data-testid="select-element-exam"
               (change)="onFieldEdit()"
             >
@@ -153,15 +212,13 @@
                 class="exams-form__error"
                 data-testid="error-exam-element"
               >
-                Elige el elemento de competencia del examen.
+                Elige el elemento de competencia del enunciado.
               </p>
             }
           </div>
 
           <div class="exams-form__field">
-            <label for="exam-title" class="exams-form__label">
-              Título del examen
-            </label>
+            <label for="exam-title" class="exams-form__label"> Título del enunciado </label>
             <input
               id="exam-title"
               type="text"
@@ -171,9 +228,7 @@
               placeholder="Ej. Primer Parcial"
               class="exams-form__input"
               [attr.aria-invalid]="showFieldError('title')"
-              [attr.aria-describedby]="
-                showFieldError('title') ? 'error-exam-title' : null
-              "
+              [attr.aria-describedby]="showFieldError('title') ? 'error-exam-title' : null"
               data-testid="input-title-exam"
               (input)="onFieldEdit()"
             />
@@ -184,21 +239,19 @@
                 class="exams-form__error"
                 data-testid="error-exam-title"
               >
-                Ingresa el título del examen (hasta 180 caracteres).
+                Ingresa el título del enunciado (hasta 180 caracteres).
               </p>
             }
           </div>
 
           <div class="exams-form__field">
-            <label for="exam-score" class="exams-form__label">
-              Puntaje máximo orientativo (opcional)
-            </label>
+            <label for="exam-score" class="exams-form__label"> Puntaje máximo (opcional) </label>
             <input
               id="exam-score"
               type="number"
               formControlName="maximumScore"
-              min="0.01"
-              max="1000"
+              min="0"
+              max="100"
               step="0.01"
               placeholder="Ej. 100"
               class="exams-form__input exams-form__input--mono"
@@ -212,8 +265,8 @@
               (input)="onFieldEdit()"
             />
             <p id="help-exam-score" class="exams-form__help">
-              Déjalo vacío si no deseas estimación numérica; si lo indicas, debe
-              estar entre 0 y 1000 con hasta dos decimales.
+              De 0 a 100 con hasta dos decimales. Deja el campo vacío o escribe 0 para trabajar sin
+              escala numérica.
             </p>
             @if (showFieldError('maximumScore')) {
               <p
@@ -222,7 +275,7 @@
                 class="exams-form__error"
                 data-testid="error-exam-score"
               >
-                Ingresa un número mayor a 0 y hasta 1000, con hasta dos decimales.
+                Ingresa un número de 0 a 100, con hasta dos decimales.
               </p>
             }
           </div>
@@ -243,16 +296,11 @@
             />
             @if (file) {
               <p class="exams-form__help" data-testid="summary-file-exam-statement">
-                Seleccionado: <strong>{{ file.name }}</strong>
-                ({{ fileSize() }})
+                Seleccionado: <strong>{{ file.name }}</strong> ({{ fileSize() }})
               </p>
             }
             @if (errorFile(); as errFile) {
-              <p
-                role="alert"
-                class="exams-form__error"
-                data-testid="error-file-exam-statement"
-              >
+              <p role="alert" class="exams-form__error" data-testid="error-file-exam-statement">
                 {{ errFile }}
               </p>
             }
@@ -267,91 +315,13 @@
             @if (submitting()) {
               Enviando…
             } @else {
-              Guardar enunciado y preparar referencia
+              Guardar y preparar solucionario
             }
           </button>
           @if (submitting()) {
             <app-processing-progress reference="UPLOADING" />
           }
         </form>
-      }
-    </section>
-
-    <section
-      class="exams-card exams-card--list"
-      aria-labelledby="title-list-exams"
-      data-testid="panel-list-exams"
-    >
-      <header class="exams-card__header">
-        <p class="exams-card__eyebrow">Seguimiento</p>
-        <h2 id="title-list-exams" class="exams-card__title">
-          Exámenes registrados
-        </h2>
-      </header>
-
-      @if (stateExams.type === 'loading') {
-        <app-query-state
-          variant="loading"
-          title="Cargando exámenes…"
-          message="Consultando los exámenes del paralelo en el servidor."
-          headingLevel="p"
-          testId="exams-loading"
-        />
-      } @else if (stateExams.type === 'empty') {
-        <app-query-state
-          variant="empty"
-          title="Sin exámenes registrados"
-          message="Sube el enunciado del primer examen para iniciar la solución de referencia y recibir resoluciones."
-          headingLevel="p"
-          testId="exams-empty"
-        />
-      } @else if (stateExams.type === 'error') {
-        <app-query-state
-          variant="error"
-          title="No se pudieron cargar los exámenes"
-          actionText="Reintentar"
-          headingLevel="p"
-          testId="exams-error"
-          actionTestId="btn-retry-exams"
-          [message]="stateExams.message"
-          (action)="store.retryExams()"
-        />
-      } @else {
-        <ul
-          class="exam-list"
-          aria-label="Lista de exámenes del paralelo"
-          data-testid="list-exams"
-        >
-          @for (item of examItems(); track item.id) {
-            <li class="exam-list__item">
-              <a
-                class="exam-list__link"
-                [routerLink]="item.link"
-                [queryParams]="item.queryParams"
-                [attr.data-testid]="'exam-' + item.id"
-              >
-                <div class="exam-list__header">
-                  <span class="exam-list__title">{{ item.title }}</span>
-                  <span
-                    class="state-badge"
-                    [class.state-badge--progress]="item.statusTone === 'progress'"
-                    [class.state-badge--ok]="item.statusTone === 'ok'"
-                    [class.state-badge--warning]="item.statusTone === 'warning'"
-                    [class.state-badge--error]="item.statusTone === 'error'"
-                  >
-                    {{ item.statusLabel }}
-                  </span>
-                </div>
-                <div class="exam-list__footer">
-                  <span class="exam-list__meta">
-                    {{ item.elementName }} · {{ item.scoreText }}
-                  </span>
-                  <span class="exam-list__cta">Abrir →</span>
-                </div>
-              </a>
-            </li>
-          }
-        </ul>
       }
     </section>
   </div>

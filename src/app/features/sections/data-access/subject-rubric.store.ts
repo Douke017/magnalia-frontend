@@ -91,7 +91,7 @@ function validateCriteriaDrafts(
     return 'La rúbrica admite hasta 40 criterios por asignatura.';
   }
   if (!drafts.some((item) => item.activo)) {
-    return 'Activa al menos un criterio para poder calificar exámenes de la asignatura.';
+    return 'Activa al menos un criterio para poder calificar enunciados de la asignatura.';
   }
   for (let index = 0; index < drafts.length; index += 1) {
     const item = drafts[index]!;
@@ -259,7 +259,7 @@ export class SubjectRubricStore {
                 type: 'error',
                 message:
                   parsed.message ??
-                  'No se pudo consultar la vista previa de exámenes afectados.',
+                  'No se pudo consultar la vista previa de enunciados afectados.',
               });
               return EMPTY;
             }),

@@ -244,12 +244,12 @@
         <p class="rubric-impact__text">El modelo recibirá el nombre y la descripción de cada criterio activo. Los puntajes existentes se conservan.</p>
         @if (previewState.impact.afectados.length === 0) {
           <p data-testid="rubric-impact-empty" class="rubric-impact__text">
-            No existen exámenes abiertos ni reabiertos de esta asignatura en el semestre vigente. La
-            rúbrica quedará activa para los próximos exámenes.
+            No existen enunciados abiertos ni reabiertos de esta asignatura en el semestre vigente. La
+            rúbrica quedará activa para los próximos enunciados.
           </p>
         } @else {
           <p class="rubric-impact__text">
-            Exámenes abiertos o reabiertos de la asignatura ({{
+            Enunciados abiertos o reabiertos de la asignatura ({{
               previewState.impact.afectados.length
             }}):
           </p>
@@ -267,7 +267,7 @@
 
         @if (previewState.impact.excluidosCerrados.length > 0) {
           <p data-testid="rubric-excluded-closed-count" class="rubric-impact__muted">
-            Exámenes cerrados sin cambios:
+            Enunciados cerrados sin cambios:
             {{ previewState.impact.excluidosCerrados.length }}.
           </p>
         }

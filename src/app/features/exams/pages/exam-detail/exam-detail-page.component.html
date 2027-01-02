@@ -1,4 +1,4 @@
-<section class="exam-detail" aria-label="Detalle del examen" data-testid="page-exam-detail">
+<section class="exam-detail" aria-label="Detalle del enunciado" data-testid="page-exam-detail">
   @let state = store.exam();
   @let examStatement = store.examStatement();
   @let retryRef = store.referenceRetry();
@@ -11,24 +11,24 @@
       [queryParams]="queryExams()"
       data-testid="btn-back-exams"
     >
-      ← Volver a exámenes
+      ← Volver a mis enunciados
     </a>
   </nav>
 
   @if (state.type === 'loading') {
     <app-query-state
       variant="loading"
-      title="Cargando examen…"
-      message="Consultando el estado de la solución de referencia en el servidor."
+      title="Cargando enunciado…"
+      message="Consultando el estado del solucionario en el servidor."
       headingLevel="h1"
       testId="exam-detail-loading"
     />
   } @else if (state.type === 'invalid') {
     <app-query-state
       variant="not-found"
-      title="Enlace de examen inválido"
+      title="Enlace de enunciado inválido"
       message="El identificador recibido en la dirección no tiene un formato válido."
-      [backAction]="true" actionText="Volver a exámenes"
+      [backAction]="true" actionText="Volver a mis enunciados"
       headingLevel="h1"
       testId="exam-detail-invalid"
       actionTestId="btn-back-exams-invalid"
@@ -37,9 +37,9 @@
   } @else if (state.type === 'not-found') {
     <app-query-state
       variant="not-found"
-      title="Examen no encontrado"
-      message="El examen solicitado no existe o no pertenece a tus paralelos asignados."
-      [backAction]="true" actionText="Volver a exámenes"
+      title="Enunciado no encontrado"
+      message="El enunciado solicitado no existe o no pertenece a tus paralelos asignados."
+      [backAction]="true" actionText="Volver a mis enunciados"
       headingLevel="h1"
       testId="exam-detail-not-found"
       actionTestId="btn-back-exams-not-found"
@@ -48,7 +48,7 @@
   } @else if (state.type === 'error') {
     <app-query-state
       variant="error"
-      title="No se pudo cargar el examen"
+      title="No se pudo cargar el enunciado"
       actionText="Reintentar"
       headingLevel="h1"
       testId="exam-detail-error"
@@ -94,7 +94,7 @@
               </span>
             } @else if (exam.estadoCiclo === 'CERRADO') {
               <span data-testid="exam-cycle-badge" class="state-badge state-badge--ok">
-                Examen cerrado
+                Enunciado cerrado
               </span>
             }
             <span class="exam-summary__scale" data-testid="exam-scale">
@@ -135,7 +135,7 @@
               (click)="store.requestRetryReference()"
             >
               {{
-                retryRef.type === 'submitting' ? 'Solicitando reintento…' : 'Reintentar referencia'
+                retryRef.type === 'submitting' ? 'Solicitando reintento…' : 'Reintentar solucionario'
               }}
             </button>
           }
@@ -190,13 +190,13 @@
       class="work-nav work-nav--context"
       appDockTabs
       role="tablist"
-      aria-label="Secciones del examen"
+      aria-label="Secciones del enunciado"
       (keydown)="onTabKeydown($event)"
     >
       <button
         id="tab-exam-referencia"
-        title="Solución de referencia"
-        aria-label="Solución de referencia"
+        title="Solucionario del enunciado"
+        aria-label="Solucionario del enunciado"
         type="button"
         role="tab"
         class="work-nav__item"
@@ -355,7 +355,7 @@
           <app-query-state
             variant="loading"
             title="Cargando resoluciones…"
-            message="Consultando las recepciones registradas para este examen."
+            message="Consultando las recepciones registradas para este enunciado."
             headingLevel="p"
             testId="booklets-loading"
           />
@@ -363,7 +363,7 @@
           <app-query-state
             variant="empty"
             title="Sin resoluciones recibidas"
-            message="Completa las ponderaciones y envía las fotos del examen desde «Capturar resolución»."
+            message="Completa las ponderaciones y envía las fotos de la resolución desde «Capturar resolución»."
             headingLevel="p"
             testId="booklets-empty"
           />
@@ -381,7 +381,7 @@
         } @else {
           <ul
             class="booklet-list"
-            aria-label="Resoluciones recibidas en este examen"
+            aria-label="Resoluciones recibidas en este enunciado"
             data-testid="list-booklets"
           >
             @for (item of bookletItems(); track item.id + item.updatedAt) {

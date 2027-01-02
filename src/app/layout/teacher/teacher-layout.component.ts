@@ -97,7 +97,7 @@ export class TeacherLayoutComponent implements OnInit {
 
     items.push({
       id: 'exams',
-      label: 'Exámenes',
+      label: 'Mis enunciados',
       link: ['/paralelos', sectionId, 'examenes'],
       active: onExamsList,
     });
@@ -105,7 +105,7 @@ export class TeacherLayoutComponent implements OnInit {
     if (examId) {
       items.push({
         id: 'exam-detail',
-        label: 'Examen',
+        label: 'Enunciado',
         link: ['/paralelos', sectionId, 'examenes', examId],
         active: !bookletId,
       });

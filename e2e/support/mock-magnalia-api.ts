@@ -199,6 +199,7 @@ export class MockMagnaliaApi {
         claveEjercicio: '1a',
         clavePadre: '1',
         ejercicio: '1a',
+        enunciado: String.raw`\text{Resuelve el sistema por eliminación.}`,
         pasos: [
           { numero: 1, latex: archivedStep1 },
           { numero: 2, latex: archivedStep7 },
@@ -213,6 +214,7 @@ export class MockMagnaliaApi {
         claveEjercicio: '1b',
         clavePadre: '1',
         ejercicio: '1b',
+        enunciado: String.raw`\text{Determina el valor de y.}`,
         pasos: [{ numero: 1, latex: 'y = 7' }],
         criterioResultado: {
           resultadoEsperado: 'y = 7',

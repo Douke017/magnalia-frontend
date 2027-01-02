@@ -80,17 +80,21 @@ describe('ReviewObservationsPanelComponent', () => {
     expect(categories).toEqual([
       'Error sustentado',
       'Duda de lectura',
-      'Procedimiento por revisar',
     ]);
     const exercises = Array.from(panel.querySelectorAll('.exercise'));
     expect(exercises[0].textContent).not.toMatch(/\bpasos? \d/u);
     expect(exercises[0].textContent).toContain('El exponente no se distingue.');
     expect(exercises[0].querySelector('details math')?.textContent).toBe('x=−1');
-    expect(exercises[1].querySelector('details math')?.textContent).toBe('y=3');
+
     const action = exercises[0].querySelectorAll('button')[1];
     expect(action.getAttribute('aria-label')).toBe('Ver página 3 · Ejercicio 1');
     action.click();
     expect(pages).toEqual([3]);
+    panel.querySelectorAll<HTMLButtonElement>('nav button')[1].click();
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('.exercise')).toHaveLength(1);
+    expect(panel.querySelector('.state-badge')?.textContent?.trim()).toBe('Procedimiento por revisar');
+    expect(panel.querySelector('details math')?.textContent).toBe('y=3');
   });
 
   it('renders repeated findings once and deduplicates page buttons for each exercise', () => {
@@ -124,20 +128,26 @@ describe('ReviewObservationsPanelComponent', () => {
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    const [, , , fifth, unidentified] = [...panel.querySelectorAll('.exercise')];
+    const buttons = panel.querySelectorAll<HTMLButtonElement>('nav button');
+    buttons[4].click();
+    fixture.detectChanges();
+    const unidentified = panel.querySelector('.exercise')!;
     expect(
-      [...panel.querySelectorAll('.exercise h3')].map((heading) => heading.textContent.trim()),
+      [...buttons].map((heading) => heading.textContent.trim()),
     ).toEqual(['Ejercicio 1', 'Ejercicio 2', 'Ejercicio 4', 'Ejercicio 5', 'Sin identificar']);
     expect(unidentified.querySelectorAll('app-math-expression')).toHaveLength(1);
     expect(panel.querySelector('details[open]')).toBeNull();
     expect(unidentified.querySelectorAll('.exercise__pages button')).toHaveLength(1);
+    buttons[3].click();
+    fixture.detectChanges();
+    const fifth = panel.querySelector('.exercise')!;
     expect(
       [...fifth.querySelectorAll('app-math-expression')].map((message) =>
         message.textContent.trim(),
       ),
     ).toEqual([
       'El desarrollo no se distingue con claridad.',
-      'Conviene contrastar el método escrito con la solución de referencia.',
+      'Conviene contrastar el método escrito con el solucionario.',
       closing,
     ]);
     expect(fifth.querySelectorAll('.state-badge')).toHaveLength(2);
@@ -170,15 +180,17 @@ describe('ReviewObservationsPanelComponent', () => {
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    const groups = () => [...panel.querySelectorAll('.exercise')];
-    const formulas = () =>
-      groups().map((group) => group.querySelector('details math')?.textContent);
+    const formulas = () => Array.from(panel.querySelectorAll<HTMLButtonElement>('nav button'), button => {
+      button.click();
+      fixture.detectChanges();
+      return panel.querySelector('.exercise details math')?.textContent;
+    });
     expect(formulas()).toEqual(['x=30', 'x=32']);
 
     setComparedReference(fixture, [main, dotted, subpart]);
     fixture.detectChanges();
     expect(formulas()).toEqual(['x=30', undefined]);
-    expect(groups()[1].textContent).toContain('Hay más de un ejercicio de referencia');
+    expect(panel.querySelector('.exercise')?.textContent).toContain('Hay más de un ejercicio de referencia');
     expect(panel.textContent).not.toContain('x=31');
   });
 
@@ -204,7 +216,7 @@ describe('ReviewObservationsPanelComponent', () => {
     expect(panel.querySelectorAll('details')).toHaveLength(1);
     expect(panel.querySelector('.exercise h3')?.textContent?.trim()).toBe('Ejercicio 5');
     expect(solution.querySelector('summary')?.textContent?.trim()).toBe(
-      'Solución de referencia · Ejercicio 5: Continuidad de función a trozos en todo R',
+      'Solucionario del enunciado · Ejercicio 5: Continuidad de función a trozos en todo R',
     );
     solution.querySelector('summary')!.click();
     expect(solution.open).toBe(true);
@@ -236,17 +248,21 @@ describe('ReviewObservationsPanelComponent', () => {
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    const groups = Array.from(panel.querySelectorAll('.exercise'), (group) => ({
+    const groups = Array.from(panel.querySelectorAll<HTMLButtonElement>('nav button'), (button) => {
+      button.click();
+      fixture.detectChanges();
+      const group = panel.querySelector('.exercise')!;
+      return {
       exercise: group.querySelector('h3')?.textContent?.trim(),
       solutions: Array.from(group.querySelectorAll('details'), (solution) => ({
         label: solution.querySelector('summary')?.textContent?.trim(),
         latex: solution.querySelector('math')?.textContent?.trim(),
       })),
-    }));
+    }; });
     expect(groups).toEqual(
       cases.map(({ exercise, label, latex }) => ({
         exercise: `Ejercicio ${exercise}`,
-        solutions: [{ label: `Solución de referencia · ${label}`, latex }],
+        solutions: [{ label: `Solucionario del enunciado · ${label}`, latex }],
       })),
     );
   });
@@ -318,7 +334,7 @@ describe('ReviewObservationsPanelComponent', () => {
     fixture.detectChanges();
 
     const panel: HTMLElement = fixture.nativeElement;
-    expect(panel.textContent).toContain('El examen no tiene una escala de puntuación configurada.');
+    expect(panel.textContent).toContain('El enunciado no tiene una escala de puntuación configurada.');
     expect(panel.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
     expect(panel.textContent).not.toContain('0 de');
 
@@ -326,7 +342,7 @@ describe('ReviewObservationsPanelComponent', () => {
       { codigo: 'LECTURA_DUDOSA', mensaje: 'Revisa el manuscrito.', reintentable: false },
     ] satisfies readonly ProcessingIssue[]);
     fixture.detectChanges();
-    expect(panel.textContent).toContain('El examen no tiene una escala de puntuación configurada.');
+    expect(panel.textContent).toContain('El enunciado no tiene una escala de puntuación configurada.');
     expect(panel.querySelector('[role="status"]')?.textContent).toContain(
       'Estimación sin emitir por lectura dudosa.',
     );

@@ -1,3 +1,4 @@
+import { ExerciseFilterComponent } from '../exercise-filter.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -29,15 +30,9 @@ interface Exercise {
 const exerciseId = (key: string) => 'cuadernillo-ejercicio-' + encodeURIComponent(key);
 const UNIDENTIFIED = 'sin identificar';
 
-function stepKey(step: TranscribedStep): string {
-  return (step.pasoId && step.ejercicioId === null) || isUnidentifiedExercise(step.ejercicio)
-    ? UNIDENTIFIED
-    : exerciseKey(step.ejercicio);
-}
-
 @Component({
   selector: 'app-transcription-panel',
-  imports: [MathExpressionComponent],
+  imports: [MathExpressionComponent, ExerciseFilterComponent],
   templateUrl: './transcription-panel.component.html',
   styleUrl: './transcription-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,6 +40,15 @@ function stepKey(step: TranscribedStep): string {
 export class TranscriptionPanelComponent {
   private readonly document = inject(DOCUMENT);
   readonly steps = input.required<readonly TranscribedStep[]>();
+  readonly labels = input<ReadonlyMap<string, string>>(new Map());
+  private stepKey(step: TranscribedStep): string {
+    const resolved = step.ejercicioId ? this.labels().get(step.ejercicioId) : undefined;
+    if (resolved) return exerciseKey(resolved);
+    return (step.pasoId && step.ejercicioId === null) || isUnidentifiedExercise(step.ejercicio)
+      ? UNIDENTIFIED
+      : exerciseKey(step.ejercicio);
+  }
+
   readonly activePage = input<number | null>(null);
   readonly editStep = output<TranscribedStep>();
   readonly viewStep = output<TranscribedStep>();
@@ -60,12 +64,14 @@ export class TranscriptionPanelComponent {
   protected readonly filter = signal<string | null>(null);
 
   activateStep(step: TranscribedStep): void {
-    this.filter.set(stepKey(step));
+    this.filter.set(this.stepKey(step));
   }
 
   focusStep(step: TranscribedStep): void {
     this.document
-      .getElementById(exerciseId(stepKey(step)) + '-chip')
+      .getElementById(
+        'cuadernillo-ejercicio-' + encodeURIComponent(this.stepKey(step)) + '-chip',
+      )
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     const target = this.document.getElementById(this.stepId(step));
     target?.focus({ preventScroll: true });
@@ -89,17 +95,19 @@ export class TranscriptionPanelComponent {
     }
 
     for (const step of this.steps()) {
-      const key = stepKey(step);
-      entry(key, key === UNIDENTIFIED ? 'Sin identificar' : step.ejercicio).steps.push(step);
+      const key = this.stepKey(step);
+      entry(
+        key,
+        key === UNIDENTIFIED
+          ? 'Sin identificar'
+          : (step.ejercicioId && this.labels().get(step.ejercicioId)) || step.ejercicio,
+      ).steps.push(step);
     }
 
     for (const exercise of entries.values()) {
-      exercise.steps.sort(
-        (a, b) =>
-          (exercise.key === UNIDENTIFIED ? compareExerciseLabels(a.ejercicio, b.ejercicio) : 0) ||
-          a.pagina - b.pagina ||
-          a.paso - b.paso,
-      );
+      // Distinct labels can restart numbering within the same page. Keep the reader's order there.
+      const mixedLabels = new Set(exercise.steps.map((step) => step.ejercicio)).size > 1;
+      exercise.steps.sort((a, b) => a.pagina - b.pagina || (mixedLabels ? 0 : a.paso - b.paso));
     }
     return [...entries.values()].sort((a, b) => compareExerciseLabels(a.label, b.label));
   });

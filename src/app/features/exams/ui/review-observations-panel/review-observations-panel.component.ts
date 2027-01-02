@@ -1,10 +1,12 @@
+import { ExerciseFilterComponent } from '../exercise-filter.component';
 import { MathExpressionComponent } from '../../../../shared/ui/math-expression/math-expression.component';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type {
   Phase1BookletDetail,
   BookletStatus,
   ProcessingIssue,
   Phase1Observation,
+  TranscribedStep,
 } from '../../data-access/exams-contract.types';
 
 import {
@@ -17,12 +19,16 @@ import {
 type ObservationCategory = Phase1Observation['categoria'];
 const conciseFindings = new Map([
   [
+    'Este paso requiere contrastar el método escrito con la solución de referencia.',
+    'Conviene contrastar el método escrito con el solucionario.',
+  ],
+  [
     'No se distingue con certeza el desarrollo de este paso en la página indicada.',
     'El desarrollo no se distingue con claridad.',
   ],
   [
-    'Este paso requiere contrastar el método escrito con la solución de referencia.',
-    'Conviene contrastar el método escrito con la solución de referencia.',
+    'Este paso requiere contrastar el método escrito con el solucionario.',
+    'Conviene contrastar el método escrito con el solucionario.',
   ],
 ]);
 
@@ -57,7 +63,7 @@ function findingsByCategory(observations: readonly Phase1Observation[]) {
 
 @Component({
   selector: 'app-review-observations-panel',
-  imports: [MathExpressionComponent],
+  imports: [MathExpressionComponent, ExerciseFilterComponent],
   templateUrl: './review-observations-panel.component.html',
   styleUrl: './review-observations-panel.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -108,11 +114,27 @@ export class ReviewObservationsPanelComponent {
       this.issue().some(({ codigo: code }) => code === 'LECTURA_DUDOSA'),
   );
 
+  readonly steps = input<readonly TranscribedStep[]>([]);
+  readonly labels = input<ReadonlyMap<string, string>>(new Map());
+  protected readonly filter = signal<string | null>(null);
+  protected readonly active = computed(
+    () => this.exercises().find((group) => group.key === this.filter()) ?? this.exercises()[0],
+  );
+
   protected readonly exercises = computed(() => {
     const byExercise = new Map<string, Phase1Observation[]>();
     for (const observation of this.observations()) {
-      const key =
-        this.contextInHeader() && isUnidentifiedExercise(observation.ejercicio)
+      const step = this.steps().find(
+        (step) =>
+          step.pagina === observation.pagina &&
+          step.paso === observation.paso &&
+          step.ejercicio === observation.ejercicio,
+      );
+      const label = step?.ejercicioId ? this.labels().get(step.ejercicioId) : undefined;
+      const key = label
+        ? exerciseKey(label)
+        : (step?.pasoId && step.ejercicioId === null) ||
+            (this.contextInHeader() && isUnidentifiedExercise(observation.ejercicio))
           ? 'sin identificar'
           : exerciseKey(observation.ejercicio);
       const group = byExercise.get(key) ?? [];
@@ -124,6 +146,7 @@ export class ReviewObservationsPanelComponent {
       const exercise =
         /^\d/u.test(key) || key === 'sin identificar' ? key : observations[0].ejercicio;
       return {
+        key,
         exercise: key,
         label: exerciseDisplayLabel(exercise),
         observations,
