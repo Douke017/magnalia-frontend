@@ -51,6 +51,17 @@ export class SubjectRubricPanelComponent {
 
   protected readonly saving = computed(() => this.save().type === 'saving');
 
+  protected readonly hasActiveSpecificCriteria = computed(() =>
+    this.drafts().some(
+      (item) =>
+        item.activo && item.grupoCodigo.trim().toUpperCase() !== 'GENERAL',
+    ),
+  );
+
+  protected isGeneralScope(groupCode: string): boolean {
+    return groupCode.trim().toUpperCase() === 'GENERAL';
+  }
+
   protected readonly canRemove = computed(
     () => !this.saving() && this.drafts().length > 1,
   );

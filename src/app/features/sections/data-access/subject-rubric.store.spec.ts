@@ -221,4 +221,36 @@ describe('SubjectRubricStore', () => {
     expect(store.save().type).toBe('conflict');
     expect(store.preview().type).toBe('closed');
   });
+
+  it('blocks confirmation when only specific-group criteria are active and all GENERAL criteria are inactive', () => {
+    const route = `/api/paralelos/${SECTION_ID}/rubrica`;
+    store.load(SECTION_ID);
+    httpTesting.expectOne(route).flush({
+      docenteMateriaId: TEACHER_SUBJECT_ID,
+      confirmada: true,
+      rubricaHash: 'd'.repeat(64),
+      criterios: [
+        {
+          id: 'c1111111-1111-4111-8111-111111111111',
+          grupoCodigo: 'GENERAL',
+          orden: 1,
+          nombre: 'Planteamiento general',
+          descripcion: 'Cubre todos los ejercicios.',
+          activo: true,
+        },
+        {
+          id: 'c2222222-2222-4222-8222-222222222222',
+          grupoCodigo: 'LIMITES',
+          orden: 1,
+          nombre: 'Indeterminaciones',
+          descripcion: 'Solo para límites.',
+          activo: true,
+        },
+      ],
+    });
+
+    expect(store.validationError()).toBeNull();
+    store.updateCriterion(store.drafts()[0]!.draftKey, { activo: false });
+    expect(store.validationError()).toContain('alcance general');
+  });
 });

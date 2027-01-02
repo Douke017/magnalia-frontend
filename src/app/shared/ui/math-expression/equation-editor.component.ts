@@ -22,11 +22,24 @@ export function fragmentRanges(source: string, glyphs: readonly string[]): Fragm
   // Mask text and column descriptors that MathML does not emit as math glyphs.
   // Spaces keep the absolute UTF-16 offsets of every editable symbol.
   const structural =
-    /\\(?:operatorname|text|textrm|textnormal)\s*\{(?:[^{}\\]|\\.|\{[^{}]*\})*\}|\\(?:begin|end)\{(?:cases|matrix|smallmatrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|aligned|gathered)\}|\\begin\{array\}\s*\{[lcr|\s]+\}|\\end\{array\}|\\(?:left|right|middle)\s*\.|\\hline\b|\\\\|&/gu;
+    /\\(?:operatorname|text|textrm|textnormal)\s*\{(?:[^{}\\]|\\.|\{[^{}]*\})*\}|\\(?:begin|end)\{(?:cases|matrix|smallmatrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|aligned|gathered)\}|\\begin\{array\}\s*\{[lcr|\s]+\}|\\end\{array\}|\\(?:left|right|middle)\s*\.|\\hline\b|\\cline\s*\{\s*\d+\s*-\s*\d+\s*\}|\\phantom\s*\{[+\-0-9a-zA-Z^ ]{1,32}\}|\\\\|&/gu;
   const mathOnly = source.replace(structural, (part: string) => ' '.repeat(part.length));
   const tokens =
     /\\textcircled\s*\{\s*\d+\s*\}|\\mathbb\s*\{\s*[RNZQC]\s*\}|\\[a-zA-Z]+|\\.|lim(?: sup| inf)?|sin|cos|tan|log|ln|exp|max|min|\d+(?:[.,]\d+)?|[^\s{}^_$]/gu;
-  for (const token of mathOnly.matchAll(tokens)) {
+  // MathML puts the index after the radicand. Move only its token, keeping
+  // source offsets intact. Complex roots fall back to direct editing.
+  const ordered = [...mathOnly.matchAll(tokens)];
+  for (const root of mathOnly.matchAll(/\\sqrt\[(\d+)\]\{[^{}]*\}/gu)) {
+    const start = ordered.findIndex((token) => token.index === root.index + 5);
+    const end = ordered.findIndex((token) => token.index >= root.index + root[0].length);
+    if (start < 0 || ordered[start + 1]?.[0] !== root[1] || ordered[start + 2]?.[0] !== ']') {
+      return [];
+    }
+    const index = ordered[start + 1];
+    ordered.splice(start, 3);
+    ordered.splice(end < 0 ? ordered.length : end - 3, 0, index);
+  }
+  for (const token of ordered) {
     const raw = token[0];
     let label = raw === '-' ? '−' : raw;
     if (raw.startsWith('\\')) {

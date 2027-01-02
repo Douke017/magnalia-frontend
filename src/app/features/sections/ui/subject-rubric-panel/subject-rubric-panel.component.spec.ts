@@ -87,6 +87,7 @@ describe('SubjectRubricPanelComponent', () => {
       host.querySelector('[data-testid="rubric-excluded-closed-count"]')
         ?.textContent,
     ).toContain('1');
+    expect(host.textContent).toContain('Alcance general');
 
     const nameInput = host.querySelector(
       '[data-testid="input-rubric-name-1"]',
@@ -103,5 +104,17 @@ describe('SubjectRubricPanelComponent', () => {
     ) as HTMLButtonElement;
     confirmBtn.click();
     expect(confirmSpy).toHaveBeenCalledTimes(1);
+
+    const scopeNote = () => host.querySelector('[data-testid="rubric-specific-scope-note"]');
+    expect(scopeNote()).toBeNull();
+    const general = fixture.componentInstance.drafts()[0]!;
+    const specific = { ...general, draftKey: 'draft-2', grupoCodigo: 'HEREDADO' };
+    fixture.componentRef.setInput('drafts', [general, specific]);
+    fixture.detectChanges();
+    expect(scopeNote()?.textContent).toContain('los ejercicios nuevos pertenecen al grupo general');
+    expect(scopeNote()?.textContent).toContain('no se envían al modelo si no tienen ejercicios vinculados');
+    fixture.componentRef.setInput('drafts', [general, { ...specific, activo: false }]);
+    fixture.detectChanges();
+    expect(scopeNote()).toBeNull();
   });
 });

@@ -116,7 +116,14 @@
           [attr.data-testid]="'rubric-criterion-' + (idx + 1)"
         >
           <div class="rubric-card__top">
-            <span class="rubric-card__index">Criterio {{ idx + 1 }}</span>
+            <span class="rubric-card__index">
+              Criterio {{ idx + 1 }} ·
+              @if (isGeneralScope(criterion.grupoCodigo)) {
+                Alcance general
+              } @else {
+                Grupo específico ({{ criterion.grupoCodigo }})
+              }
+            </span>
 
             <div class="rubric-card__controls">
               <label class="rubric-card__toggle">
@@ -241,7 +248,12 @@
           }
         </h3>
 
-        <p class="rubric-impact__text">El modelo recibirá el nombre y la descripción de cada criterio activo. Los puntajes existentes se conservan.</p>
+        <p class="rubric-impact__text">El modelo aplicará los criterios generales activos a todos los ejercicios. Los puntajes existentes se conservan.</p>
+        @if (hasActiveSpecificCriteria()) {
+          <p role="status" data-testid="rubric-specific-scope-note" class="rubric-impact__muted">
+            En la fase 1, los ejercicios nuevos pertenecen al grupo general. Los grupos específicos heredados se conservan, pero sus criterios no se envían al modelo si no tienen ejercicios vinculados.
+          </p>
+        }
         @if (previewState.impact.afectados.length === 0) {
           <p data-testid="rubric-impact-empty" class="rubric-impact__text">
             No existen enunciados abiertos ni reabiertos de esta asignatura en el semestre vigente. La

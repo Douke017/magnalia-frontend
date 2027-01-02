@@ -93,6 +93,13 @@ function validateCriteriaDrafts(
   if (!drafts.some((item) => item.activo)) {
     return 'Activa al menos un criterio para poder calificar enunciados de la asignatura.';
   }
+  if (
+    !drafts.some(
+      (item) => item.activo && normalizeGroupCode(item.grupoCodigo) === 'GENERAL',
+    )
+  ) {
+    return 'Activa al menos un criterio de alcance general para cubrir los ejercicios de la asignatura.';
+  }
   for (let index = 0; index < drafts.length; index += 1) {
     const item = drafts[index]!;
     const group = normalizeGroupCode(item.grupoCodigo);

@@ -56,11 +56,13 @@ const TABLE_FENCES: Readonly<Partial<Record<TableEnvironment, readonly [string, 
   Vmatrix: ['‖', '‖'],
 };
 
+type TableRule = boolean | { first: number; last: number };
+
 interface MathTable {
   readonly kind: 'table';
   readonly environment: TableEnvironment;
   readonly columns: string;
-  readonly rows: readonly { readonly cells: MathNode[][]; readonly ruleAbove: boolean }[];
+  readonly rows: readonly { readonly cells: MathNode[][]; readonly ruleAbove: TableRule }[];
 }
 
 export const symbols: Readonly<Record<string, string>> = {
@@ -78,6 +80,7 @@ export const symbols: Readonly<Record<string, string>> = {
   phi: 'φ',
   omega: 'ω',
   infty: '∞',
+  checkmark: '✓',
   to: '→',
   rightarrow: '→',
   longrightarrow: '⟶',
@@ -120,6 +123,10 @@ export const symbols: Readonly<Record<string, string>> = {
   sum: '∑',
   prod: '∏',
   partial: '∂',
+  dots: '…',
+  therefore: '∴',
+  odot: '⊙',
+  downarrow: '↓',
   ldots: '…',
   cdots: '⋯',
   lvert: '|',
@@ -162,10 +169,22 @@ const spacing = new Set([',', ';', ':', '!', ' ', 'quad', 'qquad', 'enspace', '\
 const textNode = (value: string): MathNode => ({ kind: 'text', value });
 const mathNode = (value: string): MathNode => ({ kind: 'math', value });
 
+// Decode only printable Spanish characters. Never turn an escape into TeX syntax.
+function displaySpanishText(source: string): string {
+  return source.replace(
+    /\\\\|\\textquestiondown\b\s?|\\u(00[\da-fA-F]{2})/gu,
+    (raw: string, code?: string) => {
+      if (!code) return raw.startsWith('\\textquestiondown') ? '¿' : raw;
+      const char = String.fromCharCode(parseInt(code, 16));
+      return /^[áéíóúüñ¿¡]$/iu.test(char) ? char : raw;
+    },
+  );
+}
+
 // Interpret display escapes without rewriting the stored source or editor offsets.
 // Consume row breaks as a pair. In Spanish \" can also delimit quoted text.
 function displayEscapes(source: string): string {
-  return source.replace(
+  return displaySpanishText(source).replace(
     /\\\\|(?<!\p{L})\\"([^"\\{}]*)\\"|\\textcircled\s*\{\s*(0|[1-9]|1\d|20)\s*\}|\\(['"~])(?:\{([aeiouAEIOUnN]|\\i)\}|([aeiouAEIOUnN]|\\i\b))|\\"/gu,
     (
       original,
@@ -333,13 +352,25 @@ export function parseMath(source: string): MathNode[] | null {
     }
     const explicitColumnCount =
       explicitColumns !== null ? explicitColumns.replaceAll('|', '').length : null;
-    const rows: { cells: MathNode[][]; ruleAbove: boolean }[] = [];
+    const rows: { cells: MathNode[][]; ruleAbove: TableRule }[] = [];
     const separators = ['&', '\\\\', '\\end'];
     while (index < tokens.length) {
       while (tokens[index]?.trim() === '') index++;
       if (tokens[index] === '\\end' && rows.length) break;
-      const ruleAbove = tokens[index] === '\\hline';
-      if (ruleAbove) index++;
+      let ruleAbove: TableRule = tokens[index] === '\\hline';
+      if (ruleAbove) {
+        index++;
+      } else if (tokens[index] === '\\cline' && explicitColumnCount !== null) {
+        index++;
+        const bounds = /^(\d+)\s*-\s*(\d+)$/u.exec(textArgument().trim());
+        if (!bounds) throw new Error('Invalid partial rule');
+        const first = Number(bounds[1]);
+        const last = Number(bounds[2]);
+        if (first < 1 || first > last || last > explicitColumnCount) {
+          throw new Error('Partial rule outside array');
+        }
+        ruleAbove = { first, last };
+      }
       const cells = [group(undefined, depth + 1, separators)];
       while (tokens[index] === '&') {
         index++;
@@ -372,6 +403,11 @@ export function parseMath(source: string): MathNode[] | null {
     if (!token.startsWith('\\')) return mathNode(token === '-' ? '−' : token);
     const command = token.slice(1);
     if (command === 'begin') return table(depth);
+    if (command === 'phantom') {
+      const padding = textArgument();
+      if (!/^[+\-0-9a-zA-Z^ ]{1,32}$/u.test(padding)) throw new Error('Unsupported padding');
+      return mathNode(' '.repeat(padding.length * 2));
+    }
     if (command === 'left') {
       const open = readDelimiter();
       const body = group('\\right', depth + 1);
@@ -494,7 +530,12 @@ export function appendMath(
                 style.push('border-inline-end: 1px solid currentColor');
                 style.push('padding-inline-end: 0.45em');
               }
-              if (ruleAbove) style.push('border-block-start: 1px solid currentColor');
+              if (
+                ruleAbove === true ||
+                (ruleAbove && index + 1 >= ruleAbove.first && index + 1 <= ruleAbove.last)
+              ) {
+                style.push('border-block-start: 1px solid currentColor');
+              }
               cell.setAttribute('style', style.join('; '));
               return cell;
             }),

@@ -128,3 +128,59 @@ it('renders archived Round 3 systems, augmented matrices, and matrix variants wh
   expect(brokenEl.textContent).toContain('No se pudo mostrar esta fórmula.');
   expect(brokenEl.querySelector('summary')?.textContent).toContain('Ver texto original');
 });
+
+it('keeps partial array rules, invisible padding and original selection offsets', () => {
+  const source = String.raw`\begin{array}{l|r}x&y\\\cline{2-2}\phantom{-5x^2}z&\downarrow\end{array}`;
+  const fixture = TestBed.createComponent(MathExpressionComponent);
+  fixture.componentRef.setInput('expression', source);
+  fixture.detectChanges();
+  const host: HTMLElement = fixture.nativeElement;
+  const cells = host.querySelectorAll('mtd');
+  expect(cells).toHaveLength(4);
+  expect(cells[2].getAttribute('style')).not.toContain('border-block-start');
+  expect(cells[3].getAttribute('style')).toContain('border-block-start');
+  const glyphs = [...host.querySelectorAll('mn,mi,mo')].map((el) => el.textContent ?? '');
+  expect(glyphs).toEqual(['x', 'y', 'z', '↓']);
+  expect(fragmentRanges(source, glyphs).map((r) => source.slice(r.start, r.end))).toEqual([
+    'x',
+    'y',
+    'z',
+    '\\downarrow',
+  ]);
+  expect(parseMath(source.replace('2-2', '2-9'))).toBeNull();
+});
+
+it('renders escaped Spanish and manuscript symbols without decoding executable syntax', () => {
+  const source = "\\text{\\textquestiondown Cu\\'{a}l funci\\u00f3n? }\\therefore x\\dots";
+  const fixture = TestBed.createComponent(MathExpressionComponent);
+  fixture.componentRef.setInput('expression', source);
+  fixture.detectChanges();
+  const host: HTMLElement = fixture.nativeElement;
+  expect(host.textContent).toContain('¿Cuál función?');
+  expect(host.textContent).toContain('∴x…');
+  expect(parseMath('\\text{\\u005ccommand}')).toBeNull();
+});
+
+it('maps a numeric root index after the radicand in MathML order', () => {
+  const source = 'y=\\sqrt[3]{x^2}';
+  expect(
+    fragmentRanges(source, ['y', '=', 'x', '2', '3']).map((r) => source.slice(r.start, r.end)),
+  ).toEqual(['y', '=', 'x', '2', '3']);
+});
+
+it('maps a circled dot without losing its command boundary', () => {
+  expect(parseMath('\\odot')).toMatchObject([{ value: '⊙' }]);
+  expect(fragmentRanges('\\odot', ['⊙'])).toEqual([{ start: 0, end: 5, label: '⊙' }]);
+});
+
+it.each([
+  '3-\\ \\boxed{\\frac{7}{2} = \\frac{7}{2}} \\checkmark Existe, cumple',
+  '1-\\ f(-3) = -3a + b \\quad \\checkmark Existe',
+])('muestra la marca de comprobación sin perder la fórmula en %s', source => {
+  const fixture = TestBed.createComponent(MathExpressionComponent);
+  fixture.componentRef.setInput('expression', source);
+  fixture.detectChanges();
+  const root: HTMLElement = fixture.nativeElement;
+  expect(root.querySelector('math')?.textContent).toContain('✓');
+  expect(root.querySelector('details')).toBeNull();
+});
